@@ -15,6 +15,7 @@ add_cmake_project(OCCT
 	    -DUSE_FFMPEG=OFF
 	    -DUSE_VTK=OFF
 	    -DUSE_FREETYPE=OFF
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 	    -DBUILD_MODULE_ApplicationFramework=OFF
         #-DBUILD_MODULE_DataExchange=OFF
         -DBUILD_MODULE_Draw=OFF
