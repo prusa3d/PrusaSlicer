@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 #define INTENSITY_CORRECTION 0.6
 
@@ -38,18 +38,18 @@ uniform vec4 clipping_plane;
 // Color clip plane - general orientation. Used by the cut gizmo.
 uniform vec4 color_clip_plane;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
+in vec3 v_position;
+in vec3 v_normal;
 
 // x = diffuse, y = specular;
-varying vec2 intensity;
+out vec2 intensity;
 
-varying vec3 clipping_planes_dots;
-varying float color_clip_plane_dot;
+out vec3 clipping_planes_dots;
+out float color_clip_plane_dot;
 
-varying vec4 world_pos;
-varying float world_normal_z;
-varying vec3 eye_normal;
+out vec4 world_pos;
+out float world_normal_z;
+out vec3 eye_normal;
 
 void main()
 {

@@ -1,9 +1,9 @@
-#version 100
+#version 300 es
 
-attribute vec3 v_position;
-attribute vec2 v_tex_coord;
+in vec3 v_position;
+in vec2 v_tex_coord;
 
-varying vec2 tex_coord;
+out vec2 tex_coord;
 
 void main()
 {

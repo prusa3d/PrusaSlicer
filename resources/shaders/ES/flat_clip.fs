@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 precision highp float;
 
@@ -6,12 +6,14 @@ const vec3 ZERO = vec3(0.0, 0.0, 0.0);
 
 uniform vec4 uniform_color;
 
-varying vec3 clipping_planes_dots;
+in vec3 clipping_planes_dots;
+
+out vec4 out_color;
 
 void main()
 {
     if (any(lessThan(clipping_planes_dots, ZERO)))
         discard;
 
-    gl_FragColor = uniform_color;
+    out_color = uniform_color;
 }

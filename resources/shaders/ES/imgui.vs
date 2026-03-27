@@ -1,13 +1,13 @@
-#version 100
+#version 300 es
 
 uniform mat4 ProjMtx;
 
-attribute vec2 v_position;
-attribute vec2 v_tex_coord;
-attribute vec4 v_color;
+in vec2 v_position;
+in vec2 v_tex_coord;
+in vec4 v_color;
 
-varying vec2 Frag_UV;
-varying vec4 Frag_Color;
+out vec2 Frag_UV;
+out vec4 Frag_Color;
 
 void main()
 {
