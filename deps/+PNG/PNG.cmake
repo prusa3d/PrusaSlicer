@@ -22,6 +22,7 @@ if (MSVC OR APPLE)
             -DPNG_PREFIX=prusaslicer_
             -DPNG_TESTS=OFF
             -DPNG_EXECUTABLES=OFF
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
             ${_disable_neon_extension}
     )
 
