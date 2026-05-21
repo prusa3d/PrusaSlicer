@@ -21,7 +21,6 @@ uniform Light lights[MAX_LIGHTS];
 
 in vec3 v_position;
 in vec3 v_normal;
-in vec3 v_extra;
 
 // x = tainted, y = specular;
 out vec2 intensity;
@@ -48,6 +47,10 @@ void main()
         intensity.y += lights[i].specular * pow(max(dot(v, reflect(-dir, eye_normal)), 0.0), lights[i].shininess);
     }
 
-    barycentric = v_extra;
+    // Derive barycentric coordinates from vertex position within each triangle.
+    // geometry_from_triangle_mesh produces a flat (non-indexed) triangle list, so
+    // gl_VertexID cycles 0-1-2 within every triangle, giving us (1,0,0)/(0,1,0)/(0,0,1).
+    int corner = gl_VertexID % 3;
+    barycentric = vec3(float(corner == 0), float(corner == 1), float(corner == 2));
     gl_Position = projection_matrix * eye_position;
 }

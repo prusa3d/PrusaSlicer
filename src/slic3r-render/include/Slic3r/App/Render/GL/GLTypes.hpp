@@ -98,20 +98,15 @@ inline GLenum type(TextureTarget target)
 {
     switch (target)
     {
-    case TextureTarget::Texture1D:
-        return GL_TEXTURE_1D;
     case TextureTarget::Texture2D:
         return GL_TEXTURE_2D;
     case TextureTarget::Texture3D:
         return GL_TEXTURE_3D;
-    case TextureTarget::Texture1DArray:
-        return GL_TEXTURE_1D_ARRAY;
     case TextureTarget::Texture2DArray:
         return GL_TEXTURE_2D_ARRAY;
-    case TextureTarget::TextureRectangle:
-        return GL_TEXTURE_RECTANGLE;
     case TextureTarget::TextureCubeMap:
         return GL_TEXTURE_CUBE_MAP;
+#if !SLIC3R_OPENGL_ES
     case TextureTarget::TextureCubeMapArray:
         return GL_TEXTURE_CUBE_MAP_ARRAY;
     case TextureTarget::TextureBuffer:
@@ -120,6 +115,13 @@ inline GLenum type(TextureTarget target)
         return GL_TEXTURE_2D_MULTISAMPLE;
     case TextureTarget::Texture2DMultisampleArray:
         return GL_TEXTURE_2D_MULTISAMPLE_ARRAY;
+    case TextureTarget::TextureRectangle:
+        return GL_TEXTURE_RECTANGLE;
+    case TextureTarget::Texture1DArray:
+        return GL_TEXTURE_1D_ARRAY;
+    case TextureTarget::Texture1D:
+        return GL_TEXTURE_1D;
+#endif
     default:
         throw std::runtime_error{"Unreachable code!"};
     }
@@ -141,6 +143,7 @@ inline GLenum type(BufferUsage usage)
     UNREACHABLE();
 }
 
+#if !SLIC3R_OPENGL_ES
 inline GLenum type(BufferAccess access)
 {
     switch (access) {
@@ -151,6 +154,7 @@ inline GLenum type(BufferAccess access)
     }
     UNREACHABLE();
 }
+#endif
 
 inline GLenum type(TextureMinFilter filter)
 {
@@ -183,10 +187,12 @@ inline GLenum type(TextureWrap wrap)
     switch (wrap)
     {
     case TextureWrap::ClampToEdge:       return GL_CLAMP_TO_EDGE;
-    case TextureWrap::ClampToBorder:     return GL_CLAMP_TO_BORDER;
     case TextureWrap::Repeat:            return GL_REPEAT;
     case TextureWrap::MirroredRepeat:    return GL_MIRRORED_REPEAT;
+#if !SLIC3R_OPENGL_ES
+    case TextureWrap::ClampToBorder:     return GL_CLAMP_TO_BORDER;
     case TextureWrap::MirrorClampToEdge: return GL_MIRROR_CLAMP_TO_EDGE;
+#endif
     default: throw std::runtime_error{"Unreachable code!"};
     }
     UNREACHABLE();    

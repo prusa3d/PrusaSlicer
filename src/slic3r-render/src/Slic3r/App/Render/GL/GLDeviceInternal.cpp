@@ -14,7 +14,6 @@
 #include "Slic3r/App/Render/GL/GLRenderbufferInternal.hpp"
 
 #include "Slic3r/Assert.hpp"
-#include "GL/glew.h"
 
 #define RENDER_TRACE_LOG 0
 #define RENDER_TRACE_DRAW 0
@@ -130,7 +129,18 @@ void GLDeviceInternal::unbind_renderbuffer(const Renderbuffer& b)
 
 void* GLDeviceInternal::map_buffer(BufferTarget target, BufferAccess access)
 {
+#if SLIC3R_OPENGL_ES
+    GLbitfield flags = 0;
+    if (access == BufferAccess::ReadOnly)       flags = GL_MAP_READ_BIT;
+    else if (access == BufferAccess::WriteOnly)  flags = GL_MAP_WRITE_BIT;
+    else                                        flags = GL_MAP_READ_BIT | GL_MAP_WRITE_BIT;
+    GLint size = 0;
+    glGetBufferParameteriv(type(target), GL_BUFFER_SIZE, &size);
+    glCheck();
+    void* ret = glMapBufferRange(type(target), 0, size, flags);
+#else
     void* ret = glMapBuffer(type(target), type(access));
+#endif
     glCheck();
     return ret;
 }
@@ -405,9 +415,6 @@ void GLDeviceInternal::unbing_pull_geometry(const PullGeometry& g) {
 void GLDeviceInternal::blit_framebuffer(const Framebuffer& src_fb, Framebuffer& dst_fb, int x, int y, int width, int height,
     BlitFramebufferMask mask, BlitFramebufferFilter filter)
 {
-#if SLIC3R_OPENGL_ES
-    PANIC("Not implemented yet");
-#else
     ResourceId src_id = src_fb.get_internal_as<GLFramebufferInternal>().m_id;
 
     ResourceId read_id;
@@ -442,15 +449,11 @@ void GLDeviceInternal::blit_framebuffer(const Framebuffer& src_fb, Framebuffer& 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, read_id);
         glCheck();
     }
-#endif // SLIC3R_OPENGL_ES
 }
 
 void GLDeviceInternal::blit_to_draw_framebuffer(const Framebuffer& fb, int width, int height, BlitFramebufferMask mask,
     BlitFramebufferFilter filter)
 {
-#if SLIC3R_OPENGL_ES
-    PANIC("Not implemented yet");
-#else
     ResourceId src_id = fb.get_internal_as<GLFramebufferInternal>().m_id;
 
     ResourceId read_id;
@@ -469,7 +472,6 @@ void GLDeviceInternal::blit_to_draw_framebuffer(const Framebuffer& fb, int width
         glBindFramebuffer(GL_READ_FRAMEBUFFER, read_id);
         glCheck();
     }
-#endif // SLIC3R_OPENGL_ES
 }
 
 void GLDeviceInternal::read_pixels(const Framebuffer& fb, int x, int y, int width, int height, Domain::PixelFormat format, void* pixels)

@@ -381,11 +381,9 @@ WXRenderCanvas::WXRenderCanvas(wxWindow* parent, int id) :
 
 #if defined(__APPLE__)
     // GL 3.2 Core + GLSL 150
-    // m_glsl_version = "#version 150";
     attrs.MajorVersion(3).MinorVersion(2);
 #else
     // GL 3.1 + GLSL 140
-    // m_glsl_version = "#version 140";
     attrs.MajorVersion(3).MinorVersion(1);
 #endif
     attrs.EndList();

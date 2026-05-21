@@ -334,8 +334,8 @@ private:
     {
     public:
         void init(Render::Device* device, size_t vertices_count);
-        void set_positions(const std::vector<Vec4f>& positions);
-        void set_heights_widths_angles(const std::vector<Vec4f>& heights_widths_angles);
+        void set_positions(const std::vector<Domain::Vec4f>& positions);
+        void set_heights_widths_angles(const std::vector<Domain::Vec4f>& heights_widths_angles);
         void set_colors(const std::vector<float>& colors);
         void set_enabled_segments(const std::vector<uint32_t>& enabled_segments);
         void set_enabled_options(const std::vector<uint32_t>& enabled_options);

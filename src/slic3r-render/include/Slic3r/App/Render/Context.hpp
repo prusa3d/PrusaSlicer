@@ -32,14 +32,7 @@ public:
         return m_vao_available;
     }
 
-    bool is_es() const
-    {
-#if SLIC3R_OPENGL_ES
-        return true;
-#else
-        return false;
-#endif
-    }
+    bool is_es() const { return m_is_es; }
 
     uint8_t max_texture_units() const { return m_max_texture_units; }
     size_t max_texture_size() const { return m_max_texture_size; }
@@ -76,6 +69,7 @@ public:
 private:
     Semver m_opengl_version;
     Semver m_glsl_version;
+    bool m_is_es;
     bool m_core_profile;
     bool m_vao_available;
     uint8_t m_max_texture_units{0};

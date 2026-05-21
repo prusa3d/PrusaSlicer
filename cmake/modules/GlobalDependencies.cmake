@@ -51,6 +51,8 @@ if(SLIC3R_GUI)
     else()
         target_link_libraries(PlatformGL INTERFACE OpenGL::GL GLEW::GLEW)
     endif()
+
+    target_compile_definitions(PlatformGL INTERFACE SLIC3R_OPENGL_ES=$<BOOL:${SLIC3R_OPENGL_ES}>)
 endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")

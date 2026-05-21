@@ -52,7 +52,13 @@ Images ThumbnailRenderer::generate_thumbnails(const ThumbnailRendererParams& par
             Render::FramebufferCreationData fb_data;
             fb_data.width       = size_t(size.width);
             fb_data.height      = size_t(size.height);
+#if SLIC3R_OPENGL_ES
+            // WebGL2 does not allow blitting to a multisampled framebuffer,
+            // which the AO depth blit inside scene->render() would attempt.
+            fb_data.num_samples = 1;
+#else
             fb_data.num_samples = 4;
+#endif
             fb_data.color_attachments.resize(1);
             fb_data.color_attachments[0].format     = params.pixel_format;
             fb_data.color_attachments[0].mag_filter = Render::TextureMagFilter::Linear;
@@ -92,7 +98,12 @@ Images ThumbnailRenderer::generate_thumbnails(const ThumbnailRendererParams& par
                     size.width,
                     size.height,
                     Render::BlitFramebufferMask::ColorBufferBit,
+                #if SLIC3R_OPENGL_ES
+                    // Desktop GL allows GL_LINEAR for color, but ES/WebGL2 does not.
+                    Render::BlitFramebufferFilter::Nearest
+                #else
                     Render::BlitFramebufferFilter::Linear
+                #endif
                 );
                 // extract image from framebuffer
                 cmd_buffer->read_pixels(

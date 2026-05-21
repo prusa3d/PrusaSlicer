@@ -55,8 +55,6 @@ uniform sampler2D position_tex;
 uniform sampler2D height_width_angle_tex;
 uniform usampler2D segment_index_tex;
 
-in int v_position;
-
 ivec2 tex_coord(sampler2D sampler, int id)
 {
     ivec2 tex_size = textureSize(sampler, 0);

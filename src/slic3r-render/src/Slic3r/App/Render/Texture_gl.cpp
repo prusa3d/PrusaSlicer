@@ -47,10 +47,12 @@ void Texture::set_data(Domain::PixelFormat format, int level, int w, int h, cons
 
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glCheck();
-    if (GL::is_compressed(format))
+    if (GL::is_compressed(format)) {
+        ASSERT(data_size > 0);
         glCompressedTexImage2D(gl_target, level, gl_format, w, h, 0, data_size, data);
-    else
+    } else {
         glTexImage2D(gl_target, level, gl_internal_format, w, h, 0, gl_format, gl_type, data);
+    }
     glCheck();
     glTexParameteri(gl_target, GL_TEXTURE_MAX_LEVEL, level);
     glCheck();
@@ -185,6 +187,10 @@ void Texture::set_filtering(TextureMinFilter min_filter, TextureMagFilter mag_fi
 
 void Texture::set_object_name(const std::string& object_name)
 {
+#if SLIC3R_OPENGL_ES
+    // glObjectLabel is not available in ES 3.0
+    (void)object_name;
+#else
     // glObjectLabel is OpenGL 4.3, OpenGL version @ Mac is 4.1
     if (glObjectLabel == nullptr)
         return;
@@ -205,6 +211,7 @@ void Texture::set_object_name(const std::string& object_name)
         object_name_gl.data()
     );
     glCheck();
+#endif
 }
 
 void Texture::set_wrap_s(TextureWrap wrap)
@@ -236,11 +243,16 @@ void Texture::set_wrap_r(TextureWrap wrap)
 
 void Texture::set_border_color(const std::array<float, 4>& color)
 {
+#if SLIC3R_OPENGL_ES
+    // GL_TEXTURE_BORDER_COLOR is not available in ES 3.0
+    (void)color;
+#else
     auto& device = m_device.get_internal_as<GL::GLDeviceInternal>();
     device.bind_texture(0, *this);
     GLenum gl_target = get_internal_as<GL::GLTextureInternal>().m_target;
     glTexParameterfv(gl_target, GL_TEXTURE_BORDER_COLOR, color.data());
     glCheck();
+#endif
 }
 
 } // namespace Slic3r::App::Render

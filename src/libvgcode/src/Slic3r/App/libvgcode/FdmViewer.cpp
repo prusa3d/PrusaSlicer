@@ -168,18 +168,18 @@ void FdmViewer::TextureData::set_positions(const std::vector<Vec4f>& positions)
         assert(m_device != nullptr);
         Render::TexturePtr tex =
             m_device->context().texture_manager()
-                .get_or_create_dynamic(format("libvgcode_positions_%d", i), Render::PixelFormat::RGBA32F, w, h);
+                .get_or_create_dynamic(fmt::format("libvgcode_positions_{}", i), Domain::PixelFormat::RGBA32F, w, h);
 
         tex->set_filtering(Render::TextureMinFilter::Nearest, Render::TextureMagFilter::Nearest);
         if (remaining >= tex_capacity){
-            tex->set_data(Render::PixelFormat::RGBA32F, 0, w, h, &positions[offset]);
+            tex->set_data(Domain::PixelFormat::RGBA32F, 0, w, h, &positions[offset], 0);
             m_tex_ids[i].positions.second = w * h;
         }
         else {
             // the last row is only partially fitted with data, send it separately
-            tex->set_data(Render::PixelFormat::RGBA32F, 0, w, h, nullptr);
-            tex->set_sub_data(Render::PixelFormat::RGBA32F, 0, 0, 0, w, h - 1, &positions[offset]);
-            tex->set_sub_data(Render::PixelFormat::RGBA32F, 0, 0, h - 1, remaining % w, 1, &positions[offset + w * (h - 1)]);
+            tex->set_data(Domain::PixelFormat::RGBA32F, 0, w, h, nullptr, 0);
+            tex->set_sub_data(Domain::PixelFormat::RGBA32F, 0, 0, 0, w, h - 1, &positions[offset]);
+            tex->set_sub_data(Domain::PixelFormat::RGBA32F, 0, 0, h - 1, remaining % w, 1, &positions[offset + w * (h - 1)]);
             m_tex_ids[i].positions.second = w * (h - 1) + remaining % w;
         }
         m_tex_ids[i].positions.first = tex;
@@ -187,7 +187,7 @@ void FdmViewer::TextureData::set_positions(const std::vector<Vec4f>& positions)
     }
 }
 
-void FdmViewer::TextureData::set_heights_widths_angles(const std::vector<Vec4f>& heights_widths_angles)
+void FdmViewer::TextureData::set_heights_widths_angles(const std::vector<Domain::Vec4f>& heights_widths_angles)
 {
     if (m_count == 0)
         return;
@@ -204,18 +204,18 @@ void FdmViewer::TextureData::set_heights_widths_angles(const std::vector<Vec4f>&
         assert(m_device != nullptr);
         Render::TexturePtr tex =
             m_device->context().texture_manager()
-                .get_or_create_dynamic(format("libvgcode_hwas_%d", i), Render::PixelFormat::RGBA32F, w, h);
+                .get_or_create_dynamic(fmt::format("libvgcode_hwas_{}", i), Domain::PixelFormat::RGBA32F, w, h);
 
         tex->set_filtering(Render::TextureMinFilter::Nearest, Render::TextureMagFilter::Nearest);
         if (remaining >= tex_capacity){
-            tex->set_data(Render::PixelFormat::RGBA32F, 0, w, h, &heights_widths_angles[offset]);
+            tex->set_data(Domain::PixelFormat::RGBA32F, 0, w, h, &heights_widths_angles[offset], 0);
             m_tex_ids[i].heights_widths_angles.second = w * h;
         }
         else {
             // the last row is only partially fitted with data, send it separately
-            tex->set_data(Render::PixelFormat::RGBA32F, 0, w, h, nullptr);
-            tex->set_sub_data(Render::PixelFormat::RGBA32F, 0, 0, 0, w, h - 1, &heights_widths_angles[offset]);
-            tex->set_sub_data(Render::PixelFormat::RGBA32F, 0, 0, h - 1, remaining % w, 1, &heights_widths_angles[offset + w * (h - 1)]);
+            tex->set_data(Domain::PixelFormat::RGBA32F, 0, w, h, nullptr, 0);
+            tex->set_sub_data(Domain::PixelFormat::RGBA32F, 0, 0, 0, w, h - 1, &heights_widths_angles[offset]);
+            tex->set_sub_data(Domain::PixelFormat::RGBA32F, 0, 0, h - 1, remaining % w, 1, &heights_widths_angles[offset + w * (h - 1)]);
             m_tex_ids[i].heights_widths_angles.second = w * (h - 1) + remaining % w;
         }
         m_tex_ids[i].heights_widths_angles.first = tex;
@@ -240,18 +240,18 @@ void FdmViewer::TextureData::set_colors(const std::vector<float>& colors)
         assert(m_device != nullptr);
         Render::TexturePtr tex =
             m_device->context().texture_manager()
-                .get_or_create_dynamic(format("libvgcode_colors_%d", i), Render::PixelFormat::R32F, w, h);
+                .get_or_create_dynamic(fmt::format("libvgcode_colors_{}", i), Domain::PixelFormat::R32F, w, h);
 
         tex->set_filtering(Render::TextureMinFilter::Nearest, Render::TextureMagFilter::Nearest);
         if (remaining >= tex_capacity){
-            tex->set_data(Render::PixelFormat::R32F, 0, w, h, &colors[offset]);
+            tex->set_data(Domain::PixelFormat::R32F, 0, w, h, &colors[offset], 0);
             m_tex_ids[i].colors.second = w * h;
         }
         else {
             // the last row is only partially fitted with data, send it separately
-            tex->set_data(Render::PixelFormat::R32F, 0, w, h, nullptr);
-            tex->set_sub_data(Render::PixelFormat::R32F, 0, 0, 0, w, h - 1, &colors[offset]);
-            tex->set_sub_data(Render::PixelFormat::R32F, 0, 0, h - 1, remaining % w, 1, &colors[offset + w * (h - 1)]);
+            tex->set_data(Domain::PixelFormat::R32F, 0, w, h, nullptr, 0);
+            tex->set_sub_data(Domain::PixelFormat::R32F, 0, 0, 0, w, h - 1, &colors[offset]);
+            tex->set_sub_data(Domain::PixelFormat::R32F, 0, 0, h - 1, remaining % w, 1, &colors[offset + w * (h - 1)]);
             m_tex_ids[i].colors.second = w * (h - 1) + remaining % w;
         }
         m_tex_ids[i].colors.first = tex;
@@ -281,23 +281,23 @@ void FdmViewer::TextureData::set_enabled_segments(const std::vector<uint32_t>& e
             assert(m_device != nullptr);
             Render::TexturePtr tex =
                 m_device->context().texture_manager()
-                    .get_or_create_dynamic(format("libvgcode_segments_%d", i), Render::PixelFormat::R32UI, w, h);
+                    .get_or_create_dynamic(fmt::format("libvgcode_segments_{}", i), Domain::PixelFormat::R32UI, w, h);
 
             tex->set_filtering(Render::TextureMinFilter::Nearest, Render::TextureMagFilter::Nearest);
             if (curr_segments.size() >= tex_capacity) {
-                tex->set_data(Render::PixelFormat::R32UI, 0, w, h, curr_segments.data());
+                tex->set_data(Domain::PixelFormat::R32UI, 0, w, h, curr_segments.data(), 0);
                 m_tex_ids[curr_tex_id].enabled_segments.second = w * h;
             }
             else {
-                tex->set_data(Render::PixelFormat::R32UI, 0, w, h, nullptr);
+                tex->set_data(Domain::PixelFormat::R32UI, 0, w, h, nullptr, 0);
                 if (h == 1) {
-                    tex->set_data(Render::PixelFormat::R32UI, 0, w, 1, curr_segments.data());
+                    tex->set_data(Domain::PixelFormat::R32UI, 0, w, 1, curr_segments.data(), 0);
                     m_tex_ids[curr_tex_id].enabled_segments.second = w;
                 }
                 else {
                     // the last row is only partially fitted with data, send it separately
-                    tex->set_sub_data(Render::PixelFormat::R32UI, 0, 0, 0, w, h - 1, curr_segments.data());
-                    tex->set_sub_data(Render::PixelFormat::R32UI, 0, 0, h - 1, curr_segments.size() % w, 1, &curr_segments[w * (h - 1)]);
+                    tex->set_sub_data(Domain::PixelFormat::R32UI, 0, 0, 0, w, h - 1, curr_segments.data());
+                    tex->set_sub_data(Domain::PixelFormat::R32UI, 0, 0, h - 1, curr_segments.size() % w, 1, &curr_segments[w * (h - 1)]);
                     m_tex_ids[curr_tex_id].enabled_segments.second = w * (h - 1) + curr_segments.size() % w;
                 }
             }
@@ -333,23 +333,23 @@ void FdmViewer::TextureData::set_enabled_options(const std::vector<uint32_t>& en
             assert(m_device != nullptr);
             Render::TexturePtr tex =
                 m_device->context().texture_manager()
-                    .get_or_create_dynamic(format("libvgcode_options_%d", i), Render::PixelFormat::R32UI, w, h);
+                    .get_or_create_dynamic(fmt::format("libvgcode_options_{}", i), Domain::PixelFormat::R32UI, w, h);
 
             tex->set_filtering(Render::TextureMinFilter::Nearest, Render::TextureMagFilter::Nearest);
             if (curr_options.size() >= tex_capacity){
-                tex->set_data(Render::PixelFormat::R32UI, 0, w, h, curr_options.data());
+                tex->set_data(Domain::PixelFormat::R32UI, 0, w, h, curr_options.data(), 0);
                 m_tex_ids[curr_tex_id].enabled_options.second = w * h;
             }
             else {
-                tex->set_data(Render::PixelFormat::R32UI, 0, w, h, nullptr);
+                tex->set_data(Domain::PixelFormat::R32UI, 0, w, h, nullptr, 0);
                 if (h == 1) {
-                    tex->set_data(Render::PixelFormat::R32UI, 0, w, 1, curr_options.data());
+                    tex->set_data(Domain::PixelFormat::R32UI, 0, w, 1, curr_options.data(), 0);
                     m_tex_ids[curr_tex_id].enabled_options.second = w;
                 }
                 else {
                     // the last row is only partially fitted with data, send it separately
-                    tex->set_sub_data(Render::PixelFormat::R32UI, 0, 0, 0, w, h - 1, curr_options.data());
-                    tex->set_sub_data(Render::PixelFormat::R32UI, 0, 0, h - 1, curr_options.size() % w, 1, &curr_options[w * (h - 1)]);
+                    tex->set_sub_data(Domain::PixelFormat::R32UI, 0, 0, 0, w, h - 1, curr_options.data());
+                    tex->set_sub_data(Domain::PixelFormat::R32UI, 0, 0, h - 1, curr_options.size() % w, 1, &curr_options[w * (h - 1)]);
                     m_tex_ids[curr_tex_id].enabled_options.second = w * (h - 1) + curr_options.size() % w;
                 }
             }
@@ -1546,8 +1546,8 @@ void FdmViewer::update_heights_widths()
 {
 #if !USE_TEXTURE_BUFFER
     std::vector<Vec4f> heights_widths_angles;
-    heights_widths_angles.reserve(m_vertices.size());
-    extract_pos_and_or_hwa(m_vertices, m_travels_radius, m_wipes_radius, m_valid_lines_bitset, nullptr, &heights_widths_angles);
+    heights_widths_angles.reserve(m_vertices->size());
+    extract_pos_and_or_hwa(*m_vertices, m_travels_radius, m_wipes_radius, m_valid_lines_bitset, nullptr, &heights_widths_angles);
     m_texture_data.set_heights_widths_angles(heights_widths_angles);
 #else
     if (m_heights_widths_angles_buffer == nullptr)
@@ -1609,7 +1609,7 @@ void FdmViewer::render_segments(Scene::Node* node, const Vec3f& camera_position)
         auto [es_tex, count] = m_texture_data.enabled_segments_tex(i);
         if (count == 0)
             continue;
-        
+
         material
             .set_uniform("position_tex", POSITION_TEX_ID)
             .set_uniform("height_width_angle_tex", HEIGHT_WIDTH_ANGLE_TEX_ID)
@@ -1620,10 +1620,15 @@ void FdmViewer::render_segments(Scene::Node* node, const Vec3f& camera_position)
             .set_texture(HEIGHT_WIDTH_ANGLE_TEX_ID, m_texture_data.heights_widths_angles_tex(i).first)
             .set_texture(COLOR_TEX_ID, m_texture_data.colors_tex(i).first)
             .set_texture(ENABLED_SEGMENTS_TEX_ID, es_tex);
-        
+
+        const std::size_t total_vertex_count{count * 24};
+        material.set_uniform("total_vertex_count", (int) total_vertex_count);
+
         node->set_material_override(material);
-        Scene::InstancedMeshRenderNodeComponent* r_comp = dynamic_cast<Scene::InstancedMeshRenderNodeComponent*>(node->render_component());
-        r_comp->set_instances_count(count);
+        Scene::VertexPulledRenderNodeComponent* r_comp =
+            dynamic_cast<Scene::VertexPulledRenderNodeComponent*>(node->render_component());
+        ASSERT(r_comp);
+        r_comp->set_total_vertex_count(total_vertex_count);
     }
 #endif // USE_TEXTURE_BUFFER
 }
