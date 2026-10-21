@@ -29,6 +29,11 @@ using namespace Slic3r::Biz;
 
 namespace Slic3r::App::WX {
 
+static bool is_multi_extruder(const Domain::Preset::HwPrinterConfig& hw_config)
+{
+    return Domain::Preset::get_feature<bool>(hw_config.features, "multi_extruder").value_or(false);
+}
+
 UnsavedChangesDialog::UnsavedChangesDialog(
     const std::string& dialog_name,
     const Domain::ConfigPack& config_original,
@@ -58,6 +63,10 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     if (std::get_if<Domain::ConfigPackFDM>(&m_config_original) == nullptr) {
         m_printer_technology = Domain::PrinterTechnology::SLA;
     }
+
+    // the dialog is shown before the switch, so the selected printer is the current one
+    m_transfer_print_overrides_to_tools = m_config_new && m_new_printer_has_multiple_extruders
+        && !is_multi_extruder(m_preset_interactor.selected_printer_preset().hw_config);
 
     const wxFont font = GetFont().Bold();
 
@@ -328,6 +337,13 @@ void UnsavedChangesDialog::show_current_diffs()
     show_info_line(PresetDiffOperation::Undef);
 }
 
+UnsavedChangesDialog::PresetSwitchKindId UnsavedChangesDialog::current_kind_id() const
+{
+    ASSERT(m_diffs_per_kind.size() >= m_exit_queue);
+    const size_t step = m_diffs_per_kind.size() - m_exit_queue;
+    return std::next(m_diffs_per_kind.begin(), step)->first;
+}
+
 void UnsavedChangesDialog::update_transfer_button(PresetSwitchKindId kind_id)
 {
     if (!m_transfer_btn)
@@ -583,6 +599,14 @@ void UnsavedChangesDialog::show_info_line(
                     )
                 );
             text += from_u8("\n") + _L("Unselected options will be reverted.");
+            if (operation == Biz::Preset::PresetDiffOperation::Transfer
+                && m_transfer_print_overrides_to_tools
+                && current_kind_id().kind == PresetKind::FdmPrint)
+            {
+                text += from_u8("\n")
+                    + _L("Options with per-tool overrides will be transferred to each tool "
+                         "instead of the print settings.");
+            }
         }
         m_bottom_info_line->SetLabel(text);
         m_bottom_info_line->Show();
@@ -623,11 +647,13 @@ void UnsavedChangesDialog::process_button_click(PresetDiffOperation operation)
         return;
     }
 
-    const size_t step = m_diffs_per_kind.size() - m_exit_queue;
-
-    PresetSwitchKindId kind_id = std::next(m_diffs_per_kind.begin(), step)->first;
+    const PresetSwitchKindId kind_id = current_kind_id();
 
     m_exit_states[kind_id] = {operation, {}, {}};
+    if (kind_id.kind == PresetKind::FdmPrint) {
+        // the step may be processed again after "Back"
+        m_print_overrides_for_tools.clear();
+    }
 
     if (operation == PresetDiffOperation::Discard) {
         // ignore this state
@@ -720,6 +746,11 @@ void UnsavedChangesDialog::process_button_click(PresetDiffOperation operation)
                 kind == PresetKind::FdmToolPrint ? config.tool[tool_id].overrides :
                                                    config.filament[tool_id].overrides;
 
+            if (kind == PresetKind::FdmPrint && operation == PresetDiffOperation::Transfer
+                && m_transfer_print_overrides_to_tools)
+            {
+                options = collect_print_overrides_for_tools(options, items);
+            }
             store_exit_state_values(options, items, overrides);
 
         } else {
@@ -741,9 +772,58 @@ void UnsavedChangesDialog::process_button_click(PresetDiffOperation operation)
 
     m_exit_queue--;
     if (m_exit_queue == 0) {
+        apply_print_overrides_to_tools();
         this->EndModal(wxID_CLOSE);
     } else {
         show_current_diffs();
+    }
+}
+
+std::vector<std::string> UnsavedChangesDialog::collect_print_overrides_for_tools(
+    const std::vector<std::string>& options,
+    const Domain::ConfigItems& print_items
+)
+{
+    const auto& new_tools = std::get<Domain::ConfigPackFDM>(*m_config_new).tool;
+    if (new_tools.empty())
+        return options;
+
+    std::vector<std::string> print_options;
+    for (const std::string& key : options) {
+        const Domain::ConfigItem* item = print_items.find(key);
+        if (item && new_tools.front().overrides.find(key) != nullptr) {
+            m_print_overrides_for_tools.insert({key, item->value()});
+        } else {
+            print_options.push_back(key);
+        }
+    }
+    return print_options;
+}
+
+void UnsavedChangesDialog::apply_print_overrides_to_tools()
+{
+    if (m_print_overrides_for_tools.empty())
+        return;
+
+    const size_t tool_count = std::get<Domain::ConfigPackFDM>(*m_config_new).tool.size();
+    for (size_t tool_id = 0; tool_id < tool_count; tool_id++) {
+        auto [it, inserted] = m_exit_states.try_emplace(
+            PresetSwitchKindId{PresetKind::FdmToolPrint, tool_id},
+            Biz::Preset::PresetSwitchState{PresetDiffOperation::Transfer}
+        );
+        Biz::Preset::PresetSwitchState& state = it->second;
+        if (state.operation == PresetDiffOperation::Save) {
+            // saved tool preset is processed before the switch, there is nothing to transfer into
+            continue;
+        }
+        if (state.operation == PresetDiffOperation::Discard) {
+            state = {PresetDiffOperation::Transfer, {}, {}};
+        }
+        // tool's own transferred values win
+        state.overrides.insert(
+            m_print_overrides_for_tools.begin(),
+            m_print_overrides_for_tools.end()
+        );
     }
 }
 
