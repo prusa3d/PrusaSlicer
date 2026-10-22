@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "Slic3r/Assert.hpp"
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Biz/libpgcode/Utils.hpp"
 #include "libslic3r/ClipperUtils.hpp"
@@ -1002,7 +1003,7 @@ void WipeTower::toolchange_Unload(
 	float remaining = xr - xl ;							// keeps track of distance to the next turnaround
 	float e_done = 0;									// measures E move done from each segment   
 
-    const bool do_ramming = m_semm || m_filpar[m_current_tool].multitool_ramming;
+    const bool do_ramming = is_ramming_enabled(m_current_tool);
     const int ramming_temperature_delta = m_filpar[m_current_tool].ramming_temperature_delta;
 
     if (do_ramming) {
@@ -1053,8 +1054,7 @@ void WipeTower::toolchange_Unload(
     // now the ramming itself:
     while (do_ramming && i < m_filpar[m_current_tool].ramming_speed.size())
     {
-        // The time step is different for SEMM ramming and the MM ramming. See comments in set_extruder() for details.
-        const float time_step = m_semm ? 0.25f : m_filpar[m_current_tool].multitool_ramming_time;
+        const float time_step = get_ramming_time_step(m_current_tool);
 
         const float x = volume_to_length(m_filpar[m_current_tool].ramming_speed[i] * time_step, line_width, m_layer_height);
         const float e = m_filpar[m_current_tool].ramming_speed[i] * time_step / filament_area(); // transform volume per sec to E move;
@@ -1401,7 +1401,17 @@ bool WipeTower::has_semm_loading_move() const {
     return m_semm && (m_parking_pos_retraction != 0 || m_extra_loading_move != 0);
 }
 
+float WipeTower::get_ramming_time_step(const size_t tool) const
+{
+    ASSERT(tool < m_filpar.size());
+    return m_semm ? 0.25f : m_filpar[tool].multitool_ramming_time;
+}
 
+bool WipeTower::is_ramming_enabled(const size_t tool) const
+{
+    ASSERT(tool < m_filpar.size());
+    return m_semm || m_filpar[tool].multitool_ramming;
+}
 
 WipeTower::ToolChangeResult WipeTower::finish_layer()
 {
@@ -1745,11 +1755,22 @@ void WipeTower::plan_toolchange(float z_par, float layer_height_par, unsigned in
         return;
 
     // this is an actual toolchange - let's calculate depth to reserve on the wipe tower
-    float width = m_wipe_tower_width - 3*m_perimeter_width; 
-	float length_to_extrude = volume_to_length(0.25f * std::accumulate(m_filpar[old_tool].ramming_speed.begin(), m_filpar[old_tool].ramming_speed.end(), 0.f),
-										m_perimeter_width * m_filpar[old_tool].ramming_line_width_multiplicator,
-										layer_height_par);
-	float ramming_depth = (int(length_to_extrude / width) + 1) * (m_perimeter_width * m_filpar[old_tool].ramming_line_width_multiplicator * m_filpar[old_tool].ramming_step_multiplicator) * m_extra_spacing_ramming;
+    const float width             = m_wipe_tower_width - 3 * m_perimeter_width;
+    const float ramming_volume    = is_ramming_enabled(old_tool) ?
+        get_ramming_time_step(old_tool)
+            * std::accumulate(
+                m_filpar[old_tool].ramming_speed.begin(),
+                m_filpar[old_tool].ramming_speed.end(),
+                0.f
+            ) :
+        0.f;
+    const float length_to_extrude = volume_to_length(
+        ramming_volume,
+        m_perimeter_width * m_filpar[old_tool].ramming_line_width_multiplicator,
+        layer_height_par
+    );
+
+    float ramming_depth = (int(length_to_extrude / width) + 1) * (m_perimeter_width * m_filpar[old_tool].ramming_line_width_multiplicator * m_filpar[old_tool].ramming_step_multiplicator) * m_extra_spacing_ramming;
     float first_wipe_line = - (width*((length_to_extrude / width)-int(length_to_extrude / width)) - width);
 
     float first_wipe_volume = length_to_volume(first_wipe_line, m_perimeter_width * m_extra_flow, layer_height_par);
