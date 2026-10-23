@@ -2051,6 +2051,7 @@ static std::string emit_custom_color_change_gcode_per_print_z(
         gcode += "\n";
         gcode += "M117 Change filament for Extruder " + std::to_string(color_change_extruder) + "\n";
     } else {
+        cfg.set("color_change_color", custom_gcode.color);
         gcode += gcodegen.placeholder_parser_process("color_change_gcode", config.get<std::string>("color_change_gcode"), current_extruder_id, &cfg);
         gcode += "\n";
         //FIXME Tell G-code writer that M600 filled the extruder, thus the G-code writer shall reset the extruder to unretracted state after

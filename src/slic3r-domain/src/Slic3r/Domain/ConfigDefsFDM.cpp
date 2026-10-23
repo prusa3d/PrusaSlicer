@@ -3930,18 +3930,22 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->height = 12;
     def->init_fn = init_with("; Filament gcode\n");
 
-    def = defs.add("color_change_gcode", typeid(std::string));
-    def->location = Printer;
-    def->label = L("Color change G-code");
-    def->category = ConfigItemDef::Category::Printer_CustomGCode;
+    def               = defs.add("color_change_gcode", typeid(std::string));
+    def->location     = Printer;
+    def->label        = L("Color change G-code");
+    def->category     = ConfigItemDef::Category::Printer_CustomGCode;
     def->option_group = ConfigItemDef::OptionGroup::Printer_CustomGCode;
-    def->order = 7;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This G-code will be used as a code for the color change.");
-    def->multiline = true;
+    def->order        = 7;
+    def->gui_type     = ConfigItemDef::GUIType::textfield;
+    def->tooltip      = L(
+        "This G-code will be used as a code for the color change. Placeholder variables {color_change_extruder} "
+             "(zero-based index of the extruder) and {color_change_color} (color of the new filament as \"#RRGGBB\") "
+             "can be used. Use {color_to_int(color_change_color)} to get the color as an RGB integer."
+    );
+    def->multiline  = true;
     def->full_width = true;
-    def->height = 12;
-    def->init_fn = init_with("M600");
+    def->height     = 12;
+    def->init_fn    = init_with("M600");
 
     def = defs.add("pause_print_gcode", typeid(std::string));
     def->location = Printer;

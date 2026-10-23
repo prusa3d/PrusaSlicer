@@ -6446,7 +6446,7 @@ static std::map<t_custom_gcode_key, t_config_option_keys> s_CustomGcodeSpecificP
     {"before_layer_gcode",      {"layer_num", "layer_z", "max_layer_z"}},
     {"layer_gcode",             {"layer_num", "layer_z", "max_layer_z"}},
     {"toolchange_gcode",        {"layer_num", "layer_z", "max_layer_z", "previous_extruder", "next_extruder", "toolchange_z"}},
-    {"color_change_gcode",      {"color_change_extruder"}},
+    {"color_change_gcode",      {"color_change_extruder", "color_change_color"}},
     {"pause_print_gcode",       {"color_change_extruder"}},
 };
 
@@ -6491,6 +6491,14 @@ CustomGcodeSpecificConfigDef::CustomGcodeSpecificConfigDef()
     // TRN: This is a label in custom g-code editor dialog, belonging to color_change_extruder. Denoted index of the extruder for which color change is performed.
     def->label = L("Color change extruder");
     def->tooltip = L("Index of the extruder for which color change will be performed. The index is zero based (first extruder has index 0).");
+
+    def = this->add("color_change_color", coString);
+    // TRN: This is a label in custom g-code editor dialog, belonging to color_change_color. Denotes color of the filament loaded during color change.
+    def->label   = L("Color change color");
+    def->tooltip = L(
+        "Color of the new filament loaded during color change, in the \"#RRGGBB\" format. "
+        "Use color_to_int(color_change_color) to get the color as an RGB integer."
+    );
 }
 
 const CustomGcodeSpecificConfigDef custom_gcode_specific_config_def;
