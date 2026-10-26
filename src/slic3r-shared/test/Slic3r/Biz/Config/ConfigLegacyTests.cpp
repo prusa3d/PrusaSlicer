@@ -566,7 +566,7 @@ TEST_CASE("Legacy SLA 3MF support points follow a tilted and scaled instance", "
     // Loading the project bakes the tilt and scale of the instance into the volumes.
     const Domain::Preset::Bundle bundle =
         Biz::Preset::IO::load_bundle(Biz::Preset::IO::BundlePaths::make_test_runtime(Tests::get_datadir()));
-    const Domain::Project project = Biz::FileLoadingLogic::load_file_as_project(file_path, bundle, nullptr);
+    const Domain::Project project = Biz::FileLoadingLogic::load_file_as_project(file_path, bundle, nullptr).project;
     boost::system::error_code cleanup_error;
     fs::remove_all(temp_dir, cleanup_error);
 

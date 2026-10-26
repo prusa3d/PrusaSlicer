@@ -173,7 +173,7 @@ Domain::SelectionId ProjectInteractor::new_project_with_modification(
 }
 
 tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
-    Project&& project,
+    FileLoadingLogic::ProjectLoadData&& result,
     const std::optional<boost::filesystem::path>& project_file_path
 )
 {
@@ -183,7 +183,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
         return tl::unexpected<std::string>{description};
     };
 
-    if (project.config_containers().empty() && project.model().objects.empty()) {
+    if (result.project.config_containers().empty() && result.project.model().objects.empty()) {
         return report_error(Biz::_u8L("Loading file failed: The loaded project is empty."));
     }
 
@@ -191,9 +191,11 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
     {
         InvokeLaterBag bag;
         const SelectionId original_project_id = m_selection.project_id;
-        project_id                            = this->add_project(std::move(project), bag);
+        project_id                            = this->add_project(std::move(result.project), bag);
         Project& added_project{m_workbench.project(project_id)};
 
+        m_preset_interactor
+            .load_vendor_bundle_from_3mf(project_id, std::move(result.vendor_bundles));
         for (std::unique_ptr<ConfigContainer>& config_container : added_project.config_containers())
         {
             const tl::expected<void, std::string> result =
@@ -312,7 +314,7 @@ std::optional<MainThreadDialogProvider> make_job_dialog_provider(
  * @param batch_index Order of the project in a batch of projects loaded one by one.
  * @param batch_count Count of the projects in the batch, 1 for a single project.
  */
-Project load_project_job(
+FileLoadingLogic::ProjectLoadData load_project_job(
     Biz::JThread::StopToken stop_token,
     Platform::IMainThreadDispatcher& dispatcher,
     Platform::JobManager::ProgressTracker progress_tracker,
@@ -333,7 +335,7 @@ Project load_project_job(
         ) { report(stage, {payload.file_name, batch_index, batch_count}); }
     };
 
-    Project project{FileLoadingLogic::load_file_as_project(
+    auto project{FileLoadingLogic::load_file_as_project(
         file_path,
         preset_bundle,
         job_dialog_provider ? &*job_dialog_provider : nullptr,
@@ -409,26 +411,26 @@ void ProjectInteractor::load_project(
         l->on_file_load_started();
     });
 
-    auto on_result{[this, file_path, empty_project_action, temporary_file, on_done](Project&& project)
+    auto on_result{[this, file_path, empty_project_action, temporary_file, on_done](FileLoadingLogic::ProjectLoadData&& result)
     {
-        FileOpen::FileLoadResult result{FileOpen::FileLoadResult::Failed};
+        FileOpen::FileLoadResult file_result{FileOpen::FileLoadResult::Failed};
         try {
             const SelectionId previous_project_id = m_selection.project_id;
             const bool replace_previous_project = empty_project_action == EmptyProjectAction::Replace
                 && selected_project_is_empty();
 
             if (temporary_file) {
-                const std::string name = project.file_name();
-                project.set_file_path({});
-                project.set_file_name(name);
+                const std::string name = result.project.file_name();
+                result.project.set_file_path({});
+                result.project.set_file_name(name);
             }
 
             const tl::expected<SelectionId, std::string> loaded = this->do_load_project(
-                std::move(project),
+                std::move(result),
                 temporary_file ? std::nullopt : std::make_optional(file_path)
             );
             if (loaded.has_value()) {
-                result = FileOpen::FileLoadResult::Loaded;
+                file_result = FileOpen::FileLoadResult::Loaded;
                 if (replace_previous_project) {
                     this->remove_project(previous_project_id);
                 }
@@ -437,7 +439,7 @@ void ProjectInteractor::load_project(
             report_file_load_failure(fmt::format("Loading file failed: {}", e.what()));
         }
         if (on_done) {
-            on_done(result);
+            on_done(file_result);
         }
     }};
 
@@ -459,7 +461,7 @@ void ProjectInteractor::load_project(
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
                 const boost::filesystem::path file_path
-            ) -> Domain::Project
+            ) -> FileLoadingLogic::ProjectLoadData
             {
                 return load_project_job(
                     stop_token,
@@ -546,15 +548,16 @@ void ProjectInteractor::load_projects(
                 file_path
             )
             .on_result(
-                [this, state, restored_projects, file_path](Project project)
+                [this, state, restored_projects, file_path](
+                    FileLoadingLogic::ProjectLoadData result
+                )
                 {
                     if (restored_projects) {
-                        auto name = project.file_name();
+                        auto name = result.project.file_name();
 
                         if (const auto first = name.find('_'); first != std::string::npos) {
                             if (const auto second = name.find('_', first + 1);
-                                second != std::string::npos)
-                            {
+                                second != std::string::npos) {
                                 name.erase(0, second + 1);
                             }
                         }
@@ -563,7 +566,7 @@ void ProjectInteractor::load_projects(
                         if (!name.ends_with(suffix)) {
                             name.append(suffix);
                         }
-                        project.set_file_name(name);
+                        result.project.set_file_name(name);
 
                         state->restored.push_back(file_path);
                     }
@@ -571,7 +574,7 @@ void ProjectInteractor::load_projects(
                     // The job ends only after this returns, a throw would keep the loading dialog open.
                     try {
                         const tl::expected<SelectionId, std::string> loaded =
-                            do_load_project(std::move(project), {});
+                            do_load_project(std::move(result), {});
                         if (restored_projects && loaded) {
                             m_backup_store.invalidate_backup(*loaded);
                         }
@@ -603,9 +606,9 @@ tl::expected<SelectionId, std::string> ProjectInteractor::new_project_with_prese
     const ConfigPack& config_pack
 )
 {
-    Project project;
-    project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
-    ConfigContainer& config_container = *project.config_containers().front();
+    FileLoadingLogic::ProjectLoadData result;
+    result.project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
+    ConfigContainer& config_container = *result.project.config_containers().front();
 
     config_container.mutable_selected_preset() = SelectedPreset::make(preset_metadata, config_pack);
     if (const ConfigPackFDM* config_pack_fdm = std::get_if<ConfigPackFDM>(&config_pack)) {
@@ -614,7 +617,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::new_project_with_prese
         config_container.sla_project_settings() = config_pack_sla->sla_project_settings;
     }
 
-    return do_load_project(std::move(project));
+    return do_load_project(std::move(result));
 }
 
 namespace {

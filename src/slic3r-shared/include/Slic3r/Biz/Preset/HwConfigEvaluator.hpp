@@ -1,4 +1,5 @@
 #pragma once
+#include "Slic3r/Biz/Config/ConfigLegacy.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 #include "Slic3r/Biz/Expr/Eval.hpp"
 #include "Slic3r/Domain/Preset/SourceLocatedExpr.hpp"
@@ -162,10 +163,9 @@ Domain::Preset::HwFeederConfig from_def(
     const Domain::Preset::HwFeederConfigDef& feeder_def
 );
 
-Domain::Preset::HwPrinterConfig new_scratch_config(
-    Domain::PrinterTechnology technology,
-    const std::string& name,
-    size_t tool_count
+Domain::Preset::HwPrinterConfig new_scratch_config_from_legacy(
+    const LegacyPresetMetadata& preset_metadata,
+    Domain::Preset::VendorData& project_vendor_data
 );
 
 bool update_deprecated_ids(

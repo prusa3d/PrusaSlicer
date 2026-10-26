@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FileLoadingLogic.hpp"
 #include "Slic3r/Biz/ArrangeInteractor.hpp"
 #include "Slic3r/Biz/ClipboardInteractor.hpp"
 #include "Slic3r/Biz/FDMResultCache.hpp"
@@ -792,7 +793,7 @@ private:
      * project is then removed and the previous selection restored).
      */
     tl::expected<Domain::SelectionId, std::string> do_load_project(
-        Domain::Project&& project,
+        FileLoadingLogic::ProjectLoadData&& project,
         const std::optional<boost::filesystem::path>& project_file_path = std::nullopt
     );
 

@@ -3,6 +3,7 @@
 #include "Slic3r/Domain/ElementRef.hpp"
 #include "Slic3r/Domain/Project.hpp"
 #include "Slic3r/Domain/Model.hpp"
+#include "Slic3r/Domain/Preset/Bundle.hpp"
 #include "Slic3r/Domain/TriangleMesh.hpp"
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 
@@ -24,6 +25,12 @@ struct Bundle;
 
 namespace Slic3r::Biz::FileLoadingLogic {
 
+struct ProjectLoadData
+{
+    Domain::Project project;
+    Domain::Preset::VendorBundles vendor_bundles;
+};
+
 /**
  * Loading project from file.
  *
@@ -33,7 +40,7 @@ namespace Slic3r::Biz::FileLoadingLogic {
  * @param on_progress Optional, called when a loading stage starts. It may throw
  *                    FileOpen::FileLoadCancelled to stop the loading.
  */
-Domain::Project load_file_as_project(
+ProjectLoadData load_file_as_project(
     const boost::filesystem::path& project_file_path,
     const Domain::Preset::Bundle& bundle,
     IMessageDialogProvider* dialog_provider,

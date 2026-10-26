@@ -157,6 +157,7 @@ public:
     PresetInteractor(PresetInteractor&&) = default;
 
     void load_preset_bundle(const IO::BundlePaths& paths);
+    bool can_save_user_preset() const;
     void save_user_preset(
         Domain::Preset::PresetKind kind,
         size_t slot_index
@@ -217,6 +218,8 @@ public:
         Domain::SelectionId project_id,
         Domain::Preset::SelectedPreset& selected_preset
     );
+
+    void load_vendor_bundle_from_3mf(Domain::SelectionId project_id, Domain::Preset::VendorBundles&& vendor_bundles);
 
     const PresetInteractorConfigContainerContext& selected_config_container_context() const;
 
@@ -487,6 +490,11 @@ public:
     using ConstRefBoolPair = std::pair<std::reference_wrapper<const T>, bool>;
     template <typename T>
     using ConstPtrBoolPair = std::pair<const T*, bool>;
+
+    [[nodiscard]] ConstRefBoolPair<Domain::Preset::VendorBundle>
+    get_vendor_bundle(Domain::SelectionId project_id, const std::string& vendor_id) const;
+    [[nodiscard]] ConstPtrBoolPair<Domain::Preset::VendorBundle>
+    get_vendor_bundle_unsafe(Domain::SelectionId project_id, const std::string& vendor_id) const;
 
     [[nodiscard]] ConstRefBoolPair<Domain::Preset::HwPrinterConfig>
     get_printer_config(Domain::SelectionId project_id, const std::string& hw_config_id) const;
@@ -1072,7 +1080,8 @@ private:
     );
     tl::expected<bool, std::string> migrate_hw_config(
         const Domain::Preset::Bundle& preset_bundle,
-        Domain::Preset::HwPrinterConfig& hw_config
+        Domain::Preset::HwPrinterConfig& hw_config,
+        bool missing_bundle_is_error = true
     );
     std::vector<Domain::Preset::EvaluatedPrinterPreset>
     evaluate_presets_for_hw_config(const Domain::Preset::HwPrinterConfig& hw_config) const;

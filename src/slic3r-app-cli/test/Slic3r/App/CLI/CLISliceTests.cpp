@@ -124,7 +124,7 @@ TEST_CASE("CLI centers a loaded STL on the bed", "[cli][timeout]")
             exported_3mf_path,
             Domain::Preset::Bundle{},
             nullptr
-        );
+        ).project;
     };
 
     const Project centered_project       = export_and_load(false);
