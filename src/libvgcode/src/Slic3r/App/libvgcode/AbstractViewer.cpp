@@ -35,12 +35,14 @@ void AbstractViewer::set_view_visible_range(Interval::value_type min, Interval::
     m_view_range.set_visible(min, max);
 }
 
-float AbstractViewer::encoded_color(const Domain::ColorRGB& color) {
-    int r = int(color.r_uchar());
-    int g = int(color.g_uchar());
-    int b = int(color.b_uchar());
-    int i_color = r << 16 | g << 8 | b;
-    return float(i_color);
+float AbstractViewer::encoded_color(const Domain::ColorRGB& color) const
+{
+    const int r       = static_cast<int>(color.r_uchar());
+    const int g       = static_cast<int>(color.g_uchar());
+    const int b       = static_cast<int>(color.b_uchar());
+    const int i_color = r << 16 | g << 8 | b;
+
+    return static_cast<float>(i_color);
 }
 
 } // namespace Slic3r::App::libvgcode
