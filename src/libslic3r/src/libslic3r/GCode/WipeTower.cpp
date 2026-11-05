@@ -1281,15 +1281,6 @@ void WipeTower::toolchange_Wipe(
 	float dy = (is_first_layer() ? m_extra_flow : m_extra_spacing_wipe) * m_perimeter_width; // Don't use the extra spacing for the first layer, but do use the spacing resulting from increased flow.
     // All the calculations in all other places take the spacing into account for all the layers.
 
-    // Ensure that for the first layer, the cleaning_box will be entirely filled.
-    if (is_first_layer()) {
-        const float cleaning_box_height    = cleaning_box.lu.y() - (0.5f * line_width) - float(EPSILON) - (writer.y() + dy);
-        const int   extrusion_cnt          = static_cast<int>(std::floor(cleaning_box_height / dy)) + 1;
-        const float extrusion_length       = xr - xl;
-        const float x_to_fill_cleaning_box = extrusion_length * static_cast<float>(extrusion_cnt);
-        x_to_wipe = std::max(x_to_wipe, x_to_fill_cleaning_box);
-    }
-
     const float target_speed = is_first_layer() ? m_first_layer_infill_speed * 60.f : m_infill_speed * 60.f;
     float wipe_speed = 0.33f * target_speed;
 
@@ -1298,7 +1289,26 @@ void WipeTower::toolchange_Wipe(
         writer.travel((m_left_to_right ? xr-line_width : xl+line_width),writer.y()+dy);
         m_left_to_right = !m_left_to_right;
     }
-    
+
+    // The first layer is filled entirely up to the perimeter or the next tool change.
+    int first_layer_wipe_lines_count = 0;
+    if (this->is_first_layer()) {
+        // The perimeter and the next tool change both start half of the perimeter width
+        // beyond the cleaning box in Y.
+        const float last_wipe_line_y =
+            cleaning_box.lu.y() + 0.5f * (m_perimeter_width - line_width);
+        const float distance_to_last_wipe_line = std::max(0.f, last_wipe_line_y - writer.y());
+
+        // Rounded up to leave no gap between the lines.
+        const int steps_to_last_wipe_line =
+            static_cast<int>(std::ceil(distance_to_last_wipe_line / dy - WT_EPSILON));
+        if (steps_to_last_wipe_line > 0) {
+            dy = distance_to_last_wipe_line / static_cast<float>(steps_to_last_wipe_line);
+        }
+
+        first_layer_wipe_lines_count = steps_to_last_wipe_line + 1;
+    }
+
     // now the wiping itself:
 	for (int i = 0; true; ++i)	{
 		if (i!=0) {
@@ -1314,14 +1324,23 @@ void WipeTower::toolchange_Wipe(
 		else
             writer.extrude(xl + (i % 4 == 1 ? 0 : 1.5f*line_width), writer.y(), wipe_speed);
 
-        if (writer.y()+float(EPSILON) > cleaning_box.lu.y()-0.5f*line_width)
-            break;		// in case next line would not fit
+        if (this->is_first_layer()) {
+            if (i + 1 == first_layer_wipe_lines_count) {
+                break;
+            }
+        } else {
+            if (writer.y() + static_cast<float>(EPSILON) > cleaning_box.lu.y() - 0.5f * line_width)
+            {
+                break; // Cleaning box is full.
+            }
 
-		traversed_x -= writer.x();
-        x_to_wipe -= std::abs(traversed_x);
-		if (x_to_wipe < WT_EPSILON) {
-			break;
-		}
+            traversed_x -= writer.x();
+            x_to_wipe -= std::abs(traversed_x);
+            if (x_to_wipe < WT_EPSILON) {
+                break;
+            }
+        }
+
 		// stepping to the next line:
         writer.extrude(writer.x() + (i % 4 == 0 ? -1.f : (i % 4 == 1 ? 1.f : 0.f)) * 1.5f*line_width, writer.y() + dy);
 		m_left_to_right = !m_left_to_right;
