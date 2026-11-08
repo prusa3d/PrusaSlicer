@@ -299,7 +299,8 @@ protected:
      * from the \p origin_transition. If this doesn't align with the direction
      * according to the R diff on a consecutive edge we know there was a local
      * optimum.
-     * \return Whether the origin transition should be dissolved.
+     * \return The transitions to dissolve together with \p origin_transition, or
+     * an empty list if it cannot be dissolved.
      */
     std::list<TransitionMidRef> dissolveNearbyTransitions(edge_t* edge_to_start, TransitionMiddle& origin_transition, coord_t traveled_dist, coord_t max_dist, bool going_up);
 
