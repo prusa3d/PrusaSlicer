@@ -945,6 +945,27 @@ SkeletalTrapezoidation::dissolveNearbyTransitions(
     bool going_up
 )
 {
+    EdgeSet visited_edges{edge_to_start->isUpward() ? edge_to_start : edge_to_start->twin};
+    return dissolveNearbyTransitions(
+        edge_to_start,
+        origin_transition,
+        traveled_dist,
+        max_dist,
+        going_up,
+        visited_edges
+    );
+}
+
+std::list<SkeletalTrapezoidation::TransitionMidRef>
+SkeletalTrapezoidation::dissolveNearbyTransitions(
+    edge_t* edge_to_start,
+    TransitionMiddle& origin_transition,
+    coord_t traveled_dist,
+    coord_t max_dist,
+    bool going_up,
+    EdgeSet& visited_edges
+)
+{
     // All edges in the loop start at this node, so the line width deviation is checked only once.
     const coord_t node_radius = edge_to_start->to->data.distance_to_boundary;
     // Times two because the deviation happens at both sides of the significant edge.
@@ -964,8 +985,14 @@ SkeletalTrapezoidation::dissolveNearbyTransitions(
             continue;
         }
 
-        const bool is_aligned     = edge->isUpward();
-        edge_t* aligned_edge      = is_aligned ? edge : edge->twin;
+        const bool is_aligned = edge->isUpward();
+        edge_t* aligned_edge  = is_aligned ? edge : edge->twin;
+        if (!visited_edges.insert(aligned_edge).second) {
+            // The search went around a cycle (e.g. around a hole), so the region is not bounded
+            // by nearby transitions and cannot be dissolved.
+            return {};
+        }
+
         const coord_t edge_length = (edge->to->p - edge->from->p).cast<int64_t>().norm();
 
         bool found_matching_transition = false;
@@ -1008,7 +1035,8 @@ SkeletalTrapezoidation::dissolveNearbyTransitions(
                 origin_transition,
                 traveled_dist + edge_length,
                 max_dist,
-                going_up
+                going_up,
+                visited_edges
             );
             if (to_be_dissolved_behind.empty()) {
                 // The region is too long to be dissolved in this direction, so it cannot be
@@ -1963,8 +1991,6 @@ void SkeletalTrapezoidation::addToolpathSegment(const ExtrusionJunction& from, c
 
 void SkeletalTrapezoidation::connectJunctions(ptr_vector_t<LineJunctions>& edge_junctions)
 {
-    using EdgeSet = ankerl::unordered_dense::set<edge_t*>;
-
     EdgeSet unprocessed_quad_starts(graph.edges.size() * 5 / 2);
     for (edge_t& edge : graph.edges)
     {
