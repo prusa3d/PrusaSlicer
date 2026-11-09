@@ -40,7 +40,7 @@ if(SLIC3R_GUI)
         # The GLEW is bundled with Emscripten SDK, but has no .cmake files
         # So it can't be found
         # Instead it is just part of OPENGL_LIBRARIES
-        find_package(GLEW REQUIRED)
+        find_package(GLEW CONFIG REQUIRED)
     endif()
 
     add_library(PlatformGL INTERFACE)

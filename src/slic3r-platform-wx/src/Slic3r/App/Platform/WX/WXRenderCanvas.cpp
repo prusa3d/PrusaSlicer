@@ -446,7 +446,7 @@ WXRenderCanvas::~WXRenderCanvas()
 
 void WXRenderCanvas::init()
 {
-    const auto err = glewInit();
+    const auto err = glewContextInit();
     if (err != GLEW_NO_ERROR) {
         throw PlatformError(std::string("GLEW init failed with code ") + std::to_string(err));
     }
