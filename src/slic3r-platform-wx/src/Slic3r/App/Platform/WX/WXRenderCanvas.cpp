@@ -1187,7 +1187,7 @@ void WXRenderCanvas::end_frame_platform()
 
         ZoneScopedN("swap_buffers");
         if (!wxGLCanvas::SwapBuffers()) {
-            SPDLOG_ERROR("Swapping buffers failed!");
+            SPDLOG_DEBUG("Swapping buffers failed!");
         }
         m_frame_fence[m_current_frame_idx] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         //assert_no_gl_error();
