@@ -31,6 +31,10 @@
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyOpenGL.hpp>
 
+#if defined(__WXGTK3__) && !defined(wxHAS_EGL)
+#error "wxWidgets was built without EGL; the 3D canvas would fail under Wayland. Install the EGL development package and rebuild the deps."
+#endif
+
 namespace Slic3r::App::Platform::WX {
 
 KeyCode get_key_code_from_event(const wxKeyEvent& event)
