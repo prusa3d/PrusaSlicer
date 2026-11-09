@@ -703,15 +703,16 @@ void add_config_item_override(CLI::App& app, App::InitParams& params, const Conf
                     ->type_name("N");
             } else if constexpr (std::is_same_v<ValueType, bool>) {
                 app.add_flag_function(
-                    option_name_with_prefix + ",--no-" + option_name,
-                    [&params, config_item_key, &config_item_def](const size_t& value)
-                    {
-                        ConfigItem parsed_config_item{config_item_def, config_item_def.location};
-                        parsed_config_item.set(static_cast<bool>(value));
-                        params.config_overrides.emplace_back(parsed_config_item);
-                    },
-                    option_description
-                );
+                       option_name_with_prefix + ",!--no-" + option_name,
+                       [&params, config_item_key, &config_item_def](const size_t& value)
+                       {
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
+                           parsed_config_item.set(static_cast<bool>(value));
+                           params.config_overrides.emplace_back(parsed_config_item);
+                       },
+                       option_description
+                )
+                    ->take_last();
             } else {
                 CLI::Option* option = app.add_option_function<ValueType>(
                     option_name_with_prefix,
