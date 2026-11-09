@@ -12,6 +12,7 @@
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Domain/Workbench.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractorProjectContext.hpp"
+#include "Slic3r/Biz/IProjectsChangedListener.hpp"
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/ISelectedConfigContainerChangedListener.hpp"
 #include "Slic3r/Biz/IConfigContainerListChangedListener.hpp"
@@ -234,6 +235,7 @@ struct TransformMemento;
 
 class SceneInteractor final :
     public ISelectedProjectChangedListener,
+    public IProjectsChangedListener,
     public ISelectedConfigContainerChangedListener,
     public Preset::IPresetChangedListener,
     public Slicing::IWipeTowerGeometryListener,
@@ -263,6 +265,7 @@ public:
     }
 
     void on_selected_project_changed(size_t index) override;
+    void on_project_removed(Domain::SelectionId project_id) override;
     void on_selected_config_container_changed(Domain::SelectionId project_id, Domain::SelectionId container_id) override;
 
     Domain::ElementRefs add_new_objects(const std::vector<Domain::ModelObject*>& objects);

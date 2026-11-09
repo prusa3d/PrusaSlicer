@@ -317,6 +317,11 @@ void SceneInteractor::on_selected_project_changed(size_t index)
     m_selected_project_id = index;
 }
 
+void SceneInteractor::on_project_removed(SelectionId project_id)
+{
+    m_projects.erase(project_id);
+}
+
 void SceneInteractor::on_selected_config_container_changed(Domain::SelectionId project_id, Domain::SelectionId container_id)
 {
     DEBUG_ASSERT(project_id == m_selected_project_id);
