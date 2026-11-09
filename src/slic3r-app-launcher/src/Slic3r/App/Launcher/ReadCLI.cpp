@@ -597,12 +597,7 @@ void add_action_options(CLI::App& app, App::InitParams& params)
         ->group("");
 }
 
-void add_config_item_override(
-    CLI::App& app,
-    App::InitParams& params,
-    const ConfigBox& config_box,
-    const ConfigItem& config_item
-)
+void add_config_item_override(CLI::App& app, App::InitParams& params, const ConfigItem& config_item)
 {
     const ConfigItemDef& config_item_def = config_item.def();
     const std::string& config_item_key   = config_item_def.name;
@@ -651,7 +646,6 @@ void add_config_item_override(
          &option_name,
          &option_description,
          &params,
-         &config_box,
          config_item_key,
          &config_item_def](auto&& item_value)
         {
@@ -659,11 +653,9 @@ void add_config_item_override(
             if constexpr (std::is_same_v<ValueType, EnumWrapper>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(value);
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
@@ -673,11 +665,11 @@ void add_config_item_override(
             } else if constexpr (std::is_same_v<ValueType, Domain::EnumVectorWrapper>) {
                 app.add_option_function<std::vector<std::string>>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::vector<std::string>& values
-                       )
+                       [&params,
+                        config_item_key,
+                        &config_item_def](const std::vector<std::string>& values)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(values);
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
@@ -688,11 +680,9 @@ void add_config_item_override(
             } else if constexpr (std::is_same_v<ValueType, Domain::Percentage>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(parse_percentage(value));
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
@@ -702,11 +692,9 @@ void add_config_item_override(
             } else if constexpr (std::is_same_v<ValueType, Domain::FloatOrPercentage>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(parse_float_or_percentage(value));
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
@@ -716,9 +704,9 @@ void add_config_item_override(
             } else if constexpr (std::is_same_v<ValueType, bool>) {
                 app.add_flag_function(
                     option_name_with_prefix + ",--no-" + option_name,
-                    [&params, &config_box, config_item_key, &config_item_def](const size_t& value)
+                    [&params, config_item_key, &config_item_def](const size_t& value)
                     {
-                        ConfigItem parsed_config_item{config_item_def, config_box.location};
+                        ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                         parsed_config_item.set(static_cast<bool>(value));
                         params.config_overrides.emplace_back(parsed_config_item);
                     },
@@ -727,11 +715,9 @@ void add_config_item_override(
             } else {
                 CLI::Option* option = app.add_option_function<ValueType>(
                     option_name_with_prefix,
-                    [&params, &config_box, config_item_key, &config_item_def](
-                        const ValueType& value
-                    )
+                    [&params, config_item_key, &config_item_def](const ValueType& value)
                     {
-                        ConfigItem parsed_config_item{config_item_def, config_box.location};
+                        ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                         parsed_config_item.set(value);
                         params.config_overrides.emplace_back(parsed_config_item);
                     },
@@ -769,7 +755,7 @@ void add_config_boxes_overrides(
                 continue;
             }
 
-            add_config_item_override(app, params, config_box, config_item);
+            add_config_item_override(app, params, config_item);
         }
     }
 }
