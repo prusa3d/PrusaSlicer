@@ -10,6 +10,7 @@
 #include "Slic3r/Biz/UserAccount/IUserAccountListener.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
+#include "Slic3r/Biz/IBackupStoreListener.hpp"
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobInfoTag.hpp"
 #include "Slic3r/Biz/Connect/IConnectHandlerListener.hpp"
@@ -33,6 +34,7 @@ class PopNotificationCenter :
     public Biz::UserAccount::IUserAccountListener,
     public Biz::IProjectsChangedListener,
     public Biz::ISelectedProjectChangedListener,
+    public Biz::IBackupStoreListener,
     public Biz::FileOpen::IFileOpenEventListener,
     public Biz::IArrangeEventsListener,
     public Biz::Connect::IConnectHandlerListener,
@@ -82,6 +84,9 @@ public:
     void on_geometry_only_imported() override;
 
     void on_selected_project_changed(size_t index) override;
+
+    // Backup
+    void on_backup_failed(const std::string& error) override;
 
     // File open
     void on_archive_files_skipped(std::size_t count) override;

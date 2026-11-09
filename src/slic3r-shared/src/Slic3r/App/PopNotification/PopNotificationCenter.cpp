@@ -35,6 +35,7 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(this);
     m_project_interactor.add_listener<Biz::IProjectsChangedListener>(this);
     m_project_interactor.add_listener<Biz::ISelectedProjectChangedListener>(this);
+    m_project_interactor.backup_store().add_listener<Biz::IBackupStoreListener>(this);
     m_project_interactor.file_opening_interactor().add_listener<Biz::FileOpen::IFileOpenEventListener>(this);
     m_project_interactor.arrange_interactor().add_listener<Biz::IArrangeEventsListener>(this);
     m_list_sort_filter.set_source_model(&m_notification_list);
@@ -1298,6 +1299,23 @@ void PopNotificationCenter::on_project_load_failed(const std::string& error)
 void PopNotificationCenter::on_selected_project_changed(size_t)
 {
     m_list_sort_filter.invalidate();
+}
+
+void PopNotificationCenter::on_backup_failed(const std::string& error)
+{
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::BackupError,
+            PopNotificationLevel::Warning,
+            0s,
+            PopNotificationLayoutHeaderText{
+                // TRN Notification header: automatic project backup for crash recovery failed.
+                _u8L("Project backup failed."),
+                error
+            }
+        },
+        always_equal_matcher
+    );
 }
 
 void PopNotificationCenter::on_project_will_be_removed(const Domain::SelectionId project_id)

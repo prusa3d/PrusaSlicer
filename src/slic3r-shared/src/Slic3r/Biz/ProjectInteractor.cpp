@@ -501,8 +501,13 @@ void ProjectInteractor::load_projects(
         if (state->queue.empty()) {
             if (restored_projects) {
                 for (const boost::filesystem::path& restored : state->restored) {
-                    if (!boost::filesystem::remove(restored)) {
-                        SPDLOG_WARN("Could not removed backed project marked for deletion");
+                    boost::system::error_code ec;
+                    if (!boost::filesystem::remove(restored, ec)) {
+                        SPDLOG_WARN(
+                            "Could not remove restored backup {}: {}",
+                            restored.string(),
+                            ec ? ec.message() : "not found"
+                        );
                     }
                 }
             }
@@ -554,7 +559,10 @@ void ProjectInteractor::load_projects(
                             }
                         }
 
-                        name.append(Biz::_u8L("(restored)"));
+                        const std::string suffix = Biz::_u8L("(restored)");
+                        if (!name.ends_with(suffix)) {
+                            name.append(suffix);
+                        }
                         project.set_file_name(name);
 
                         state->restored.push_back(file_path);
@@ -562,7 +570,11 @@ void ProjectInteractor::load_projects(
 
                     // The job ends only after this returns, a throw would keep the loading dialog open.
                     try {
-                        do_load_project(std::move(project), {});
+                        const tl::expected<SelectionId, std::string> loaded =
+                            do_load_project(std::move(project), {});
+                        if (restored_projects && loaded) {
+                            m_backup_store.invalidate_backup(*loaded);
+                        }
                     } catch (const std::exception& e) {
                         report_file_load_failure(fmt::format("Loading file failed: {}", e.what()));
                     }
