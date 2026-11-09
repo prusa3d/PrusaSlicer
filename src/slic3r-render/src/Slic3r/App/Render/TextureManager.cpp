@@ -94,9 +94,15 @@ TexturePtr TextureManager::get_or_create_image(
         TextureMagFilter::Linear
     );
 
+#if SLIC3R_OPENGL_ES
+    tex->set_wrap_s(TextureWrap::ClampToEdge);
+    tex->set_wrap_r(TextureWrap::ClampToEdge);
+    tex->set_wrap_t(TextureWrap::ClampToEdge);
+#else
     tex->set_wrap_s(TextureWrap::ClampToBorder);
     tex->set_wrap_r(TextureWrap::ClampToBorder);
     tex->set_wrap_t(TextureWrap::ClampToBorder);
+#endif
 
     m_image_sizes[filename] = size;
 

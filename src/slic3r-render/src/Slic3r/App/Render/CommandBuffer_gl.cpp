@@ -41,15 +41,10 @@ void CommandBuffer::set_clear_values(const RgbaF& clear_color, double clear_dept
 {
     glClearColor(clear_color.r, clear_color.g, clear_color.b, clear_color.a);
     glCheck();
-    // glClearDepthf is ES 2.0+ and desktop GL 4.1+ (GL_ARB_ES2_compatibility).
-    // glClearDepth is desktop-only. Use whichever is available.
 #if SLIC3R_OPENGL_ES
     glClearDepthf(static_cast<float>(clear_depth));
 #else
-    if (glClearDepthf)
-        glClearDepthf(static_cast<float>(clear_depth));
-    else
-        glClearDepth(clear_depth);
+    glClearDepth(clear_depth);
 #endif
     glCheck();
 }
