@@ -58,6 +58,10 @@
 #include <Slic3r/App/WX/format.hpp>
 #include <Slic3r/App/WX/I18N.hpp>
 
+#ifdef __WXGTK__
+#include <glib.h>
+#endif
+
 #include <cstdint>
 #include <span>
 
@@ -208,6 +212,7 @@ int run(const Slic3r::App::InitParams& init_params, AppServices& app_services)
     ::setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", /* replace */ false);
 
     ::setenv("wx_opengl_egl", "0", /* replace */ false);
+    ::g_set_prgname("com.prusa3d.PrusaSlicer");
 
     if (app_services.app_config().get<Theme::Style>("theme") == Theme::Style::Light) {
         setenv("GTK_THEME", "Adwaita:light", 1);
