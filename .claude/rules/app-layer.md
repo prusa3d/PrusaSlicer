@@ -24,4 +24,5 @@ Read `doc/Architecture.md` §2, §5 first.
 - Composition (constructing interactors and presenters, wiring) happens in `DesktopApp` /
   CLI setup, not inside library classes.
 - Localised strings use the existing `_L`/`_u8L` style helpers of the surrounding file; never
-  hard-code user-visible English in a new string literal without them.
+  hard-code user-visible English in a new string literal without them. `// TRN` comments for
+  translators go exactly one line above the call (see `.claude/rules/localization.md`).

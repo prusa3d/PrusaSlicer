@@ -31,3 +31,6 @@ You are editing the lowest application layer. Read `doc/Architecture.md` §2 fir
   `const`.
 - Comments describe the data contract only. Never name the tool, feature or app that uses it.
 - Tests: `src/slic3r-domain/test/Slic3r/Domain/<Subject>Tests.cpp`, target `slic3r-domain-tests`.
+- Domain is not localized. User-visible text (config labels, tooltips) is only *marked* with the
+  file-local `L(...)` for `xgettext`; translation happens in Biz and display in App. Never add
+  `_u8L`, `Biz::_u8` or an I18N include here (see `.claude/rules/localization.md`).
