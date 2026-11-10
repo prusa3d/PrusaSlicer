@@ -722,15 +722,15 @@ void publish(Domain::Model& model, IMessageDialogProvider* messager) {
 }
 }
 
-void ProjectInteractor::save_selected_project(
+tl::expected<void, std::string> ProjectInteractor::save_selected_project(
     const boost::filesystem::path& file_path,
     const Store3mfParam& params
 )
 {
-    save_project(selected_project_id(), file_path, params);
+    return save_project(selected_project_id(), file_path, params);
 }
 
-void ProjectInteractor::save_project(
+tl::expected<void, std::string> ProjectInteractor::save_project(
     Domain::SelectionId project_id,
     const boost::filesystem::path& file_path,
     const Store3mfParam& params
@@ -738,10 +738,16 @@ void ProjectInteractor::save_project(
 {
     Domain::Project& project = m_workbench.project(project_id);
     project.increment_version();
-    project.set_file_path(file_path);
     publish(project.model(), m_dialog_provider);
-    store_3mf(file_path.string(), project, params);
+    try {
+        store_3mf(file_path.string(), project, params);
+    } catch (const Store3mfException& e) {
+        SPDLOG_ERROR("Saving project to {} failed: {}", file_path.string(), e.what());
+        invoke_listeners<IProjectsChangedListener>([&e](auto* l) { l->on_project_save_failed(e.what()); });
+        return tl::unexpected<std::string>{e.what()};
+    }
 
+    project.set_file_path(file_path);
     project.directory_storage().set_project_dir(file_path);
 
     invoke_listeners<IProjectsChangedListener>(
@@ -751,6 +757,8 @@ void ProjectInteractor::save_project(
             l->on_project_saved(project_id);
         }
     );
+
+    return {};
 }
 
 void ProjectInteractor::select_project(Domain::SelectionId project_id)

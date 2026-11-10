@@ -13,6 +13,7 @@
 #include "Slic3r/Biz/Algorithms/LayerHeight.hpp"
 #include "Slic3r/Biz/Algorithms/SlaPoints.hpp"
 #include "Slic3r/Biz/Format/ProjectFileConstants.hpp"
+#include "Slic3r/Biz/Format/Store3mfException.hpp"
 #include "Slic3r/Biz/Format/VirtualExtruder.hpp"
 #include "Slic3r/Biz/I18N/I18N.hpp"
 #include "Slic3r/Biz/ProjectMetadataJson.hpp"
@@ -64,13 +65,12 @@ void write_file(ZipArchive &archive, const json &data, const char *filepath) {
     int indentation = 2; // two spaces indentation
     std::string data_str = Biz::beautify_json(data, indentation);
     if (!archive.add_entry(filepath, data_str.data(), data_str.length()))
-        throw boost::filesystem::filesystem_error( std::string() +
-            "Unable to add \"" + filepath + "\" file into archive.", {});
+        throw Store3mfException(_u8L("Unable to write the file"), archive);
 }
 
 void write_svg_file(ZipArchive &archive, const std::string &filepath, const std::string &file_data_str) {
     if(!archive.add_entry(filepath, file_data_str.c_str(), file_data_str.size()))
-        throw boost::filesystem::filesystem_error("Unable to add svg file to archive.", {});
+        throw Store3mfException(_u8L("Unable to write the file"), archive);
 }
 
 /**
@@ -1333,7 +1333,7 @@ json ranges_to_json(const Domain::LayerConfigRanges &ranges) {
 
     json result = json::array();
     for (const auto &[range, config] : ranges) {
-        ASSERT(is_valid_layer_height_range(range));
+        DEBUG_ASSERT(is_valid_layer_height_range(range));
         json config_json = nlohmann::ordered_json(config);
         if (config_json.empty()) {
             // A range without any override is still a valid range.

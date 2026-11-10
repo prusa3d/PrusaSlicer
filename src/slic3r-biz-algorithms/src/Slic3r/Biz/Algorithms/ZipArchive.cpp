@@ -6,6 +6,7 @@
 #include <boost/nowide/fstream.hpp>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <utility>
 
@@ -18,8 +19,11 @@ ZipArchive ZipArchive::open(const std::string& path, Mode mode)
     zip.m_archive = std::make_unique<mz_zip_archive>();
     mz_zip_zero_struct(zip.m_archive.get());
     zip.m_mode = mode;
-    zip.m_open = (mode == Mode::Read) ? open_zip_reader(zip.m_archive.get(), path) :
-                                        open_zip_writer(zip.m_archive.get(), path);
+    errno      = 0;
+    zip.m_open = zip.record_os_error(
+        (mode == Mode::Read) ? open_zip_reader(zip.m_archive.get(), path) :
+                               open_zip_writer(zip.m_archive.get(), path)
+    );
     return zip;
 }
 
@@ -28,6 +32,7 @@ ZipArchive::ZipArchive(ZipArchive&& other) noexcept :
     m_mode(other.m_mode),
     m_path(std::move(other.m_path)),
     m_archive(std::move(other.m_archive)),
+    m_os_error(other.m_os_error),
     m_compressor(std::exchange(other.m_compressor, nullptr)),
     m_compressor_level(other.m_compressor_level),
     m_decompressor(std::exchange(other.m_decompressor, nullptr))
@@ -50,6 +55,7 @@ ZipArchive& ZipArchive::operator=(ZipArchive&& other) noexcept
     m_mode             = other.m_mode;
     m_path             = std::move(other.m_path);
     m_archive          = std::move(other.m_archive);
+    m_os_error         = other.m_os_error;
     m_compressor       = std::exchange(other.m_compressor, nullptr);
     m_compressor_level = other.m_compressor_level;
     m_decompressor     = std::exchange(other.m_decompressor, nullptr);
@@ -84,6 +90,7 @@ bool ZipArchive::close()
     }
     m_open = false;
 
+    errno = 0;
     bool finalized = true;
     if (m_mode == Mode::Write && !finalize()) {
         finalized = false;
@@ -91,7 +98,7 @@ bool ZipArchive::close()
 
     bool closed = (m_mode == Mode::Read) ? close_zip_reader(m_archive.get()) :
                                            close_zip_writer(m_archive.get());
-    return finalized && closed;
+    return record_os_error(finalized && closed);
 }
 
 int ZipArchive::locate_file(const std::string& filepath) const
@@ -199,6 +206,19 @@ mz_zip_archive* ZipArchive::raw_archive()
 mz_zip_error ZipArchive::last_error() const
 {
     return m_archive->m_last_error;
+}
+
+std::error_code ZipArchive::os_error() const
+{
+    return m_os_error;
+}
+
+bool ZipArchive::record_os_error(bool ok)
+{
+    if (!ok && errno != 0 && !m_os_error) {
+        m_os_error = std::error_code(errno, std::generic_category());
+    }
+    return ok;
 }
 
 ZipArchive::Mode ZipArchive::mode() const
@@ -331,7 +351,8 @@ bool ZipArchive::add_entry(const std::string& name, const void* data, size_t siz
     compressed.resize(compressed_size);
     uint32_t crc = libdeflate_crc32(0, static_cast<const uint8_t*>(data), size);
 
-    return mz_zip_writer_add_mem_ex_v2(
+    errno = 0;
+    return record_os_error(mz_zip_writer_add_mem_ex_v2(
         m_archive.get(),
         name.c_str(),
         compressed.data(),
@@ -346,14 +367,15 @@ bool ZipArchive::add_entry(const std::string& name, const void* data, size_t siz
         0,
         nullptr,
         0
-    );
+    ));
 }
 
 bool ZipArchive::add_entry_no_compression(const std::string& name, const void* data, size_t size)
 {
     // level_and_flags = 0 (no compression, no MZ_ZIP_FLAG_COMPRESSED_DATA): miniz
     // auto-computes size/CRC and writes this entry with method "stored".
-    return mz_zip_writer_add_mem_ex_v2(
+    errno = 0;
+    return record_os_error(mz_zip_writer_add_mem_ex_v2(
         m_archive.get(),
         name.c_str(),
         data,
@@ -368,7 +390,7 @@ bool ZipArchive::add_entry_no_compression(const std::string& name, const void* d
         0,
         nullptr,
         0
-    );
+    ));
 }
 
 bool ZipArchive::add_entry_image(const std::string& name, const Domain::Image& thumbnail)

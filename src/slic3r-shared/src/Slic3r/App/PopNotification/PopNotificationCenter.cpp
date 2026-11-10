@@ -1296,6 +1296,23 @@ void PopNotificationCenter::on_project_load_failed(const std::string& error)
     );
 }
 
+void PopNotificationCenter::on_project_save_failed(const std::string& error)
+{
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::SaveError,
+            PopNotificationLevel::Error,
+            0s,
+            PopNotificationLayoutHeaderText{
+                // TRN Notification header: saving the project into a 3mf file failed.
+                _u8L("Project was not saved."),
+                error
+            }
+        },
+        never_equal_matcher
+    );
+}
+
 void PopNotificationCenter::on_selected_project_changed(size_t)
 {
     m_list_sort_filter.invalidate();

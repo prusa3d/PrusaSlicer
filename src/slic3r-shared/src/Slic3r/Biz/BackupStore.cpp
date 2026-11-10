@@ -123,7 +123,7 @@ perform_job(Biz::JThread::StopToken stop_token, BackupProjectsJobData&& job_data
         try {
             store_3mf((job_data.dest_directory / (filename + ".part")).string(), project, {});
             written.emplace_back(project_uuid, std::move(filename));
-        } catch (const boost::filesystem::filesystem_error& e) {
+        } catch (const std::exception& e) {
             fail(project_uuid, e.what());
         }
     }

@@ -247,7 +247,7 @@ std::string beautify_json(
     std::vector<std::pair<std::string, int>> keys_with_many_children_and_level;
     find_keys_with_many_children_recursive(complete_json, squash_factor, 1, keys_with_many_children_and_level);
 
-    std::string str = complete_json.dump(indent);
+    std::string str = complete_json.dump(indent, ' ', false, nlohmann::ordered_json::error_handler_t::replace);
     auto count_indent = [](const std::string& s) -> int { int i=0; while (s[i] == ' ') ++i; return i; };
     std::vector<std::string> lines;
     boost::split(lines, str, boost::is_any_of("\n"));

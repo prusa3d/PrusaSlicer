@@ -11,7 +11,10 @@
 
 #include <boost/filesystem.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cerrno>
+#include <system_error>
 
 #include <optional>
 #include <sstream>
@@ -603,4 +606,17 @@ TEST_CASE("3MF round trip keeps the volume mirror flags and matrix", "[3mf]")
     const ModelVolume* loaded_volume = loaded.model.objects.front()->volumes.front();
     CHECK(loaded_volume->mirror_axes() == Domain::MirrorAxes{{true, true, false}});
     CHECK(loaded_volume->get_matrix().matrix().isApprox(mirrored.matrix()));
+}
+
+TEST_CASE("3MF store into a missing directory throws Store3mfException with the OS reason", "[3mf]")
+{
+    Project project;
+    project.model() = Test::generate_cubes(1, 1);
+    const fs::path file_path = fs::temp_directory_path() / fs::unique_path("missing-%%%%-%%%%") / "project.3mf";
+
+    REQUIRE_THROWS_MATCHES(
+        store_3mf(file_path.string(), project),
+        Slic3r::Store3mfException,
+        Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(std::generic_category().message(ENOENT)))
+    );
 }

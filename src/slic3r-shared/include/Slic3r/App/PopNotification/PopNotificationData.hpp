@@ -23,6 +23,7 @@ enum class PopNotificationType
     SlicingWarning,
     SlicingError,
     LoadError,
+    SaveError,
     ArrangeEvent,
     ConnectError,
     PrinterPresetMismatch,

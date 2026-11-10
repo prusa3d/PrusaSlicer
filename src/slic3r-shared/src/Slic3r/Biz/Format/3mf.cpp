@@ -24,7 +24,6 @@
 #include "Slic3r/Biz/Algorithms/ImageUtils.hpp"
 #include "Slic3r/Biz/Format/ProjectFileConstants.hpp"
 #include "Slic3r/Biz/I18N/I18N.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
 #include "Slic3r/Biz/MiniZErrorTranslation.hpp"
 #include "Slic3r/Domain/Image.hpp"
 #include "Slic3r/Utils.hpp" // ScopeGuard
@@ -91,7 +90,7 @@ void store_content_type(ZipArchive& archive, const ContentTypes& ct)
     std::string out = stream.str();
 
     if (!archive.add_entry(CONTENT_TYPES_FILE, out.data(), out.length()))
-        throw boost::filesystem::filesystem_error("Unable to add content types to archive.", {});
+        throw Store3mfException(_u8L("Unable to write the file"), archive);
 }
 
 ///////////////////////////////////////////////
@@ -782,7 +781,7 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     // check input
     assert(!filepath.empty());
     if (filepath.empty())
-        throw boost::filesystem::filesystem_error("Empty filepath", {});
+        throw Store3mfException(_u8L("Unable to open the file for writing"));
 
     // All export should use "C" locales for number formatting.
     CNumericLocalesSetter locales_setter;
@@ -790,7 +789,7 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     // open zip archive
     ZipArchive archive = ZipArchive::open(filepath, ZipArchive::Mode::Write);
     if (!archive.is_open())
-        throw boost::filesystem::filesystem_error("Unable to open Zip writer to the file.", {});
+        throw Store3mfException(_u8L("Unable to open the file for writing"), archive);
 
     // First of all should be in archive stored relations,
     // when you read it you need to know where is root model
@@ -833,9 +832,19 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     );
 
     if (!archive.close()) {
-        throw boost::filesystem::filesystem_error("Unable to close zip writer.", {});
+        throw Store3mfException(_u8L("Unable to finish writing the file"), archive);
     }
 }
+
+Store3mfException::Store3mfException(const std::string& message) : std::runtime_error(message) {}
+
+Store3mfException::Store3mfException(const std::string& message, const ZipArchive& archive) :
+    std::runtime_error(
+        archive.os_error()                       ? message + ": " + archive.os_error().message() :
+        archive.last_error() != MZ_ZIP_NO_ERROR ? message + ": " + Biz::translate_miniz_error(archive.last_error()) :
+                                                  message
+    )
+{}
 
 static Domain::Image resize_and_crop(
     const std::vector<unsigned char>& data,

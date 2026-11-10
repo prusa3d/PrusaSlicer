@@ -26,7 +26,7 @@ public:
     [[nodiscard]] bool save_unsaved_projects();
 
 private:
-    void save_project_internal(Domain::SelectionId project_id, const boost::filesystem::path& path);
+    [[nodiscard]] bool save_project_internal(Domain::SelectionId project_id, const boost::filesystem::path& path);
 
 private:
     Biz::ProjectInteractor& m_project_interactor;

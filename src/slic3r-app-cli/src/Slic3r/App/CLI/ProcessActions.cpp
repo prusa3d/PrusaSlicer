@@ -583,18 +583,15 @@ static bool export_projects(
             break;
         }
         case IO::TMF: {
-            try {
-                project_interactor.select_project(project_id);
-                project_interactor.save_selected_project(
-                    boost::filesystem::path{path},
-                    Store3mfParam{.fullpath_sources = false}
-                );
-
-                success = true;
-            } catch (boost::filesystem::filesystem_error&) {
-                success = false;
+            project_interactor.select_project(project_id);
+            const tl::expected<void, std::string> saved = project_interactor.save_selected_project(
+                boost::filesystem::path{path},
+                Store3mfParam{.fullpath_sources = false}
+            );
+            if (!saved) {
+                boost::nowide::cerr << saved.error() << std::endl;
             }
-
+            success = saved.has_value();
             break;
         }
         default: {

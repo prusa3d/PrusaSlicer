@@ -241,13 +241,16 @@ public:
      * @{
      */
     /**
-     * @brief Save project into the file
+     * @brief Save project into the file, on failure listeners get on_project_save_failed()
      */
-    void save_selected_project(const boost::filesystem::path& file_path, const Store3mfParam& params);
+    tl::expected<void, std::string> save_selected_project(
+        const boost::filesystem::path& file_path,
+        const Store3mfParam& params
+    );
     /**
-     * @brief Save project into the file
+     * @brief Save project into the file, on failure listeners get on_project_save_failed()
      */
-    void save_project(
+    tl::expected<void, std::string> save_project(
         Domain::SelectionId project_id,
         const boost::filesystem::path& file_path,
         const Store3mfParam& params
