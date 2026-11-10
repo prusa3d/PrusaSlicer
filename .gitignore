@@ -34,3 +34,7 @@ CMakeUserPresets.json
 # Copied from the deps install prefix at configure time
 /resources/matdb/
 compile_commands.json
+
+# Claude Code: local settings and scratch are per-developer; tracked rules live in .claude/rules/
+/.claude/settings.local.json
+/.claude/.cc-writes/
