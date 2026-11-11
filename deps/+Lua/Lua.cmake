@@ -47,6 +47,8 @@ endif ()
 ExternalProject_Add(dep_Lua
         #EXCLUDE_FROM_ALL ON
         URL https://www.lua.org/ftp/lua-5.4.8.tar.gz
+            https://src.fedoraproject.org/repo/pkgs/lua/lua-5.4.8.tar.gz/sha512/875ad1f6df3ba63722b5069564c9d3a4057b4c3564c691061bb49cf6cdf5d2e303f05762bd46797b444aaf992c03021f423df142123eebf86751fd77edaf8060/lua-5.4.8.tar.gz
+            https://downloads.yoctoproject.org/mirror/sources/lua-5.4.8.tar.gz
         URL_HASH SHA256=4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
         DOWNLOAD_DIR ${${PROJECT_NAME}_DEP_DOWNLOAD_DIR}/Lua
         BUILD_IN_SOURCE ON
