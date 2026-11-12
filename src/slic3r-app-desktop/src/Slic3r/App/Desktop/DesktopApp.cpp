@@ -60,6 +60,7 @@
 
 #ifdef __WXGTK__
 #include <glib.h>
+#include <gtk/gtk.h>
 #endif
 
 #include <cstdint>
@@ -546,6 +547,15 @@ bool DesktopApp::OnInit()
     // The main thread dispatcher is drained from the canvas only once the window is up, so the
     // answer of the check started above cannot arrive before this point.
     m_main_frame->Show();
+
+#ifdef __WXGTK__
+    if (m_splash_screen) {
+        gtk_window_set_transient_for(
+            GTK_WINDOW(m_splash_screen->GetHandle()),
+            GTK_WINDOW(m_main_frame->GetHandle())
+        );
+    }
+#endif
 
     if (m_test_mode) {
         m_test_mode->attach(canvas, navigator);
