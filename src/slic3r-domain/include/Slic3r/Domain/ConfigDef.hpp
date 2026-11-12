@@ -177,13 +177,11 @@ struct ConfigItemDef
 
         Object_Extruders = 400,
 
-        Volume_WipeOptions = 500,
+        AppConfig_General  = 500,
+        AppConfig_Services = 501,
+        AppConfig_Mouse3D  = 502,
 
-        AppConfig_General  = 600,
-        AppConfig_Services = 601,
-        AppConfig_Mouse3D  = 602,
-
-        PhysicalPrinter_General = 700,
+        PhysicalPrinter_General = 600,
     };
 
     enum class OptionGroup : uint16_t
@@ -248,6 +246,7 @@ struct ConfigItemDef
         Print_MultiMaterial_WipeTower           = 902,
         Print_MultiMaterial_BondingInterlocking = 903,
         Print_MultiMaterial_ToolChanges         = 904,
+        Print_MultiMaterial_WipeOptions         = 905,
 
         Print_PrecisionSlicing_SlicingStrategy           = 1000,
         Print_PrecisionSlicing_DimensionalAccuracy       = 1001,

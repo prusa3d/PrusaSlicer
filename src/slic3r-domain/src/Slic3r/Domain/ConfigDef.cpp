@@ -80,8 +80,6 @@ std::string ConfigItemDef::translate_category(Category category, const PrinterTe
         return L("Printer notes");
     case ConfigItemDef::Category::Object_Extruders:
         return L("Extruders");
-    case ConfigItemDef::Category::Volume_WipeOptions:
-        return L("Wipe options");
     case ConfigItemDef::Category::AppConfig_General:
         return L("General");
     case ConfigItemDef::Category::AppConfig_Services:
@@ -198,6 +196,8 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Bonding & interlocking");
     case ConfigItemDef::OptionGroup::Print_MultiMaterial_ToolChanges:
         return L("Tool changes");
+    case ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions:
+        return L("Wipe options");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_SlicingStrategy:
         return L("Slicing strategy");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_DimensionalAccuracy:

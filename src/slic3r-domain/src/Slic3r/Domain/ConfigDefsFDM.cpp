@@ -4946,25 +4946,35 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->min     = 0;
     def->init_fn = init_with(0.125);
 
-    def = defs.add("wipe_into_infill", typeid(bool));
-    def->location = Volume;
-    def->category = ConfigItemDef::Category::Volume_WipeOptions;
-    def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Wipe into this object's infill");
-    def->tooltip = L("Purging after toolchange will be done inside this object's infills. "
-                     "This lowers the amount of waste but may result in longer print time "
-                     " due to additional travel moves.");
-    def->init_fn = init_with(false);
+    def               = defs.add("wipe_into_infill", typeid(bool));
+    def->location     = Print;
+    def->overrides_in = Locations{Object, Volume};
+    def->category     = ConfigItemDef::Category::Print_MultiMaterial;
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions;
+    def->order        = 0;
+    def->gui_type     = ConfigItemDef::GUIType::checkbox;
+    def->label        = L("Wipe into infill");
+    def->tooltip      = L(
+        "Purging after toolchange will be done inside the objects' infill. "
+        "This lowers the amount of waste but may result in longer print time "
+        "due to additional travel moves."
+    );
+    def->init_fn      = init_with(false);
 
-    def = defs.add("wipe_into_objects", typeid(bool));
-    def->location = Object;
-    def->category = ConfigItemDef::Category::Volume_WipeOptions;
-    def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Wipe into this object");
-    def->tooltip = L("Object will be used to purge the nozzle after a toolchange to save material "
-                     "that would otherwise end up in the wipe tower and decrease print time. "
-                     "Colours of the objects will be mixed as a result.");
-    def->init_fn = init_with(false);
+    def               = defs.add("wipe_into_objects", typeid(bool));
+    def->location     = Print;
+    def->overrides_in = Locations{Object};
+    def->category     = ConfigItemDef::Category::Print_MultiMaterial;
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions;
+    def->order        = 1;
+    def->gui_type     = ConfigItemDef::GUIType::checkbox;
+    def->label        = L("Wipe into objects");
+    def->tooltip      = L(
+        "Object will be used to purge the nozzle after a toolchange to save material "
+        "that would otherwise end up in the wipe tower and decrease print time. "
+        "Colors of the objects will be mixed as a result."
+    );
+    def->init_fn      = init_with(false);
 
     def = defs.add("wipe_tower_bridging", typeid(double));
     def->location = Print;
