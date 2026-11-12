@@ -2,6 +2,7 @@
 
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/AccountServiceSwitcher.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Log.hpp"
@@ -25,7 +26,7 @@ void ConnectServiceSwitch::add_texts(nlohmann::json& texts, AccountService servi
 
 bool ConnectServiceSwitch::shown()
 {
-    return AppServices::instance().app_config().are_both_account_services_enabled();
+    return AppServices::instance().app_config_interactor().are_both_account_services_enabled();
 }
 
 void ConnectServiceSwitch::add_actions(Actions& actions)

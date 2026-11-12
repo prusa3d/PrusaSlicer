@@ -9,6 +9,7 @@
 
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/WarningPanel.hpp"
@@ -775,7 +776,7 @@ void PhysicalPrinterForm::browse_ca_file()
         FileDialogType::Open,
         // TRN Title of the file dialog that picks an HTTPS CA certificate file.
         _u8L("Open CA certificate file"),
-        AppServices::instance().app_config().get<std::string>("last_used_directory"),
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_directory"),
         std::string{},
         Wildcards::generate_wildcards(
             Wildcards::TypeFlag::Certificate | Wildcards::TypeFlag::AllFiles

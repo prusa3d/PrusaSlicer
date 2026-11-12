@@ -12,7 +12,7 @@ namespace Slic3r::App {
 
 boost::filesystem::path AppConfigProvider::download_dir() const
 {
-    boost::filesystem::path dest_dir{AppServices::instance().app_config().get<std::string>("downloads_directory")};
+    boost::filesystem::path dest_dir{AppServices::instance().app_config_interactor().get<std::string>("downloads_directory")};
     // The app config value is currently not checked after user change in preferences dialog.
     // If not exist and cannot be created - use default.
     boost::system::error_code ec;
@@ -31,67 +31,55 @@ boost::filesystem::path AppConfigProvider::download_dir() const
 
 std::string AppConfigProvider::last_used_physical_printer() const
 {
-    return AppServices::instance().app_config().get<std::string>("last_used_physical_printer");
+    return AppServices::instance().app_config_interactor().get<std::string>("last_used_physical_printer");
 }
 
 void AppConfigProvider::set_last_used_physical_printer(const std::string& uuid)
 {
-    AppServices::instance().app_config_interactor().set_item_value(
-        "last_used_physical_printer",
-        Domain::ConfigValue(uuid)
-    );
+    AppServices::instance().app_config_interactor().set("last_used_physical_printer", uuid);
 }
 
 std::string AppConfigProvider::last_used_export_destination() const
 {
-    return AppServices::instance().app_config().get<std::string>("last_used_export_destination");
+    return AppServices::instance().app_config_interactor().get<std::string>("last_used_export_destination");
 }
 
 void AppConfigProvider::set_last_used_export_destination(const std::string& destination)
 {
-    AppServices::instance().app_config_interactor().set_item_value(
+    AppServices::instance().app_config_interactor().set(
         "last_used_export_destination",
-        Domain::ConfigValue(destination)
+        destination
     );
 }
 
 bool AppConfigProvider::get_show_step_import_parameters() const
 {
-    return AppServices::instance().app_config().get<bool>("show_step_import_parameters");
+    return AppServices::instance().app_config_interactor().get<bool>("show_step_import_parameters");
 }
 
 void AppConfigProvider::set_show_step_import_parameters(bool show)
 {
-    return AppServices::instance().app_config_interactor().set_item_value(
-        "show_step_import_parameters",
-        Domain::ConfigValue(show)
-    );
+    return AppServices::instance().app_config_interactor().set("show_step_import_parameters", show);
 }
 
 double AppConfigProvider::get_step_linear_precision() const
 {
-    return AppServices::instance().app_config().get<double>("step_linear_precision");
+    return AppServices::instance().app_config_interactor().get<double>("step_linear_precision");
 }
 
 void AppConfigProvider::set_step_linear_precision(double precision)
 {
-    AppServices::instance().app_config_interactor().set_item_value(
-        "step_linear_precision",
-        Domain::ConfigValue(precision)
-    );
+    AppServices::instance().app_config_interactor().set("step_linear_precision", precision);
 }
 
 double AppConfigProvider::get_step_angle_precision() const
 {
-    return AppServices::instance().app_config().get<double>("step_angle_precision");
+    return AppServices::instance().app_config_interactor().get<double>("step_angle_precision");
 }
 
 void AppConfigProvider::set_step_angle_precision(double precision)
 {
-    AppServices::instance().app_config_interactor().set_item_value(
-        "step_angle_precision",
-        Domain::ConfigValue(precision)
-    );
+    AppServices::instance().app_config_interactor().set("step_angle_precision", precision);
 }
 
 

@@ -16,6 +16,7 @@
 
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/WX/SavePresetDialog.hpp"
 
 #include <wx/msgdlg.h>
@@ -177,7 +178,7 @@ DialogManager::show_file_dialog(FileDialogType dialog_type, const std::string& d
         }
         
         // Store last used extension
-        AppServices::instance().app_config().set<std::string>("last_used_extension", path.extension().string());
+        AppServices::instance().app_config_interactor().set<std::string>("last_used_extension", path.extension().string());
     }
 
     if (!out_paths.empty()) {
@@ -189,7 +190,7 @@ DialogManager::show_file_dialog(FileDialogType dialog_type, const std::string& d
             SPDLOG_ERROR("Failed to resolve new default dialog path: {}", ec.message());
         }
     }
-    AppServices::instance().app_config().set<std::string>("last_used_directory", m_last_dir.string());
+    AppServices::instance().app_config_interactor().set<std::string>("last_used_directory", m_last_dir.string());
     callback(true, out_paths);
 }
 

@@ -33,6 +33,7 @@
 #include "Slic3r/App/InvalidDataDialog.hpp"
 #include "Slic3r/App/UIItemCommand.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 
 #include "Slic3r/Domain/TriangleMesh.hpp"
@@ -560,8 +561,6 @@ void PreviewRenderModule::on_deactivated()
         m_scene_presenter->scene().camera_trackball().update_synch_data(data);
         m_scene_presenter->set_camera_synch_data(data);
     }
-
-    m_layout->save_column_sizes();
 }
 
 void PreviewRenderModule::on_screen_resized()
@@ -687,7 +686,7 @@ void PreviewRenderModule::register_commands()
                 [this, option_type]()
                 {
                     m_fdm_viewer.toggle_option_visibility(option_type);
-                    AppServices::instance().app_config().set(
+                    AppServices::instance().app_config_interactor().set(
                         option_visibility_app_config_key(option_type),
                         m_fdm_viewer.is_option_visible(option_type)
                     );
@@ -768,7 +767,7 @@ void PreviewRenderModule::init_gizmos()
 
 void PreviewRenderModule::init_viewers(Render::Device& device)
 {
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
     // Initialize the SLA ViewerWrapper
 
@@ -1370,7 +1369,7 @@ void PreviewRenderModule::on_slider_layers_app_config_changed(const std::string&
         }
     }
 
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
     app_config.set(key, val);
 

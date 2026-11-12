@@ -143,7 +143,7 @@ MainFrame::MainFrame(
         {
             if (project_interactor.user_account_interactor().is_logged_in()) {
                 project_interactor.user_account_interactor().do_log_out();
-            } else if (!AppServices::instance().app_config().is_account_usable()) {
+            } else if (!AppServices::instance().app_config_interactor().is_account_usable()) {
                 show_connect_server_setup();
             } else {
                 Browser::show_log_in_dialog(project_interactor);
@@ -151,8 +151,8 @@ MainFrame::MainFrame(
         },
         [&project_interactor]()
         {
-            const AppConfig& app_config = AppServices::instance().app_config();
-            const bool connect_local       = app_config.account_service() == AccountService::ConnectLocal;
+            const AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
+            const bool connect_local = app_config.account_service() == AccountService::ConnectLocal;
             return TabsBarMenus::UserAccountInfo{
                 project_interactor.user_account_interactor().is_logged_in(),
                 project_interactor.user_account_interactor().username(),
@@ -341,7 +341,7 @@ void MainFrame::on_language_changed()
 
 void MainFrame::on_app_config_changed(const std::string& key)
 {
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
 #ifdef USE_NATIVE_MENU
     // The only app-config key affecting menu enabled states; all other state changes
@@ -352,7 +352,7 @@ void MainFrame::on_app_config_changed(const std::string& key)
 #endif
 
     if (key == "enable_printables") {
-        if (bool printables_enabled = AppServices::instance().app_config().is_printables_enabled();
+        if (bool printables_enabled = AppServices::instance().app_config_interactor().is_printables_enabled();
             m_printables_page_added != printables_enabled)
         {
             update_printables_left_bar(printables_enabled);
@@ -632,7 +632,7 @@ static size_t get_tab_insert_index(LeftBar* left_bar, LeftBarTabs page_id)
 
 void MainFrame::init_printers_page(Biz::ProjectInteractor& project_interactor)
 {
-    if (!AppServices::instance().app_config().is_account_service_enabled()) {
+    if (!AppServices::instance().app_config_interactor().is_account_service_enabled()) {
         return;
     }
     assert(!m_printers_page_added);
@@ -657,7 +657,7 @@ void MainFrame::init_slicing_page()
 
 void MainFrame::init_printables_page(Biz::ProjectInteractor& project_interactor)
 {
-    if (!AppServices::instance().app_config().is_printables_enabled()) {
+    if (!AppServices::instance().app_config_interactor().is_printables_enabled()) {
         return;
     }
     assert(!m_printables_page_added);
@@ -756,7 +756,9 @@ void MainFrame::on_account_service_applied(const AccountServiceChange& change)
             m_printers_panel->reload_default_page();
         }
     }
-    m_left_bar->ShowUserAccount(AppServices::instance().app_config().is_account_service_enabled());
+    m_left_bar->ShowUserAccount(
+        AppServices::instance().app_config_interactor().is_account_service_enabled()
+    );
     m_tabs_bar_menus.UpdateAccountMenu();
 }
 
@@ -775,7 +777,8 @@ void MainFrame::choose_account_state(TabsBarMenus::AccountState state)
             CallAfter(
                 [this]()
                 {
-                    const AppConfig& app_config = AppServices::instance().app_config();
+                    const AppConfigInteractor& app_config =
+                        AppServices::instance().app_config_interactor();
                     if (app_config.account_service() == AccountService::PrusaAccount
                         && !m_project_interactor.user_account_interactor().is_logged_in())
                     {
@@ -837,7 +840,8 @@ void MainFrame::update_printers_left_bar()
 {
     ASSERT(m_left_bar);
 
-    const bool wanted = AppServices::instance().app_config().is_account_service_enabled();
+    const bool wanted =
+        AppServices::instance().app_config_interactor().is_account_service_enabled();
     if (m_printers_page_added && !wanted) {
         remove_printers_page();
         ensure_slicing_page_selected();
@@ -853,7 +857,9 @@ void MainFrame::on_user_account_enabled_state_changed(bool is_enabled)
 
     update_printers_left_bar();
 
-    m_left_bar->ShowUserAccount(AppServices::instance().app_config().is_account_service_enabled());
+    m_left_bar->ShowUserAccount(
+        AppServices::instance().app_config_interactor().is_account_service_enabled()
+    );
 }
 
 void MainFrame::on_user_account_id_success(bool is_refresh, const std::string& username)
@@ -935,7 +941,7 @@ void MainFrame::on_project_loaded(Domain::SelectionId project_id)
         m_project_interactor.workbench().find_project_by_id(project_id);
     ASSERT(project);
 
-    AppServices::instance().app_config().app_settings_advanced().push_recent_project(
+    AppServices::instance().app_config_interactor().app_settings_advanced().push_recent_project(
         project->loaded_file_path().string()
     );
 }
@@ -946,7 +952,7 @@ void MainFrame::on_project_saved(Domain::SelectionId project_id)
         m_project_interactor.workbench().find_project_by_id(project_id);
     ASSERT(project);
 
-    AppServices::instance().app_config().app_settings_advanced().push_recent_project(
+    AppServices::instance().app_config_interactor().app_settings_advanced().push_recent_project(
         project->loaded_file_path().string()
     );
 }
@@ -1033,7 +1039,7 @@ static Scene::ShadingType shading_type(App::GraphicsQuality graphics_quality)
 void MainFrame::update_graphics_settings()
 {
     Scene::Scene::set_shading_type(shading_type(
-        AppServices::instance().app_config().get<App::GraphicsQuality>("graphics_quality")
+        AppServices::instance().app_config_interactor().get<App::GraphicsQuality>("graphics_quality")
     ));
 }
 
@@ -1097,7 +1103,7 @@ void MainFrame::window_pos_save(wxTopLevelWindow* window, const std::string& nam
     WindowMetrics metrics = WindowMetrics::from_window(window);
     const auto config_key = fmt::format("{}_window_metrics", name);
 
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
     app_config.set(config_key, metrics.serialize());
     // save changed app_config here, before all action related to a close of application is processed
     app_config.save();
@@ -1108,7 +1114,7 @@ void MainFrame::window_pos_restore(wxTopLevelWindow* window, const std::string& 
     if (name.empty()) { return; }
     const std::string config_key = fmt::format("{}_window_metrics", name);
 
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
     std::string metrics_string = app_config.get<std::string>(config_key);
 
     if (metrics_string.empty()) {

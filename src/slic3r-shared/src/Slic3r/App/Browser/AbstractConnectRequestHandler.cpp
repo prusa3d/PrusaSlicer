@@ -2,6 +2,7 @@
 
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp>
+#include <Slic3r/App/AppConfigInteractor.hpp>
 #include <Slic3r/App/Theme.hpp>
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
@@ -198,11 +199,11 @@ std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_actio
     }
 
     const std::string theme =
-        AppServices::instance().app_config().get<Theme::Style>("theme") == Theme::Style::Light ?
+        AppServices::instance().app_config_interactor().get<Theme::Style>("theme") == Theme::Style::Light ?
         "LIGHT" :
         "DARK";
     std::string lang_app_conf =
-        AppServices::instance().app_config().get<std::string>("translation_language");
+        AppServices::instance().app_config_interactor().get<std::string>("translation_language");
 
     nlohmann::json init_options = {
         {"clientVersion", SLIC3R_VERSION},

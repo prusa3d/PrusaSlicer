@@ -30,7 +30,7 @@ constexpr size_t materials_tab_index = 1;
 static bool is_favorite(const Biz::Preset::PresetItem& preset_item)
 {
     return AppServices::instance()
-        .app_config()
+        .app_config_interactor()
         .app_settings_advanced()
         .contains_material_favorite_preset(preset_item.id);
 }
@@ -137,7 +137,7 @@ MaterialSelectionDialog::MaterialSelectionDialog(
 
     if (m_materials_tab_enabled) {
         set_current_tab(
-            AppServices::instance().app_config().get<int>("last_material_selection_dialog_tab")
+            AppServices::instance().app_config_interactor().get<int>("last_material_selection_dialog_tab")
         );
     }
 }
@@ -236,9 +236,9 @@ void MaterialSelectionDialog::on_tab_selected(int current_index)
     if (!m_materials_tab_enabled) {
         return;
     }
-    AppServices::instance().app_config_interactor().set_item_value(
+    AppServices::instance().app_config_interactor().set(
         "last_material_selection_dialog_tab",
-        Domain::ConfigValue{current_index}
+        current_index
     );
 }
 
@@ -264,7 +264,7 @@ void MaterialSelectionDialog::update_materials_tab_enabled()
         }
     } else {
         set_current_tab(
-            AppServices::instance().app_config().get<int>("last_material_selection_dialog_tab")
+            AppServices::instance().app_config_interactor().get<int>("last_material_selection_dialog_tab")
         );
     }
 }
@@ -374,10 +374,7 @@ void MaterialSelectionDialog::create_page_presets()
             checked ? Biz::_u8L("Show all items") : Biz::_u8L("Filter only favorited items")
         );
         m_material_filter->invalidate();
-        AppServices::instance().app_config_interactor().set_item_value(
-            "materials_only_favorites",
-            Domain::ConfigValue{checked}
-        );
+        AppServices::instance().app_config_interactor().set("materials_only_favorites", checked);
         update_preset_list();
     };
     on_app_config_changed("materials_only_favorites");
@@ -397,7 +394,7 @@ void MaterialSelectionDialog::create_page_presets()
                 const Biz::Preset::PresetItem& preset_item =
                     *m_selection_row_list_view->item_at(index)->state();
                 AppServices::instance()
-                    .app_config()
+                    .app_config_interactor()
                     .app_settings_advanced()
                     .toggle_material_favorite_preset(preset_item.id);
                 m_material_filter->invalidate();
@@ -486,9 +483,9 @@ void MaterialSelectionDialog::create_page_materials()
             checked ? Biz::_u8L("Show all items") : Biz::_u8L("Filter only favorited items")
         );
         update_material_filter();
-        AppServices::instance().app_config_interactor().set_item_value(
+        AppServices::instance().app_config_interactor().set(
             "matdb_materials_only_favorites",
-            Domain::ConfigValue{checked}
+            checked
         );
     };
 
@@ -546,21 +543,11 @@ void MaterialSelectionDialog::on_app_config_changed(const std::string& key)
 {
     if (key == "materials_only_favorites") {
         m_only_favorites_button->set_checked(
-            AppServices::instance()
-                .app_config()
-                .get_config_box()
-                .items.find("materials_only_favorites")
-                ->value()
-                .get<bool>()
+            AppServices::instance().app_config_interactor().get<bool>("materials_only_favorites")
         );
     } else if (key == "matdb_materials_only_favorites") {
         m_only_favorite_materials_button->set_checked(
-            AppServices::instance()
-                .app_config()
-                .get_config_box()
-                .items.find("matdb_materials_only_favorites")
-                ->value()
-                .get<bool>()
+            AppServices::instance().app_config_interactor().get<bool>("matdb_materials_only_favorites")
         );
     }
 }

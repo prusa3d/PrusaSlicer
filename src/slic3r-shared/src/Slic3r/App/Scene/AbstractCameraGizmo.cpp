@@ -55,15 +55,10 @@ void AbstractCameraGizmo::register_commands(Platform::CommandRegistry& registry)
                 []() {
                     AppConfigInteractor& app_config_interactor = AppServices::instance().app_config_interactor();
                     const CameraProjectionType new_type =
-                        AppServices::instance().app_config().get<CameraProjectionType>("camera_projection_type")
+                        AppServices::instance().app_config_interactor().get<CameraProjectionType>("camera_projection_type")
                             == CameraProjectionType::Perspective
                         ? CameraProjectionType::Orthographic : CameraProjectionType::Perspective;
-
-                    // Copy the existing (correctly enum-wrapped) value rather than constructing a
-                    // fresh Domain::ConfigValue, which would not carry the enum's type/def info.
-                    Domain::ConfigValue new_value = *app_config_interactor.app_config_cbi().find("camera_projection_type");
-                    new_value.set(new_type);
-                    app_config_interactor.set_item_value("camera_projection_type", new_value);
+                    app_config_interactor.set("camera_projection_type", new_type);
                 },
                 UIItemCommandExtraOpts{
                     .keyboard_shortcuts =
@@ -330,7 +325,7 @@ GizmoActivationState AbstractCameraGizmo::on_mouse(GizmoEventContext& ctx, bool 
             m_was_activated = true;
         }
 
-        const bool free_camera = AppServices::instance().app_config().get<bool>("use_free_camera");
+        const bool free_camera = AppServices::instance().app_config_interactor().get<bool>("use_free_camera");
         if (!free_camera) {
             // The 3D mouse tilts the horizon, the constrained navigation expects it level (#3816).
             m_scene_provider.scene().camera_trackball().recover_from_free_rotation();
@@ -359,7 +354,7 @@ GizmoActivationState AbstractCameraGizmo::on_mouse(GizmoEventContext& ctx, bool 
         return m_was_activated ? GizmoActivationState::Done : GizmoActivationState::Inactive;
     } else if (type == Platform::MouseEvent::Type::Wheel) {
         float wheel_delta_y = event.wheel_delta_y();
-        if (AppServices::instance().app_config().get<bool>("reverse_mouse_wheel_zoom"))
+        if (AppServices::instance().app_config_interactor().get<bool>("reverse_mouse_wheel_zoom"))
             wheel_delta_y = -wheel_delta_y;
         update_zoom(wheel_delta_y);
         return (m_state == State::Inactive) ? GizmoActivationState::Inactive : GizmoActivationState::Done;

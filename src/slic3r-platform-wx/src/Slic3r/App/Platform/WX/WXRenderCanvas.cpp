@@ -25,6 +25,7 @@
 #include <Slic3r/App/Theme.hpp>
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp>
+#include <Slic3r/App/AppConfigInteractor.hpp>
 
 #include <Slic3r/Log.hpp>
 
@@ -1127,7 +1128,7 @@ bool WXRenderCanvas::begin_frame_platform()
     // SPDLOG_DEBUG("Setting screen resolution {} {} @ scale {} (phys {} {})", w, h, scale_factor,
     // display_w, display_h);
 
-    const float font_size_pt = AppServices::instance().app_config().get<int>("font_size");
+    const float font_size_pt = AppServices::instance().app_config_interactor().get<int>("font_size");
     const float font_size_px = font_size_pt * 1.3333f;
 
     ImGuiStyle& style   = ImGui::GetStyle();

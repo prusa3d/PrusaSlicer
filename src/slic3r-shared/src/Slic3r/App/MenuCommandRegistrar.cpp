@@ -1182,7 +1182,7 @@ boost::filesystem::path MenuCommandRegistrar::default_dialog_folder() const
 {
     return m_project_interactor.project_dir(
         m_project_interactor.selected_project_id(),
-        AppServices::instance().app_config().get<std::string>("last_used_directory")
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
     );
 }
 
@@ -1229,7 +1229,7 @@ void MenuCommandRegistrar::install_plugin(Lua::PluginSystem& plugin_system)
         _u8L("Install plugin"),
         m_project_interactor.project_dir(
             m_project_interactor.selected_project_id(),
-            AppServices::instance().app_config().get<std::string>("last_used_directory")
+            AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
         ),
         "",
         Wildcards::generate_wildcards(Wildcards::TypeFlag::Zip),

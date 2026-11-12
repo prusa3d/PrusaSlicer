@@ -4,6 +4,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -36,6 +37,8 @@ struct AppSettingsAdvanced : public Yoga::IDialogGeometryStore
     MaterialFavoritePresets material_favorite_presets;
     RecentProjects recent_projects;
     PinnedDialogs pinned_dialogs;
+
+    std::function<void()> changed_callback;
 };
 
 void to_json(

@@ -1,5 +1,6 @@
 #include "Slic3r/Biz/Network/HttpFactory.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
 #include "Slic3r/Biz/Network/HttpCurl.hpp"
@@ -349,29 +350,31 @@ TEST_CASE(
 {
     ModeGuard guard;
     Slic3r::App::AppConfig app_config;
-    if (!app_config.is_webkit_available()) {
-        CHECK_FALSE(app_config.connect_local_trust().is_custom());
+    Slic3r::App::AppConfigInteractor interactor;
+    app_config.bind(interactor);
+    if (!interactor.is_webkit_available()) {
+        CHECK_FALSE(interactor.connect_local_trust().is_custom());
         SKIP("Prusa Account needs WebKit.");
     }
 
     // Nothing stored.
-    CHECK(app_config.connect_local_trust() == ServerTrust{});
-    CHECK_FALSE(app_config.connect_local_trust().is_custom());
+    CHECK(interactor.connect_local_trust() == ServerTrust{});
+    CHECK_FALSE(interactor.connect_local_trust().is_custom());
 
-    app_config.set<bool>("enable_connect_local", true);
-    app_config.set<std::string>("connect_local_url", "https://192.168.1.10:8443/");
-    app_config.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::PinnedKey);
-    app_config.set<std::string>("connect_local_trust_url", "https://192.168.1.10:8443");
-    app_config.set<std::string>("connect_local_trust_pin", SELF_PIN);
+    interactor.set<bool>("enable_connect_local", true);
+    interactor.set<std::string>("connect_local_url", "https://192.168.1.10:8443/");
+    interactor.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::PinnedKey);
+    interactor.set<std::string>("connect_local_trust_url", "https://192.168.1.10:8443");
+    interactor.set<std::string>("connect_local_trust_pin", SELF_PIN);
 
-    const ServerTrust trust = app_config.connect_local_trust();
+    const ServerTrust trust = interactor.connect_local_trust();
     CHECK(trust.kind == ServerTrustKind::PinnedKey);
     CHECK(trust.server_url == "https://192.168.1.10:8443");
     CHECK(trust.pin == SELF_PIN);
     // Only a loaded certificate has a file.
     CHECK(trust.pem_path.empty());
 
-    app_config.apply_service_mode();
+    interactor.apply_service_mode();
     CHECK(
         Slic3r::App::AppServices::instance().server_trust_store().trust_for_url(
             "https://192.168.1.10:8443/api"
@@ -380,28 +383,28 @@ TEST_CASE(
     );
 
     // A pin that is not a curl pin is no trust.
-    app_config.set<std::string>("connect_local_trust_pin", "garbage");
-    CHECK_FALSE(app_config.connect_local_trust().is_custom());
+    interactor.set<std::string>("connect_local_trust_pin", "garbage");
+    CHECK_FALSE(interactor.connect_local_trust().is_custom());
     // Neither is one without its server.
-    app_config.set<std::string>("connect_local_trust_pin", SELF_PIN);
-    app_config.set<std::string>("connect_local_trust_url", "");
-    CHECK_FALSE(app_config.connect_local_trust().is_custom());
+    interactor.set<std::string>("connect_local_trust_pin", SELF_PIN);
+    interactor.set<std::string>("connect_local_trust_url", "");
+    CHECK_FALSE(interactor.connect_local_trust().is_custom());
 
     // A loaded certificate needs no pin.
-    app_config.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::Certificate);
-    app_config.set<std::string>("connect_local_trust_url", "https://192.168.1.10:8443");
-    app_config.set<std::string>("connect_local_trust_pin", "");
-    CHECK(app_config.connect_local_trust().kind == ServerTrustKind::Certificate);
+    interactor.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::Certificate);
+    interactor.set<std::string>("connect_local_trust_url", "https://192.168.1.10:8443");
+    interactor.set<std::string>("connect_local_trust_pin", "");
+    CHECK(interactor.connect_local_trust().kind == ServerTrustKind::Certificate);
     CHECK(
-        app_config.connect_local_trust().pem_path
+        interactor.connect_local_trust().pem_path
         == Slic3r::App::AppConfig::connect_local_trust_pem_path()
     );
 
     // Back to the defaults, the destructor saves nothing else.
-    app_config.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::System);
-    app_config.set<std::string>("connect_local_trust_url", "");
-    app_config.set<bool>("enable_connect_local", false);
-    app_config.set<std::string>("connect_local_url", "");
+    interactor.set<ServerTrustKind>("connect_local_trust", ServerTrustKind::System);
+    interactor.set<std::string>("connect_local_trust_url", "");
+    interactor.set<bool>("enable_connect_local", false);
+    interactor.set<std::string>("connect_local_url", "");
 }
 
 TEST_CASE("A newer certificate check replaces the running one", "[connect-local]")

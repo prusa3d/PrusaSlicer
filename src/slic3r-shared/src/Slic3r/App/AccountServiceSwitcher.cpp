@@ -28,7 +28,7 @@ bool is_account_service_setting(const std::string& key)
 bool ask_to_sign_out()
 {
     const AppServices& app_services = AppServices::instance();
-    if (!app_services.app_config().get<bool>(CONFIRM_SETTING)) {
+    if (!app_services.app_config_interactor().get<bool>(CONFIRM_SETTING)) {
         return true;
     }
 
@@ -47,25 +47,20 @@ bool ask_to_sign_out()
         [&dont_ask_again](bool checked) { dont_ask_again = checked; }
     );
     if (confirmed && dont_ask_again) {
-        app_services.app_config_interactor()
-            .set_item_value(CONFIRM_SETTING, Domain::ConfigValue(false));
+        app_services.app_config_interactor().set(CONFIRM_SETTING, false);
     }
     return confirmed;
 }
 
 } // namespace
 
-AccountServiceSwitcher::AccountServiceSwitcher(
-    AppConfig& app_config,
-    AppConfigInteractor& app_config_interactor,
-    Backend backend
-) :
-    m_app_config(app_config),
+AccountServiceSwitcher::
+    AccountServiceSwitcher(AppConfigInteractor& app_config_interactor, Backend backend) :
     m_app_config_interactor(app_config_interactor),
     m_backend(std::move(backend)),
     m_applied(configured()),
-    m_prusa_account_enabled(app_config.get<bool>("enable_prusa_account")),
-    m_connect_local_enabled(app_config.get<bool>("enable_connect_local"))
+    m_prusa_account_enabled(app_config_interactor.get<bool>("enable_prusa_account")),
+    m_connect_local_enabled(app_config_interactor.get<bool>("enable_connect_local"))
 {
     m_app_config_interactor.add_listener<IAppConfigChangedListener>(this);
     remember_active_service();
@@ -79,16 +74,17 @@ AccountServiceSwitcher::~AccountServiceSwitcher()
 AccountServiceSwitcher::Applied AccountServiceSwitcher::configured() const
 {
     Applied result;
-    result.connect_local = m_app_config.account_service() == AccountService::ConnectLocal;
+    result.connect_local =
+        m_app_config_interactor.account_service() == AccountService::ConnectLocal;
     if (result.connect_local) {
-        result.server = m_app_config.connect_local_server().value_or(std::string());
+        result.server = m_app_config_interactor.connect_local_server().value_or(std::string());
     }
     return result;
 }
 
 bool AccountServiceSwitcher::choose(AccountService service)
 {
-    if (m_app_config.account_service() == service) {
+    if (m_app_config_interactor.account_service() == service) {
         return true;
     }
     if (m_backend.is_signed_in() && !m_backend.confirm_sign_out()) {
@@ -104,12 +100,8 @@ void AccountServiceSwitcher::
     as_one_change(
         [&]()
         {
-            m_app_config_interactor
-                .set_item_value("enable_prusa_account", Domain::ConfigValue(prusa_account));
-            m_app_config_interactor.set_item_value(
-                "enable_connect_local",
-                Domain::ConfigValue(connect_local)
-            );
+            m_app_config_interactor.set("enable_prusa_account", prusa_account);
+            m_app_config_interactor.set("enable_connect_local", connect_local);
             m_app_config_interactor.set_account_service(active);
         }
     );
@@ -120,10 +112,7 @@ void AccountServiceSwitcher::use_server(const std::string& server_url)
     as_one_change(
         [&]()
         {
-            if (m_app_config.connect_local_url() != server_url) {
-                m_app_config_interactor
-                    .set_item_value("connect_local_url", Domain::ConfigValue(server_url));
-            }
+            m_app_config_interactor.set("connect_local_url", server_url);
             m_app_config_interactor.set_account_service(AccountService::ConnectLocal);
         }
     );
@@ -143,7 +132,7 @@ void AccountServiceSwitcher::on_app_config_changed(const std::string& key)
 
 void AccountServiceSwitcher::remember_active_service()
 {
-    const AccountService active = m_app_config.account_service();
+    const AccountService active = m_app_config_interactor.account_service();
     if (active == AccountService::None) {
         return;
     }
@@ -159,9 +148,9 @@ void AccountServiceSwitcher::apply()
     remember_active_service();
 
     const Applied target       = configured();
-    const bool usable          = m_app_config.is_account_usable();
-    const bool prusa_account   = m_app_config.get<bool>("enable_prusa_account");
-    const bool connect_local   = m_app_config.get<bool>("enable_connect_local");
+    const bool usable          = m_app_config_interactor.is_account_usable();
+    const bool prusa_account   = m_app_config_interactor.get<bool>("enable_prusa_account");
+    const bool connect_local   = m_app_config_interactor.get<bool>("enable_connect_local");
 
     AccountServiceChange change;
     change.service_changed          = !(target == m_applied);
@@ -196,7 +185,7 @@ make_account_service_backend(Biz::UserAccount::UserAccountInteractor& user_accou
         {
             user_account.restart(
                 usable,
-                []() { AppServices::instance().app_config().apply_service_mode(); }
+                []() { AppServices::instance().app_config_interactor().apply_service_mode(); }
             );
         },
         .run_account        = [&user_account](bool usable) { user_account.init(usable); },

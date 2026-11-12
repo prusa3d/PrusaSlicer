@@ -22,6 +22,7 @@
 #include <Slic3r/App/ThumbnailStoreUpdater.hpp>
 #include <Slic3r/App/Undo/Store.hpp>
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 #include "SplashScreen.hpp"
 
@@ -67,7 +68,7 @@ public:
 
 private:
     void init_translations();
-    void handle_previous_crash_recovery(AppConfig& app_config);
+    void handle_previous_crash_recovery(AppConfigInteractor& app_config);
 
     /**
      * @brief Loads the presets and brings up everything built on top of them.

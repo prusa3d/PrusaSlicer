@@ -1405,7 +1405,7 @@ WelcomeDialog::WelcomeDialog(Biz::ProjectInteractor& project_interactor, Navigat
             const AbstractButton* button{m_online_decision_button_group.checked_button()};
             if (button == m_online_button) {
                 m_online = true;
-                auto& app_config{AppServices::instance().app_config()};
+                auto& app_config{AppServices::instance().app_config_interactor()};
                 if (app_config.is_sentry_available()) {
                     go_to_screen(ASSERT_VAL(m_sentry_screen));
                 } else {
@@ -1449,7 +1449,7 @@ WelcomeDialog::WelcomeDialog(Biz::ProjectInteractor& project_interactor, Navigat
         m_project_interactor,
         [this]()
         {
-            auto& app_config{AppServices::instance().app_config()};
+            auto& app_config{AppServices::instance().app_config_interactor()};
             if (app_config.is_sentry_available()) {
                 go_to_screen(ASSERT_VAL(m_sentry_screen));
             } else {
@@ -1500,7 +1500,7 @@ void WelcomeDialog::finalize(const std::vector<PrinterToAdd>& printers)
     m_project_interactor.preset_interactor().update_changed_printer_configs(printer_configs);
 
     AppSettingsAdvanced& app_settings_advanced{
-        AppServices::instance().app_config().app_settings_advanced()};
+        AppServices::instance().app_config_interactor().app_settings_advanced()};
     app_settings_advanced.printer_favorite_presets.clear();
 
     ASSERT(!printer_configs.empty());
@@ -1525,13 +1525,12 @@ void WelcomeDialog::finalize(const std::vector<PrinterToAdd>& printers)
     physical_printer_interactor.select_default();
 
     auto& app_config_interactor{AppServices::instance().app_config_interactor()};
-    app_config_interactor.set_item_value("printers_only_favorites", Domain::ConfigValue{false});
+    app_config_interactor.set("printers_only_favorites", false);
     if (!app_settings_advanced.printer_favorite_presets.empty()) {
-        app_config_interactor.set_item_value("printers_only_favorites", Domain::ConfigValue{true});
+        app_config_interactor.set("printers_only_favorites", true);
     }
     sync_config();
-    app_config_interactor.set_item_value("initialized", Domain::ConfigValue{true});
-    AppServices::instance().app_config().save();
+    app_config_interactor.set("initialized", true);
     m_navigator.set_modal_dialog(ModalDialog::None);
 }
 
@@ -1546,7 +1545,7 @@ void WelcomeDialog::reload_top_bar()
         static_cast<std::size_t>(std::distance(m_content->items().begin(), current_screen_it))};
     ASSERT(current_screen_index < m_content->items().size());
 
-    auto& app_config{AppServices::instance().app_config()};
+    auto& app_config{AppServices::instance().app_config_interactor()};
 
     for (std::size_t i{}; i < m_content->items().size(); ++i) {
         const Item* screen{m_content->items().at(i)};
@@ -1594,20 +1593,19 @@ void WelcomeDialog::go_to_screen(const Item* screen)
 
 void WelcomeDialog::sync_config() const
 {
-    auto& app_config{AppServices::instance().app_config()};
     auto& app_config_interactor{AppServices::instance().app_config_interactor()};
-    if (app_config.is_webkit_available()) {
-        app_config_interactor.set_item_value("enable_printables", Domain::ConfigValue{m_online});
+    if (app_config_interactor.is_webkit_available()) {
+        app_config_interactor.set("enable_printables", m_online);
         AppServices::instance()
             .account_service_switcher()
             .enable_services(m_online, true, AccountService::PrusaAccount);
     }
 
-    if (app_config.is_sentry_available()) {
-        app_config_interactor.set_item_value("sentry", Domain::ConfigValue{m_online && m_sentry_enabled});
+    if (app_config_interactor.is_sentry_available()) {
+        app_config_interactor.set("sentry", m_online && m_sentry_enabled);
     }
 
-    app_config_interactor.set_item_value("enable_preset_update", Domain::ConfigValue{m_online});
+    app_config_interactor.set("enable_preset_update", m_online);
 }
 
 } // namespace Slic3r::App

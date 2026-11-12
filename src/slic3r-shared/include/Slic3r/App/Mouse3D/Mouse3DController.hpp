@@ -16,10 +16,6 @@ namespace Slic3r::Biz::Platform {
 class IMainThreadDispatcher;
 } // namespace Slic3r::Biz::Platform
 
-namespace Slic3r::App {
-class AppConfig;
-} // namespace Slic3r::App
-
 namespace Slic3r::App::Scene {
 class Camera;
 class CameraTrackballController;
@@ -36,7 +32,6 @@ class Mouse3DController : public IAppConfigChangedListener
 {
 public:
     Mouse3DController(
-        AppConfig& app_config,
         AppConfigInteractor& app_config_interactor,
         Biz::Platform::IMainThreadDispatcher& main_thread_dispatcher
     );
@@ -104,7 +99,7 @@ private:
     void load_settings();
     void enqueue_motion(const Motion& motion);
 
-    AppConfig& m_app_config;
+    AppConfigInteractor& m_app_config;
     Biz::Platform::IMainThreadDispatcher& m_main_thread_dispatcher;
 
     // Guards the members accessed by the backends from their threads.

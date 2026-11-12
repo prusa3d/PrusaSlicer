@@ -72,8 +72,8 @@ void AppServices::set_app_config(std::unique_ptr<AppConfig>&& app_config)
 {
     m_app_config = std::move(app_config);
     ASSERT(m_app_config != nullptr);
-    m_app_config_interactor =
-        std::make_unique<AppConfigInteractor>(m_app_config->get_config_box_ptr());
+    m_app_config_interactor = std::make_unique<AppConfigInteractor>();
+    m_app_config->bind(*m_app_config_interactor);
 }
 
 void AppServices::set_preset_updater_controller(
@@ -116,12 +116,6 @@ Platform::IFileExplorerHandler& AppServices::file_explorer_handler() const
 {
     ASSERT(m_file_explorer_handler != nullptr);
     return *m_file_explorer_handler;
-}
-
-AppConfig& AppServices::app_config() const
-{
-    ASSERT(m_app_config != nullptr);
-    return *m_app_config;
 }
 
 AppConfigInteractor& AppServices::app_config_interactor() const

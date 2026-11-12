@@ -134,11 +134,11 @@ void PrinterSettingsDialog::create_page_list()
     m_page_list->set_padding(Paddings{Padding, 10_fpx, Padding, Padding});
 
     m_printer_filter_type = static_cast<PrinterFilter>(
-        AppServices::instance().app_config().get<int>("last_printer_settings_dialog_filter")
+        AppServices::instance().app_config_interactor().get<int>("last_printer_settings_dialog_filter")
     );
 
     std::vector<std::string> filter_btn_names{_u8L("All"), _u8L("Local")};
-    if (AppServices::instance().app_config().is_account_service_enabled()) {
+    if (AppServices::instance().app_config_interactor().is_account_service_enabled()) {
         filter_btn_names.push_back(_u8L("Connect"));
     } else if (m_printer_filter_type == PrinterFilter::Connect) {
         m_printer_filter_type = PrinterFilter::All;
@@ -163,9 +163,9 @@ void PrinterSettingsDialog::create_page_list()
         const auto it = std::ranges::find(m_printer_filter_buttons, current_checked);
         m_printer_filter_type =
             static_cast<PrinterFilter>(std::distance(m_printer_filter_buttons.begin(), it));
-        AppServices::instance().app_config_interactor().set_item_value(
+        AppServices::instance().app_config_interactor().set(
             "last_printer_settings_dialog_filter",
-            Domain::ConfigValue{static_cast<int>(m_printer_filter_type)}
+            static_cast<int>(m_printer_filter_type)
         );
         m_printer_filter->invalidate();
     };

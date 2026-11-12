@@ -9,6 +9,7 @@
 // file open dialog
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp> // last open project directory
+#include <Slic3r/App/AppConfigInteractor.hpp>
 #include <Slic3r/App/IDialogManager.hpp>
 #include <Slic3r/App/Wildcards.hpp>
 
@@ -315,7 +316,7 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
             _u8L("Change '.svg' file"),
             m_project_interactor.project_dir(
                 m_project_interactor.selected_project_id(),
-                AppServices::instance().app_config().get<std::string>("last_used_directory")
+                AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
             ),
             "",
             Wildcards::generate_wildcards(Wildcards::TypeFlag::Svg),
@@ -366,7 +367,7 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
             _u8L("Save as '.svg' file"),
             m_project_interactor.project_dir(
                 m_project_interactor.selected_project_id(),
-                AppServices::instance().app_config().get<std::string>("last_used_directory")
+                AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
             ),
             "",
             Wildcards::generate_wildcards(Wildcards::TypeFlag::Svg),

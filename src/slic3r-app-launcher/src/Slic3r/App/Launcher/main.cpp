@@ -14,6 +14,7 @@
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Log.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/AppServices.hpp"
 
 #include "SentryScope.hpp"
@@ -124,10 +125,10 @@ int main(int argc, char** argv)
             { return store.trust_for_url(url); }
         )
     );
-    app_services.app_config().apply_service_mode();
+    app_services.app_config_interactor().apply_service_mode();
 
     const std::optional<Slic3r::App::Launcher::SentryScope> sentry{
-        app_services.app_config().is_sentry_enabled() ?
+        app_services.app_config_interactor().is_sentry_enabled() ?
             std::optional<Slic3r::App::Launcher::SentryScope>{std::in_place} :
             std::nullopt};
 

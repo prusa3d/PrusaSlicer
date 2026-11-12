@@ -51,7 +51,6 @@ public:
     IDialogManager& dialog_manager() const;
     Navigator& navigator() const;
     Platform::IFileExplorerHandler& file_explorer_handler() const;
-    AppConfig& app_config() const;
     AppConfigInteractor& app_config_interactor() const;
     PresetUpdater::PresetUpdaterController& preset_updater_controller() const;
     bool has_preset_updater_controller() const;

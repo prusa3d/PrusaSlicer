@@ -6,6 +6,7 @@
 
 #include <Slic3r/App/AppServices.hpp>
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 
@@ -77,7 +78,7 @@ ConfigItemFilePicker::ConfigItemFilePicker(
         App::AppServices::instance().dialog_manager().show_file_dialog(
             FileDialogType::Open,
             Biz::_u8L("Load file"),
-            AppServices::instance().app_config().get<std::string>("last_used_directory"),
+            AppServices::instance().app_config_interactor().get<std::string>("last_used_directory"),
             std::string{},
             get_wildcards(m_state->name()),
             callback

@@ -1,6 +1,7 @@
 #include "Slic3r/App/Mouse3D/Mouse3DController.hpp"
 
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Scene/Camera.hpp"
 #include "Slic3r/App/Scene/CameraProjectionParameters.hpp"
 #include "Slic3r/App/Scene/CameraTrackballController.hpp"
@@ -56,11 +57,10 @@ double orthographic_equivalent_zoom(const Scene::Camera& camera)
 } // namespace
 
 Mouse3DController::Mouse3DController(
-    AppConfig& app_config,
     AppConfigInteractor& app_config_interactor,
     Biz::Platform::IMainThreadDispatcher& main_thread_dispatcher
 ) :
-    m_app_config(app_config),
+    m_app_config(app_config_interactor),
     m_main_thread_dispatcher(main_thread_dispatcher),
     m_app_config_changed_listener_scope(app_config_interactor, *this)
 {

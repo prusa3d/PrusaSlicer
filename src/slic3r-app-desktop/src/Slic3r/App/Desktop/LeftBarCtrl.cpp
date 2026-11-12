@@ -2,6 +2,7 @@
 #include "Slic3r/App/Desktop/TabsBarMenus.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include <Slic3r/App/WX/WidgetsConfig.hpp>
 #include <Slic3r/App/WX/BitmapGetters.hpp>
 #include <Slic3r/App/WX/StringConversions.hpp>
@@ -39,7 +40,7 @@ LeftBarCtrl::LeftBarCtrl(wxWindow* parent, int orient, TabsBarMenus* menus)
     m_account_btn->set_compact_mode(compact_mode(), m_login_icon_sz);
     m_preferences_btn->set_compact_mode(compact_mode(), m_action_btn_sz, false);
 
-    ShowUserAccount(AppServices::instance().app_config().is_account_service_enabled());
+    ShowUserAccount(AppServices::instance().app_config_interactor().is_account_service_enabled());
 }
 
 void LeftBarCtrl::OnColorsChanged()

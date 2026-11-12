@@ -2,6 +2,7 @@
 
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp>
+#include <Slic3r/App/AppConfigInteractor.hpp>
 #include <Slic3r/App/Theme.hpp>
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Browser/BrowserLogicPrintablesToConnect.hpp"
@@ -633,11 +634,11 @@ std::string BrowserLogicPrintables::url_lang_theme(const std::string& url) const
 
     std::string url_string = url;
     std::string theme =
-        AppServices::instance().app_config().get<Theme::Style>("theme") == Theme::Style::Light ?
+        AppServices::instance().app_config_interactor().get<Theme::Style>("theme") == Theme::Style::Light ?
         "light" :
         "dark";
     std::string lang_app_conf =
-        AppServices::instance().app_config().get<std::string>("translation_language");
+        AppServices::instance().app_config_interactor().get<std::string>("translation_language");
     if (lang_app_conf.size() > 2)
         lang_app_conf = lang_app_conf.substr(0, 2);
 

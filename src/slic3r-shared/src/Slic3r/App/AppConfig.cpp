@@ -1,16 +1,18 @@
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 #include "Slic3r/Semver.hpp"
 #include "Slic3r/Domain/ConfigDefUtils.hpp"
 
+#include "Slic3r/Biz/AppInstance/AppInstanceUtils.hpp"
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Config/ConfigLoad.hpp"
 #include "Slic3r/Biz/Config/ConfigSerialize.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
+#include "Slic3r/Biz/Platform/PlatformServices.hpp"
 
 #include "Slic3r/App/Scene/Camera.hpp"
 #include "Slic3r/App/Theme.hpp"
-#include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
 
 #include "Slic3r/Directories.hpp"
@@ -728,6 +730,7 @@ tl::expected<std::unique_ptr<AppConfig>, std::string> AppConfig::load_appconfig(
 {
     namespace fs = boost::filesystem;
     auto app_config = std::make_unique<AppConfig>();
+    app_config->m_filename = filename;
     try {
         if (fs::exists(fs::path(filename))) {
             boost::nowide::ifstream file_stream(filename);
@@ -741,8 +744,7 @@ tl::expected<std::unique_ptr<AppConfig>, std::string> AppConfig::load_appconfig(
             if (json.contains(loc)) {
                 auto load_issues = Biz::Config::load_box(json[loc], app_config->m_app_settings);
             }
-            app_config->m_app_settings_advanced =
-                json["app_settings_advanced"].get<AppSettingsAdvanced>();
+            json["app_settings_advanced"].get_to(app_config->m_app_settings_advanced);
         }
     } catch (...) {
         return tl::unexpected(L("Unable to read application settings."));
@@ -797,7 +799,9 @@ void AppConfig::handle_legacy_config(AppConfig& app_config)
 AppConfig::AppConfig() :
     m_defs_appconfig({Domain::AppConfigLocation{}}, appconfig_config_init_fn),
     m_app_settings(m_defs_appconfig)
-{}
+{
+    m_app_settings_advanced.changed_callback = [this] { schedule_save(); };
+}
 
 std::unique_ptr<AppConfig> AppConfig::create_app_config()
 {
@@ -808,9 +812,9 @@ std::unique_ptr<AppConfig> AppConfig::create_app_config()
     else {
         SPDLOG_ERROR("Failed to parse app config. Creating a new one from default.");
         app_config = std::make_unique<AppConfig>();
+        app_config->m_filename = appconfig_filename.string();
         AppConfig::handle_legacy_config(*app_config);
     }
-    app_config->set_filename(appconfig_filename.string());
     return app_config;
 }
 
@@ -821,13 +825,52 @@ bool AppConfig::save() const
             nlohmann::ordered_json json;
             json[Domain::get_location_name(m_app_settings.location)] = m_app_settings;
             json["app_settings_advanced"] = m_app_settings_advanced;
-            boost::nowide::ofstream out(m_filename);
+            const std::string tmp_filename =
+                m_filename + "." + std::to_string(AppInstance::get_current_pid()) + ".tmp";
+            boost::nowide::ofstream out(tmp_filename);
             out << json.dump(2);
+            out.close();
+            if (!out) {
+                return false;
+            }
+            boost::filesystem::rename(tmp_filename, m_filename);
         } catch (...) {
             return false;
         }
     }
     return true;
+}
+
+void AppConfig::schedule_save()
+{
+    auto& platform_services = Biz::Platform::PlatformServices::instance();
+    if (m_scheduled_save_token || !platform_services.has_timer_queue()) {
+        return;
+    }
+    m_scheduled_save_token = std::make_shared<bool>();
+    platform_services.timer_queue().set_timer(
+        std::chrono::seconds{1},
+        [this, token = std::weak_ptr{m_scheduled_save_token}]
+        {
+            if (token.expired()) {
+                return;
+            }
+            m_scheduled_save_token.reset();
+            if (!save()) {
+                SPDLOG_ERROR("Failed to save app config.");
+            }
+        }
+    );
+}
+
+void AppConfig::bind(AppConfigInteractor& interactor)
+{
+    interactor.bind(*this, m_app_settings);
+}
+
+std::string AppConfig::connect_local_trust_pem_path()
+{
+    return (boost::filesystem::path(data_dir()) / "connect_local_certificate.pem").string();
 }
 
 const AppSettingsAdvanced& AppConfig::app_settings_advanced() const
@@ -838,150 +881,6 @@ const AppSettingsAdvanced& AppConfig::app_settings_advanced() const
 AppSettingsAdvanced& AppConfig::app_settings_advanced()
 {
     return m_app_settings_advanced;
-}
-
-bool AppConfig::is_webkit_available() const {
-#ifdef SLIC3R_HAS_WEBKIT
-    return true;
-#else
-    return false;
-#endif
-}
-
-bool AppConfig::is_printables_enabled() const
-{
-    if (!is_webkit_available()) {
-        return false;
-    }
-    return get<bool>("enable_printables");
-}
-
-bool AppConfig::is_account_service_enabled() const
-{
-    return is_webkit_available() && account_service() != AccountService::None;
-}
-
-AccountService AppConfig::account_service() const
-{
-#ifdef SLIC3R_HAS_WEBKIT
-    const bool prusa_account = get<bool>("enable_prusa_account");
-    const bool connect_local    = get<bool>("enable_connect_local");
-    if (!prusa_account && !connect_local) {
-        return AccountService::None;
-    }
-    if (!prusa_account) {
-        return AccountService::ConnectLocal;
-    }
-    if (!connect_local) {
-        return AccountService::PrusaAccount;
-    }
-    return get<AccountService>("account_service") == AccountService::ConnectLocal ?
-        AccountService::ConnectLocal :
-        AccountService::PrusaAccount;
-#else
-    return AccountService::None;
-#endif
-}
-
-bool AppConfig::are_both_account_services_enabled() const
-{
-#ifdef SLIC3R_HAS_WEBKIT
-    return get<bool>("enable_prusa_account") && get<bool>("enable_connect_local");
-#else
-    return false;
-#endif
-}
-
-bool AppConfig::is_account_usable() const
-{
-    if (!is_account_service_enabled()) {
-        return false;
-    }
-    return service_mode() == Network::ServiceMode::Cloud || connect_local_server().has_value();
-}
-
-std::optional<std::string> AppConfig::connect_local_server() const
-{
-    return Network::ServiceConfig::normalize_connect_local_server_url(connect_local_url());
-}
-
-Network::ServiceMode AppConfig::service_mode() const
-{
-    return account_service() == AccountService::ConnectLocal ? Network::ServiceMode::ConnectLocal :
-                                                            Network::ServiceMode::Cloud;
-}
-
-std::string AppConfig::connect_local_url() const
-{
-#ifdef SLIC3R_HAS_WEBKIT
-    return get<std::string>("connect_local_url");
-#else
-    return {};
-#endif
-}
-
-void AppConfig::apply_service_mode() const
-{
-    Network::ServiceConfig::instance().set_mode(service_mode(), connect_local_url());
-    AppServices::instance().server_trust_store().apply(connect_local_trust());
-}
-
-Network::ServerTrust AppConfig::connect_local_trust() const
-{
-    Network::ServerTrust trust;
-#ifdef SLIC3R_HAS_WEBKIT
-    trust.kind       = get<Network::ServerTrustKind>("connect_local_trust");
-    trust.server_url = get<std::string>("connect_local_trust_url");
-    trust.pin        = get<std::string>("connect_local_trust_pin");
-    if (trust.kind == Network::ServerTrustKind::Certificate) {
-        trust.pem_path = connect_local_trust_pem_path();
-    }
-    const bool complete = !trust.server_url.empty()
-        && (trust.kind != Network::ServerTrustKind::PinnedKey || trust.pin.starts_with("sha256//"));
-    if (!complete) {
-        trust = Network::ServerTrust{};
-    }
-#endif
-    return trust;
-}
-
-std::string AppConfig::connect_local_trust_pem_path()
-{
-    return (boost::filesystem::path(data_dir()) / "connect_local_certificate.pem").string();
-}
-
-bool AppConfig::is_sentry_enabled() const
-{
-    if (!is_sentry_available()) {
-        return false;
-    }
-    return get<bool>("sentry");
-}
-
-bool AppConfig::is_sentry_available() const
-{
-#ifdef SLIC3R_SENTRY
-    return true;
-#else
-    return false;
-#endif
-}
-
-void
-AppConfig::record_crash(const std::string& crash_reason, const std::string& disabled_option_key)
-{
-    set("crash_reason", crash_reason);
-    set(disabled_option_key, false);
-    save();
-}
-
-void AppConfig::resolve_crash(const std::string& resolved_crash_reason, const std::string& restored_option_key)
-{
-    set("crash_reason", resolved_crash_reason);
-    if (!restored_option_key.empty()) {
-        set(restored_option_key, true);
-    }
-    save();
 }
 
 } // namespace Slic3r::App

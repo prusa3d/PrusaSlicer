@@ -95,6 +95,7 @@
 #include "Slic3r/App/UIItemCommand.hpp"
 #include "Slic3r/App/MenuBuilder.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Config/ConfigItemControl.hpp"
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 #include "Slic3r/App/Lua/PluginDialog.hpp"
@@ -349,7 +350,7 @@ void PlaterRenderModule::on_init(
     // force update on various UI elements
     update_object_selection();
 
-    if (!AppServices::instance().app_config().get<bool>("initialized")) {
+    if (!AppServices::instance().app_config_interactor().get<bool>("initialized")) {
         m_render_module_navigator->set_modal_dialog(ModalDialog::Welcome);
     }
 }
@@ -1401,8 +1402,6 @@ void PlaterRenderModule::on_deactivated()
     m_scene_presenter->scene().camera().update_synch_data(data);
     m_scene_presenter->scene().camera_trackball().update_synch_data(data);
     m_scene_presenter->set_camera_synch_data(data);
-
-    m_layout->save_column_sizes();
 }
 
 void PlaterRenderModule::on_scene_selection_changed(

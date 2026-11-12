@@ -29,10 +29,7 @@ void Navigator::set_hide_sidebars(bool hide)
     // When sidebars are hidden normal dialogs are not available only model ones.
     // This settings persists between RenderModules/Projects and is stored in AppConfig
 
-    AppServices::instance().app_config_interactor().set_item_value(
-        "hide_sidebars",
-        Domain::ConfigValue{hide}
-    );
+    AppServices::instance().app_config_interactor().set("hide_sidebars", hide);
 
     for (ProjectContext& context : m_project_contexts->projects()) {
         context.opened_dialog = nullptr;

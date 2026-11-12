@@ -215,7 +215,7 @@ int run(const Slic3r::App::InitParams& init_params, AppServices& app_services)
     ::setenv("wx_opengl_egl", "0", /* replace */ false);
     ::g_set_prgname("com.prusa3d.PrusaSlicer");
 
-    if (app_services.app_config().get<Theme::Style>("theme") == Theme::Style::Light) {
+    if (app_services.app_config_interactor().get<Theme::Style>("theme") == Theme::Style::Light) {
         setenv("GTK_THEME", "Adwaita:light", 1);
     } else {
         setenv("GTK_THEME", "Adwaita:dark", 1);
@@ -250,7 +250,7 @@ static void select_favorite_preset(
 )
 {
     const auto& app_services{AppServices::instance()};
-    const AppConfig& app_config{app_services.app_config()};
+    const AppConfigInteractor& app_config{app_services.app_config_interactor()};
     const AppSettingsAdvanced::PrinterFavoritePresets& printer_favorite_presets{
         app_config.app_settings_advanced().printer_favorite_presets
     };
@@ -285,14 +285,14 @@ bool DesktopApp::OnInit()
     }
 
     auto& app_services{AppServices::instance()};
-    Theme::Style style = app_services.app_config().get<Theme::Style>("theme");
+    Theme::Style style = app_services.app_config_interactor().get<Theme::Style>("theme");
 
     app_services.set_theme(std::make_unique<Theme>(style));
     app_services.theme().set_transparent_window_alpha(
-        app_services.app_config().get<double>("transparent_window_alpha")
+        app_services.app_config_interactor().get<double>("transparent_window_alpha")
     );
     Yoga::Item::set_wheel_changes_value(
-        app_services.app_config().get<bool>("scroll_wheel_changes_value")
+        app_services.app_config_interactor().get<bool>("scroll_wheel_changes_value")
     );
 
     const AppearanceResult result = SetAppearance(
@@ -314,14 +314,14 @@ bool DesktopApp::OnInit()
 
     bool is_editor     = true; // is_editor();
     const std::string last_crash_reason =
-        app_services.app_config().get<std::string>("crash_reason");
-    if (app_services.app_config().get<bool>("show_splash_screen")) {
+        app_services.app_config_interactor().get<std::string>("crash_reason");
+    if (app_services.app_config_interactor().get<bool>("show_splash_screen")) {
         // Detect position (display) to show the splash screen
         // Now this position is equal to the mainframe position
         wxPoint splashscreen_pos = wxDefaultPosition;
         const std::string metrics_string =
-            app_services.app_config().get<std::string>("mainframe_window_metrics");
-        if (!metrics_string.empty() && app_services.app_config().get<bool>("restore_win_position"))
+            app_services.app_config_interactor().get<std::string>("mainframe_window_metrics");
+        if (!metrics_string.empty() && app_services.app_config_interactor().get<bool>("restore_win_position"))
         {
             if (auto metrics = WX::WindowMetrics::deserialize(metrics_string);
                 metrics != boost::none)
@@ -331,14 +331,14 @@ bool DesktopApp::OnInit()
         }
 
         // workaround for crash related to the positioning of the window on secondary monitor
-        app_services.app_config().record_crash("splashscreen_pos", "show_splash_screen");
+        app_services.app_config_interactor().record_crash("splashscreen_pos", "show_splash_screen");
 
         // create splash screen with updated bmp
         m_splash_screen = new SplashScreen(is_editor, splashscreen_pos);
 
         // revert "crash_reason" value if application wasn't crashed
         // on set position for splashscreen
-        app_services.app_config().resolve_crash(last_crash_reason, "show_splash_screen");
+        app_services.app_config_interactor().resolve_crash(last_crash_reason, "show_splash_screen");
 
         wxYield();
         if (m_splash_screen)
@@ -370,7 +370,7 @@ bool DesktopApp::OnInit()
 
     platform_services.set_secret_store(SecretStoreFactory::create_secret_store());
     // Reset Token store if Account not allowed in app_config
-    if (!app_services.app_config().is_account_service_enabled()) {
+    if (!app_services.app_config_interactor().is_account_service_enabled()) {
         Biz::UserAccount::TokenStore::reset_all_modes();
     }
     platform_services.set_job_manager(
@@ -394,7 +394,6 @@ bool DesktopApp::OnInit()
     );
 
     m_account_service_switcher = std::make_unique<AccountServiceSwitcher>(
-        app_services.app_config(),
         app_services.app_config_interactor(),
         make_account_service_backend(m_project_interactor->user_account_interactor())
     );
@@ -427,7 +426,6 @@ bool DesktopApp::OnInit()
 
     app_services.set_mouse_3d_controller(
         std::make_unique<Mouse3D::Mouse3DController>(
-            app_services.app_config(),
             app_services.app_config_interactor(),
             platform_services.main_thread_dispatcher()
         )
@@ -478,7 +476,7 @@ bool DesktopApp::OnInit()
     PresetUpdater::ControllerEnvironment preset_updater_environment;
     preset_updater_environment.timer_queue = &platform_services.timer_queue();
     preset_updater_environment.online_allowed =
-        []() { return AppServices::instance().app_config().get<bool>("enable_preset_update"); };
+        []() { return AppServices::instance().app_config_interactor().get<bool>("enable_preset_update"); };
     preset_updater_environment.request_render = []()
     {
         Biz::Platform::PlatformServices::instance().render_request_handler().request_render();
@@ -678,7 +676,7 @@ void DesktopApp::finish_init()
 
     select_favorite_preset(preset_interactor);
 
-    handle_previous_crash_recovery(app_services.app_config());
+    handle_previous_crash_recovery(app_services.app_config_interactor());
 
     Platform::WX::WXRenderCanvas& canvas = m_main_frame->get_render_canvas();
 
@@ -712,7 +710,9 @@ void DesktopApp::finish_init()
     m_project_interactor->user_account_interactor()
         .add_listener<Biz::UserAccount::IUserAccountListener>(m_main_frame);
 
-    m_project_interactor->user_account_interactor().init(app_services.app_config().is_account_usable());
+    m_project_interactor->user_account_interactor().init(
+        app_services.app_config_interactor().is_account_usable()
+    );
 
     m_prusalink_storage_listener =
         std::make_unique<PrintHost::PrusaLinkStorageListener>(*m_project_interactor.get());
@@ -796,7 +796,7 @@ DesktopApp::~DesktopApp()
 
 void DesktopApp::init_translations()
 {
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
     // Get the active language from PrusaSlicer.ini, or empty string if the key does not exist.
     std::string language             = app_config.get<std::string>("translation_language");
     std::string language_description = localization().language_description(language);
@@ -851,14 +851,14 @@ void DesktopApp::init_translations()
     }
 }
 
-void DesktopApp::handle_previous_crash_recovery(AppConfig& app_config)
+void DesktopApp::handle_previous_crash_recovery(AppConfigInteractor& app_config)
 {
     if (const std::string crash_reason = app_config.get<std::string>("crash_reason");
         !crash_reason.empty())
     {
         const std::string opt_key =
             crash_reason == "splashscreen_pos" ? "show_splash_screen" : "restore_win_position";
-        const std::string opt_name = app_config.get_config_box().find(opt_key).item->def().label;
+        const std::string opt_name = app_config.item_def(opt_key).label;
         const std::string preferences_item = Biz::_u8(opt_name);
 
         const std::string msg = fmt::format(
