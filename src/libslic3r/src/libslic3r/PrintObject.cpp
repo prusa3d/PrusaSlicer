@@ -2101,7 +2101,7 @@ void PrintObject::bridge_over_infill()
 #endif
     }
 
-    // cluster layers by depth needed for thick bridges. Each cluster is to be processed by single thread sequentially, so that bridges cannot appear one on another
+    // cluster layers by depth needed for internal bridges. Each cluster is to be processed by single thread sequentially, so that bridges cannot appear one on another
     std::vector<std::vector<size_t>> clustered_layers_for_threads;
     float target_flow_height_factor = 0.9f;
     {
@@ -2139,7 +2139,7 @@ void PrintObject::bridge_over_infill()
             if (clustered_layers_for_threads.empty() ||
                 this->get_layer(clustered_layers_for_threads.back().back())->print_z <
                     this->get_layer(pair.first)->print_z -
-                        this->get_layer(pair.first)->regions()[0]->bridging_flow(frSolidInfill, true).height() * target_flow_height_factor -
+                        this->get_layer(pair.first)->regions()[0]->bridging_flow(frSolidInfill, BridgeType::Internal).height() * target_flow_height_factor -
                         EPSILON ||
                 intersection(layer_area_covered_by_candidates[clustered_layers_for_threads.back().back()],
                              layer_area_covered_by_candidates[pair.first])
@@ -2162,7 +2162,7 @@ void PrintObject::bridge_over_infill()
 #endif
     }
 
-    // LAMBDA to gather areas with sparse infill deep enough that we can fit thick bridges there.
+    // LAMBDA to gather areas with sparse infill deep enough that we can fit internal bridges there.
     auto gather_areas_w_depth = [target_flow_height_factor](const PrintObject *po, int lidx, float target_flow_height) {
         // Gather layers sparse infill areas, to depth defined by used bridge flow
         ExPolygons layers_sparse_infill{};
@@ -2481,9 +2481,9 @@ void PrintObject::bridge_over_infill()
                                      });
                 }
 
-                // Gather deep infill areas, where thick bridges fit
-                double spacing            = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, true).scaled_spacing();
-                double target_flow_height = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, true).height() *
+                // Gather deep infill areas, where internal bridges fit
+                double spacing            = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, BridgeType::Internal).scaled_spacing();
+                double target_flow_height = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, BridgeType::Internal).height() *
                                               target_flow_height_factor;
                 Polygons deep_infill_area = gather_areas_w_depth(po, lidx, target_flow_height);
 
@@ -2542,7 +2542,7 @@ void PrintObject::bridge_over_infill()
                 std::vector<CandidateSurface> expanded_surfaces;
                 expanded_surfaces.reserve(surfaces_by_layer[lidx].size());
                 for (const CandidateSurface &candidate : surfaces_by_layer[lidx]) {
-                    const Flow &flow              = candidate.region->bridging_flow(frSolidInfill, true);
+                    const Flow &flow              = candidate.region->bridging_flow(frSolidInfill, BridgeType::Internal);
                     Polygons    area_to_be_bridge = expand(candidate.new_polys, flow.scaled_spacing());
                     area_to_be_bridge             = intersection(area_to_be_bridge, deep_infill_area);
 

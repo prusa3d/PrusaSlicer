@@ -351,19 +351,37 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
 
     def = defs.add("bridge_flow_ratio", typeid(double));
     def->location = Print;
-    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->overrides_in = Locations{ Tool, Filament, Object, Volume, MacroSlotOverrides };
     def->label = L("Bridge flow ratio");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
     def->order = 3;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("This factor affects the amount of plastic for bridging. "
+                   "Internal bridges use it too when the internal bridge flow ratio is zero. "
                    "You can decrease it slightly to pull the extrudates and prevent sagging, "
                    "although default settings are usually good and you should experiment "
                    "with cooling (use a fan) before tweaking this.");
-    def->min = 0.;
+    def->min = 0.01;
     def->max = 2.;
     def->init_fn = init_with(1.);
+
+    def               = defs.add("internal_bridge_flow_ratio", typeid(double));
+    def->location     = Print;
+    def->overrides_in = Locations{Tool, Filament, Object, Volume, MacroSlotOverrides};
+    def->label        = L("Internal bridge flow ratio");
+    def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
+    def->category     = ConfigItemDef::Category::Print_Infill;
+    def->order        = 4;
+    def->gui_type     = ConfigItemDef::GUIType::textfield;
+    def->tooltip      = L(
+        "This factor affects the amount of plastic for internal bridges, "
+             "which are the first solid layers printed over sparse infill. "
+             "Set to zero to use the bridge flow ratio."
+    );
+    def->min     = 0.;
+    def->max     = 2.;
+    def->init_fn = init_with(0.);
 
     def = defs.add("top_one_perimeter_type", typeid(EnumWrapper));
     def->location = Print;
@@ -881,7 +899,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Ensure vertical shell thickness");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 7;
+    def->order = 8;
     def->gui_type = ConfigItemDef::GUIType::combobox;
     def->tooltip = L("Add solid infill near sloping surfaces to guarantee the vertical shell thickness "
                    "(top+bottom solid layers).");
@@ -1656,7 +1674,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Fill angle");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 4;
+    def->order = 5;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Default base angle for infill orientation. Cross-hatching will be applied to this. "
                    "Bridges will be infilled using the best direction PrusaSlicer can detect, so this setting "
@@ -2040,7 +2058,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Fill gaps");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 6;
+    def->order = 7;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Enables filling of gaps between perimeters and between the inner most perimeters and infill.");
     def->init_fn = init_with(true);
@@ -2957,7 +2975,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Only retract when crossing perimeters");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 5;
+    def->order = 6;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Disables retraction when the travel path does not exceed the upper layer's perimeters "
                    "(and thus any ooze will be probably invisible).");
@@ -3743,7 +3761,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Solid infill threshold area");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 6;
+    def->order = 7;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Force solid infill for regions having a smaller area than the specified threshold.");
     def->units = {L("mm²")};
@@ -4591,13 +4609,32 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Print;
     def->compatibility_rule = CompatibilityRule::IgnoreOverrides;
     def->overrides_in = Locations{ Tool, Object, MacroSlotOverrides };
-    def->label = L("Thick bridges");
+    def->label = L("Thick external bridges");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
     def->order = 4;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("If enabled, bridges are more reliable, can bridge longer distances, but may look worse. "
+    def->tooltip = L("If enabled, external bridges are printed with round extrusions of the nozzle "
+                     "diameter scaled by the bridge flow ratio. They are more reliable, "
+                     "can bridge longer distances, but may look worse. "
                      "If disabled, bridges look better but are reliable just for shorter bridged distances.");
+    def->init_fn = init_with(true);
+
+    def                     = defs.add("thick_internal_bridges", typeid(bool));
+    def->location           = Print;
+    def->compatibility_rule = CompatibilityRule::IgnoreOverrides;
+    def->overrides_in       = Locations{Tool, Object, MacroSlotOverrides};
+    def->label              = L("Thick internal bridges");
+    def->option_group       = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
+    def->category           = ConfigItemDef::Category::Print_WallsPerimeters;
+    def->order              = 5;
+    def->gui_type           = ConfigItemDef::GUIType::checkbox;
+    def->tooltip            = L(
+        "If enabled, internal bridges (the first solid layers printed over "
+                   "sparse infill) are printed with round extrusions of the nozzle diameter "
+                   "scaled by the flow ratio, which makes them more reliable. "
+                   "If disabled, they are printed with the regular layer height."
+    );
     def->init_fn = init_with(true);
 
     def = defs.add("thin_walls", typeid(bool));
@@ -4606,7 +4643,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Detect thin walls");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 5;
+    def->order = 6;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Detect single-width walls (parts where two extrusions don't fit and we need "
                    "to collapse them into a single trace).");

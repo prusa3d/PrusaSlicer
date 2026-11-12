@@ -190,6 +190,13 @@ TEST_CASE("FDM INI roundtrip", "[config]")
                 // by the migration and dropped, so these two keys intentionally differ after a roundtrip.
                 "support_material",
                 "support_material_auto",
+
+                // Since PrusaSlicer 3.0.0, internal bridges have their own flow ratio and thick bridges
+                // switch and both bridge flow ratios can be overridden in filament settings.
+                "internal_bridge_flow_ratio",
+                "thick_internal_bridges",
+                "filament_bridge_flow_ratio",
+                "filament_internal_bridge_flow_ratio",
             }
         );
         for (const std::string& line : diff_lines) {
@@ -310,6 +317,10 @@ const std::map<std::string, std::vector<std::string>> fdm_whitelist{
         "; brim_width",
         "; support_material",
         "; support_material_auto",
+        "; internal_bridge_flow_ratio",
+        "; thick_internal_bridges",
+        "; filament_bridge_flow_ratio",
+        "; filament_internal_bridge_flow_ratio",
     }},
     {model_config_file, {
         "<metadata type=\"volume\" key=\"matrix\"",

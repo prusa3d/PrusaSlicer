@@ -729,6 +729,14 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(1));
 
+    def          = this->add("internal_bridge_flow_ratio", coFloat);
+    def->label   = "Internal bridge flow ratio";
+    def->tooltip = "Internal bridge flow ratio introduced in slicer 3.0";
+    def->min     = 0;
+    def->max     = 2;
+    def->mode    = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0));
+
     def = this->add("top_one_perimeter_type", coEnum);
     def->label = L("Single perimeter on top surfaces");
     def->category = L("Layers and Perimeters");
@@ -3702,6 +3710,12 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(true));
 
+    def          = this->add("thick_internal_bridges", coBool);
+    def->label   = "Thick internal bridges";
+    def->tooltip = "Thick internal bridges introduced in slicer 3.0";
+    def->mode    = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(true));
+
     def = this->add("thin_walls", coBool);
     def->label = L("Detect thin walls");
     def->category = L("Layers and Perimeters");
@@ -4101,6 +4115,8 @@ void PrintConfigDef::init_fff_params()
 
     // Declare values for filament profile, overriding printer's profile.
     for (const char *opt_key : {
+        // Floats
+        "bridge_flow_ratio", "internal_bridge_flow_ratio",
         // Floats or Percents
         "seam_gap_distance"}) {
 
@@ -4108,6 +4124,10 @@ void PrintConfigDef::init_fff_params()
         assert(it_opt != options.end());
 
         switch (it_opt->second.type) {
+            case coFloat: {
+                def = this->add_nullable(std::string("filament_") + opt_key, coFloats);
+                break;
+            }
             case coFloatOrPercent: {
                 def = this->add_nullable(std::string("filament_") + opt_key, coFloatsOrPercents);
                 break;
@@ -4125,6 +4145,11 @@ void PrintConfigDef::init_fff_params()
         def->mode       = it_opt->second.mode;
 
         switch (def->type) {
+            case coFloats: {
+                const auto &default_value = *static_cast<const ConfigOptionFloat *>(it_opt->second.default_value.get());
+                def->set_default_value(new ConfigOptionFloatsNullable{default_value.value});
+                break;
+            }
             case coFloatsOrPercents: {
                 const auto &default_value = *static_cast<const ConfigOptionFloatOrPercent *>(it_opt->second.default_value.get());
                 def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{{default_value.value, default_value.percent}});

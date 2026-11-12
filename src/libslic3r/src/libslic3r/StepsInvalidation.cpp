@@ -343,6 +343,7 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
     {"infill_speed", steps({propagate(psWipeTower), propagate(psGCodeExport)})},
     {"inherits_cummulative", steps({})},
     {"interface_shells", steps({propagate(posPrepareInfill)})},
+    {"internal_bridge_flow_ratio", steps({propagate(posPrepareInfill)})},
     {"interlocking_beam", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_beam_layer_count", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_beam_width", all_steps()}, // TODO: Probably too harsh.
@@ -526,6 +527,7 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
     {"temperature", steps({propagate(psWipeTower), propagate(psSkirtBrim)})},
     {"template_custom_gcode", steps({propagate(psGCodeExport)})},
     {"thick_bridges", steps({propagate(posPerimeters), propagate(posSupportMaterial)})},
+    {"thick_internal_bridges", steps({propagate(posPrepareInfill)})},
     {"thin_walls", steps({propagate(posPerimeters), propagate(posSupportMaterial)})},
     {"thumbnails", steps({propagate(psGCodeExport)})},
     {"thumbnails_format", steps({propagate(psGCodeExport)})},
