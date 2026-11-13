@@ -1456,6 +1456,7 @@ void PlaterScenePresenter::on_volume_added(Domain::SelectionId project_id, const
         return true;
     });
 
+    m_volume_materials_dirty = true;
     invoke_bed_visually_changed(project_id);
     project_context().sinking_contours().update_scene(m_device, project, scn, volumes);
     update_mesh_errors_overlay(project_id);

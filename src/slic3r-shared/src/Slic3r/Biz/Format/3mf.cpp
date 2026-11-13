@@ -695,6 +695,25 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
 
     PrusaFilesResult prusa_files_result = load_prusa_files(archive, model_map, collected_issues);
 
+    // Volumes of a PrusaSlicer project keep the source stored in the project.
+    // Volumes of a 3MF that is not a PrusaSlicer project get this 3MF as their source,
+    // so they can be reloaded from it.
+    const bool is_prusaslicer_project = !prusa_files_result.config_containers_data.empty();
+    if (!is_prusaslicer_project) {
+        for (ModelObject* const& model_object : model.objects) {
+            const size_t object_idx = &model_object - &model.objects.front();
+
+            for (ModelVolume* const& model_volume : model_object->volumes) {
+                const size_t volume_idx = &model_volume - &model_object->volumes.front();
+
+                ModelVolume::Source& volume_source = model_volume->source;
+                volume_source.input_file           = filepath_3mf;
+                volume_source.object_idx           = static_cast<int>(object_idx);
+                volume_source.volume_idx           = static_cast<int>(volume_idx);
+            }
+        }
+    }
+
     std::vector<bool>& used_files = prusa_files_result.used_file_indices;
     assert(used_files.size() == archive.get_num_files());
     assert(used_files.size() == loaded_model.used_files.size());

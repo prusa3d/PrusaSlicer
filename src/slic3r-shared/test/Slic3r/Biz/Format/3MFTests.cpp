@@ -463,6 +463,30 @@ TEST_CASE("3MF without PrusaSlicer metadata is not handed over to the legacy loa
     CHECK_FALSE(fatal_issue.has_value());
 }
 
+TEST_CASE("Volumes of a 3MF without PrusaSlicer metadata keep the 3MF as their source", "[3mf]")
+{
+    const fs::path temp_dir =
+        fs::temp_directory_path() / fs::unique_path("slic3r-3mf-source-%%%%-%%%%");
+    fs::create_directories(temp_dir);
+    const fs::path file_path = temp_dir / "generic.3mf";
+    write_pre_2_3_3mf(file_path, false);
+
+    const tl::expected<Domain::Model, std::string> imported =
+        FileLoadingLogic::read_model_from_file(file_path.string(), nullptr);
+
+    boost::system::error_code cleanup_error;
+    fs::remove_all(temp_dir, cleanup_error);
+
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->objects.size() == 1);
+    REQUIRE(imported->objects.front()->volumes.size() == 1);
+
+    const ModelVolume::Source& volume_source = imported->objects.front()->volumes.front()->source;
+    CHECK(volume_source.input_file == file_path.string());
+    CHECK(volume_source.object_idx == 0);
+    CHECK(volume_source.volume_idx == 0);
+}
+
 namespace {
 
 // Writes a 3mf whose root model file is not well-formed XML: an unescaped '&' in the "Title"
