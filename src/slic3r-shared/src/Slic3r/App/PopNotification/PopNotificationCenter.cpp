@@ -5,7 +5,7 @@
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 #include "Slic3r/App/DisplayStrings.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/ConnectServiceName.hpp"
 
 #include <fmt/format.h>

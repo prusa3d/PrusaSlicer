@@ -4,7 +4,7 @@
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/Biz/ResultExport/ResultExportInteractor.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJob.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Log.hpp"
 
 #include <nlohmann/json.hpp>

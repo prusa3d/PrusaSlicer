@@ -6,7 +6,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp>
+#include <Slic3r/Biz/I18N.hpp>
 
 namespace {
 inline std::string string_to_lower(std::string_view input)

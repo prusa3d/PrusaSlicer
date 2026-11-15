@@ -6,7 +6,7 @@
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Uuid.hpp"
 #include "Slic3r/Directories.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 #include "Slic3r/Biz/Preset/HwBundleEvaluator.hpp"
 #include "Slic3r/Biz/Preset/PresetEvaluator.hpp"

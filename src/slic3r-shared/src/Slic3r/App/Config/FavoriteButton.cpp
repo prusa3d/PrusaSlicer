@@ -1,7 +1,7 @@
 #include "Slic3r/App/Config/FavoriteButton.hpp"
 #include "Slic3r/App/Yoga/Item.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App {
 

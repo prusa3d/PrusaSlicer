@@ -6,7 +6,7 @@
 
 #include "Slic3r/App/Yoga/ComboBoxListViewSelection.hpp"
 #include "Slic3r/App/PrinterNozzleRow.hpp"
-#include "Slic3r/App/ThemeTypes.hpp"
+#include "Slic3r/App/Yoga/ThemeTypes.hpp"
 #include "Slic3r/App/Yoga/Dialog.hpp"
 #include "Slic3r/App/Yoga/ListView.hpp"
 

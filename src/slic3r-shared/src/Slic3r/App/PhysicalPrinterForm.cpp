@@ -4,7 +4,7 @@
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/IHttp.hpp"
 
 #include "Slic3r/App/AppServices.hpp"
@@ -22,6 +22,7 @@
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 
 #include <fmt/format.h>

@@ -1,7 +1,7 @@
 #include "Slic3r/App/PrintMetadataSettings.hpp"
 
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/InputTextField.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"

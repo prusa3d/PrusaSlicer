@@ -27,7 +27,7 @@
 #include "Slic3r/Utils.hpp" // append(ExPolygons)
 
 #include "fmt/format.h"
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <imgui/imstb_truetype.h>

@@ -3,7 +3,7 @@
 #include "Slic3r/Domain/Config.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/PrintToolItem.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"

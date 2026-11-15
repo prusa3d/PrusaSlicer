@@ -2,6 +2,10 @@
 
 #include "Slic3r/App/Yoga/RectangleButton.hpp"
 
+namespace Slic3r::App::Yoga {
+class Text;
+}
+
 namespace Slic3r::App::Plater {
 
 class HeightRangeButton : public Yoga::RectangleButton

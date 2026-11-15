@@ -14,7 +14,7 @@
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/Biz/Expr/Eval.hpp"
 #include "Slic3r/Biz/Expr/Parser.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
 #include "Slic3r/Domain/Config.hpp"
 

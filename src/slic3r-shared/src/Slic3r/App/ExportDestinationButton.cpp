@@ -3,7 +3,7 @@
 #include "Slic3r/App/Yoga/Menu.hpp"
 #include "Slic3r/App/Yoga/MenuItem.hpp"
 #include "Slic3r/App/ConnectServiceName.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 
 namespace Slic3r::App {

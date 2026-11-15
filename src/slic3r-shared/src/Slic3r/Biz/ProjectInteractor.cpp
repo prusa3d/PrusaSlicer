@@ -35,7 +35,7 @@
 
 #include "Slic3r/Directories.hpp"
 
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include <boost/filesystem/path.hpp>
 #include <tracy/Tracy.hpp>
 

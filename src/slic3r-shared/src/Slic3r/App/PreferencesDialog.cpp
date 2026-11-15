@@ -4,7 +4,7 @@
 #include "Slic3r/App/Mouse3D/Mouse3DController.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Navigator.hpp"
 

@@ -8,7 +8,7 @@
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/Biz/ConnectLocal/ConnectLocalDiscovery.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/JsonForScript.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"

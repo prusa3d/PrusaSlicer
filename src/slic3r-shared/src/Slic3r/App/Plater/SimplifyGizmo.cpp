@@ -11,7 +11,7 @@
 #include "Slic3r/App/Render/Material.hpp"
 #include "Slic3r/App/Scene/Node.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp" // JobManager + render_request_handler
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
 #include "Slic3r/Biz/Algorithms/QuadricEdgeCollapse.hpp"

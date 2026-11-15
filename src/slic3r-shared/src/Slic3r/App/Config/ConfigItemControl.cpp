@@ -17,7 +17,7 @@
 #include "Slic3r/App/Config/ConfigItemLanguageSelection.hpp"
 #include "Slic3r/App/Config/ConfigItemRammingParams.hpp"
 #include "Slic3r/App/Config/ConfigItemUnitPercentage.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <fmt/format.h>
 

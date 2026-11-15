@@ -10,7 +10,7 @@
 #include "Slic3r/Domain/ExPolygon.hpp"
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include "Slic3r/Biz/Emboss/Emboss.hpp"
 #include "Slic3r/Biz/Emboss/EmbossJob.hpp"
 #include "Slic3r/Biz/Emboss/NSVGUtils.hpp"

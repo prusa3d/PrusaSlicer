@@ -10,7 +10,7 @@
 #include <Slic3r/App/libvgcode/Types.hpp>
 #include <Slic3r/App/libvgcode/FdmViewer.hpp>
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App::Preview {
 

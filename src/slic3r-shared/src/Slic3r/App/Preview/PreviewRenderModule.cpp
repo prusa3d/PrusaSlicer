@@ -17,6 +17,7 @@
 #include "Slic3r/App/ThumbnailStoreUpdater.hpp"
 #include "Slic3r/App/Platform/AnimationManager.hpp"
 #include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Scene/CameraHelper.hpp"
 #include "Slic3r/App/RenderModuleHelper.hpp"
 #include "Slic3r/App/SidebarStackLayout.hpp"
@@ -39,7 +40,7 @@
 #include <Slic3r/App/libvgcode/FdmViewerInputData.hpp>
 
 #include <Slic3r/Biz/libpgcode/Processor.hpp>
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <LibBGCode/core/core.hpp>
 #include <LibBGCode/convert/convert.hpp>

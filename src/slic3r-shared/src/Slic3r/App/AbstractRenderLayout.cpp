@@ -11,6 +11,7 @@
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/Navigator.hpp"
+#include "Slic3r/Biz/Platform/PlatformServices.hpp"
 
 #include "Slic3r/Assert.hpp"
 
@@ -436,6 +437,9 @@ AbstractRenderLayout::AbstractRenderLayout(
     m_crashed_projects_dialog(std::move(crashed_projects_dialog)),
     m_preset_updater_dialog(std::move(preset_updater_dialog))
 {
+    m_layout_main.callbacks().render_requested = [] {
+        Biz::Platform::PlatformServices::instance().render_request_handler().request_render();
+    };
     m_layout_main.set_dialog_geometry_store(
         &AppServices::instance().app_config().app_settings_advanced()
     );

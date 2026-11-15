@@ -18,7 +18,7 @@
 #include "Slic3r/Biz/Algorithms/Geometry/Geometry.hpp"
 #include "Slic3r/Biz/Format/ResultLoad3mf.hpp"
 #include "Slic3r/Biz/Format/Store3mfException.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Utils/XmlEscape.hpp"
 #include "Slic3r/Biz/Format/3mf/LegacyPaintingCompat.hpp"
 

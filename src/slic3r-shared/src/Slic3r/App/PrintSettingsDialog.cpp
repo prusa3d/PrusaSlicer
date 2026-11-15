@@ -1,8 +1,8 @@
 #include "Slic3r/App/PrintSettingsDialog.hpp"
-#include "Slic3r/App/Yoga/AbstractSettingsDialog.hpp"
+#include "Slic3r/App/AbstractSettingsDialog.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 
 #include "Slic3r/App/Config/CategoryUtils.hpp"

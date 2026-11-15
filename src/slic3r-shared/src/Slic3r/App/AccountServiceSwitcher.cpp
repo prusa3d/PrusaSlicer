@@ -6,7 +6,7 @@
 #include "Slic3r/App/ConnectLocalTrust.hpp"
 #include "Slic3r/App/ConnectServiceName.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/UserAccount/UserAccountInteractor.hpp"
 
 #include <fmt/format.h>

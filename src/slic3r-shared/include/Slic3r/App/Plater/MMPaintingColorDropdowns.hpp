@@ -5,7 +5,7 @@
 #include "Slic3r/App/ColorDropdown.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Plater/MMPaintingUtils.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/Domain/Color.hpp"
 

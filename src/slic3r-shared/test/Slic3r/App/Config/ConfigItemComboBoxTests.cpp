@@ -4,7 +4,7 @@
 #include <Slic3r/Biz/IConfigBoxSetter.hpp>
 #include <Slic3r/Domain/ConfigDefsFDM.hpp>
 
-#include "../Yoga/YogaComponentFixture.hpp"
+#include <Slic3r/App/Yoga/TestUtils/YogaComponentFixture.hpp>
 
 using namespace Slic3r;
 using namespace Slic3r::Domain;

@@ -1,6 +1,6 @@
 #include "Slic3r/App/LogicalPrinterSettingsButton.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
 #include "Slic3r/App/Yoga/LayoutButton.hpp"

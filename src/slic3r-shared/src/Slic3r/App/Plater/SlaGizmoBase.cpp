@@ -7,7 +7,7 @@
 #include "Slic3r/App/Scene/SceneNodeTag.hpp"
 #include "Slic3r/App/Scene/TriangleMeshManager.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/SLAObjectRequest.hpp"
 #include "Slic3r/Biz/Utils/MeshRaycaster.hpp"

@@ -1,6 +1,6 @@
 #include "Slic3r/App/Plater/ScaleDialog.hpp"
 #include "Slic3r/App/Plater/ScaleWidget.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 using namespace Slic3r::App::Yoga;
 

@@ -2,7 +2,7 @@
 
 #include "Slic3r/Biz/PrintToolItem.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/StrikethroughText.hpp"
@@ -11,6 +11,7 @@
 #include "Slic3r/App/Config/ConfigItemPreview.hpp"
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 
 using namespace Slic3r::App::Yoga;
 

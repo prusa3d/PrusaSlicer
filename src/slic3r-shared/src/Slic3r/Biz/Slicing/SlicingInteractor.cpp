@@ -4,7 +4,7 @@
 #include "Slic3r/Assert.hpp"
 #include "libslic3r/SLAResult.hpp"
 #include "libslic3r/I18N.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <fmt/core.h>
 #include <fmt/ostream.h>

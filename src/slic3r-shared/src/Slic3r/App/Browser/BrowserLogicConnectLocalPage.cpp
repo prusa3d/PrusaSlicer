@@ -1,7 +1,7 @@
 #include "Slic3r/App/Browser/BrowserLogicConnectLocalPage.hpp"
 
 #include "Slic3r/App/Browser/BrowserCookie.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/JsonForScript.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"

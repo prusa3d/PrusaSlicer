@@ -1,6 +1,6 @@
 #include "Slic3r/App/Plater/PlaceOnBedButton.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Scene/Selection.hpp"
 
 namespace Slic3r::App::Plater {

@@ -6,6 +6,10 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
 
+namespace Slic3r::App::Yoga {
+class Text;
+}
+
 namespace Slic3r::App {
 
 class PrinterNozzleRow :

@@ -8,6 +8,7 @@
 
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
 #include <Slic3r/App/AppServices.hpp>
+#include <Slic3r/App/Theme.hpp>
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/IDialogManager.hpp"

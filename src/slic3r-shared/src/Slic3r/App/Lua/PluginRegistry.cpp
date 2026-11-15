@@ -3,7 +3,7 @@
 #include "Slic3r/Version.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Assert.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Log.hpp"
 
 #include <ranges>

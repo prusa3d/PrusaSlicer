@@ -10,7 +10,7 @@
 #include "Slic3r/Biz/Platform/ListenerScope.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 
-#include "Slic3r/App/Yoga/AbstractSettingsDialog.hpp"
+#include "Slic3r/App/AbstractSettingsDialog.hpp"
 #include "Slic3r/App/IConfigNavigable.hpp"
 #include "Slic3r/App/DirtyCategoryList.hpp"
 
@@ -35,7 +35,7 @@ class MaterialSelectionDialog;
 class CurrentPresetLabel;
 
 class MaterialSettingsDialog :
-    public Yoga::AbstractSettingsDialog,
+    public AbstractSettingsDialog,
     public IConfigNavigable,
     public Biz::Preset::IPresetChangedListener,
     public Biz::IListObserver<Biz::OverridableConfigBoxInteractor>

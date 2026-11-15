@@ -1,6 +1,6 @@
 #include "Slic3r/App/Material/MaterialSpoolSelectionRow.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/ComboBox.hpp"

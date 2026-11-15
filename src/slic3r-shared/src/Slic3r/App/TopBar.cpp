@@ -19,7 +19,7 @@
 #include "Slic3r/App/ProjectButton.hpp"
 #include "Slic3r/App/Navigator.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <imgui/imgui_internal.h>
 

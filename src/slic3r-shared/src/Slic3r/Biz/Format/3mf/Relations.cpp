@@ -1,6 +1,6 @@
 #include "Relations.hpp"
 #include "Slic3r/Biz/Format/Store3mfException.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Utils.hpp"
 #include "pugixml.hpp"
 #include <Slic3r/Log.hpp>

@@ -15,7 +15,7 @@
 #include <Slic3r/Assert.hpp>
 #include <Slic3r/Domain/Point.hpp>
 #include <Slic3r/Domain/ModelObject.hpp> // add volume into object
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include <Slic3r/Biz/Emboss/EmbossJob.hpp> // embossing jobs
 #include <Slic3r/Biz/Emboss/SvgShapeProvider.hpp>
 #include <Slic3r/Biz/Emboss/NSVGUtils.hpp>

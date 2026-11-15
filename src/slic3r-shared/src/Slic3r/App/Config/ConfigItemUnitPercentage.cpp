@@ -1,11 +1,12 @@
 #include "Slic3r/App/Config/ConfigItemUnitPercentage.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/App/Imgui/ImguiExtension.hpp"
 
 #include <fmt/format.h>

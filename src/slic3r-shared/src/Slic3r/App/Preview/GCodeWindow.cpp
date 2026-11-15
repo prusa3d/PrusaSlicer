@@ -2,7 +2,7 @@
 
 #include "Slic3r/App/Preview/GCodeDisplay.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/Assert.hpp"
 

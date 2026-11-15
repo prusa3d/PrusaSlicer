@@ -14,7 +14,7 @@
 #include "Slic3r/App/Config/PrintToolFavoritesItem.hpp"
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"

@@ -1,6 +1,6 @@
 #include "Slic3r/App/MsgBoxHandler.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/Yoga/ColorPicker.hpp"
@@ -10,6 +10,8 @@
 #include "Slic3r/App/Yoga/RootItem.hpp"
 #include "Slic3r/App/NumberEntryDialog.hpp"
 #include "Slic3r/App/OpenFiles/OpenFilesDialog.hpp"
+
+#include <imgui_internal.h>
 
 using namespace Slic3r::App::Yoga;
 

@@ -28,6 +28,7 @@ CMakeUserPresets.json
 
 .aider*
 /src/slic3r-shared/imgui.ini
+/src/slic3r-app-yoga/imgui.ini
 /cmake-build-*/
 
 # Copied from the deps install prefix at configure time

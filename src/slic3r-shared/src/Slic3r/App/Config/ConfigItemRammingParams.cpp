@@ -1,10 +1,11 @@
 #include "Slic3r/App/Config/ConfigItemRammingParams.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <Slic3r/App/AppServices.hpp>
 #include "Slic3r/App/IDialogManager.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 
 using namespace Slic3r::App::Yoga;
 

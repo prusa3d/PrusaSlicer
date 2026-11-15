@@ -4,6 +4,7 @@
 #include "Slic3r/Biz/Algorithms/Color.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 
 using namespace Slic3r::App::Yoga;
 

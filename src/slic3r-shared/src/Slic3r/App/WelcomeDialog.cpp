@@ -18,7 +18,7 @@
 #include "Slic3r/App/WarningPanel.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/Biz/ConnectPrinter/ConnectPrinter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
@@ -143,7 +143,7 @@ struct NavigationSetup
     std::function<void()> rigth_button_action{[]() {}};
 };
 
-static ItemPtr create_navigation(const NavigationSetup& setup, const Theme& theme)
+static ItemPtr create_navigation(const NavigationSetup& setup, const Platform::AbstractTheme& theme)
 {
     auto result{std::make_unique<Item>()};
     result->set_orientation(Orientation::Vertical);
@@ -292,7 +292,7 @@ private:
     Paragraph* m_sub_title{nullptr};
 };
 
-static ItemPtr create_changelog_screen(const Theme& theme, std::function<void()> go_to_next)
+static ItemPtr create_changelog_screen(const Platform::AbstractTheme& theme, std::function<void()> go_to_next)
 {
     const NavigationSetup navigation_setup{
         .center_button_text   = Biz::_u8L("Get started"),
@@ -566,7 +566,7 @@ class PrinterScreen : public Item
 {
 public:
     PrinterScreen(Biz::ProjectInteractor& project_interactor,
-                  const Theme& theme,
+                  const Platform::AbstractTheme& theme,
                   std::function<void()> go_to_prev,
                   std::function<void(const std::vector<PrinterToAdd>&)> finish,
                   std::function<void(bool)> hide_top_bar) :
@@ -1104,7 +1104,7 @@ public:
     }
 };
 
-ItemPtr WelcomeDialog::create_online_decision_screen(const Theme& theme,
+ItemPtr WelcomeDialog::create_online_decision_screen(const Platform::AbstractTheme& theme,
                                                      std::function<void()> go_to_prev,
                                                      std::function<void()> confirm_choice)
 {
@@ -1140,7 +1140,7 @@ ItemPtr WelcomeDialog::create_online_decision_screen(const Theme& theme,
     return result;
 }
 
-ItemPtr create_sentry_screen(const Theme& theme,
+ItemPtr create_sentry_screen(const Platform::AbstractTheme& theme,
                              std::function<void(bool)> sentry_toggled,
                              std::function<void()> go_to_prev,
                              std::function<void()> confirm_choice)

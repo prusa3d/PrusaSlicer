@@ -30,7 +30,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 
 #include "Slic3r/Biz/IMessageDialogProvider.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Config/ConfigLegacy.hpp"
 
 #include <algorithm>

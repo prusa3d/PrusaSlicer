@@ -19,6 +19,8 @@ src/slic3r-app-desktop/src/Slic3r/App/Desktop/MainFrame.cpp
 src/slic3r-app-desktop/src/Slic3r/App/Desktop/ModePaletteComboBox.cpp
 src/slic3r-app-desktop/src/Slic3r/App/Desktop/SplashScreen.cpp
 src/slic3r-app-desktop/src/Slic3r/App/Desktop/TabsBarMenus.cpp
+src/slic3r-app-yoga/src/Slic3r/App/Yoga/CollapsibleWindow.cpp
+src/slic3r-app-yoga/src/Slic3r/App/Yoga/Dialog.cpp
 src/slic3r-domain/src/Slic3r/Domain/ConfigCommon.cpp
 src/slic3r-domain/src/Slic3r/Domain/ConfigDef.cpp
 src/slic3r-domain/src/Slic3r/Domain/ConfigDefsFDM.cpp
@@ -76,6 +78,7 @@ src/slic3r-shared/src/Slic3r/App/Lua/PluginSystem.cpp
 src/slic3r-shared/src/Slic3r/App/Lua/PublicKeyRegistry.cpp
 src/slic3r-shared/src/Slic3r/App/Material/MaterialSelectionDialog.cpp
 src/slic3r-shared/src/Slic3r/App/Material/MaterialSelectionRow.cpp
+src/slic3r-shared/src/Slic3r/App/Material/MaterialSettingsButton.cpp
 src/slic3r-shared/src/Slic3r/App/Material/MaterialSettingsDialog.cpp
 src/slic3r-shared/src/Slic3r/App/Material/MaterialSpoolSelectionRow.cpp
 src/slic3r-shared/src/Slic3r/App/MenuBuilder.cpp
@@ -99,6 +102,7 @@ src/slic3r-shared/src/Slic3r/App/OverrideOptionGroup.cpp
 src/slic3r-shared/src/Slic3r/App/OverrideSettingsDialog.cpp
 src/slic3r-shared/src/Slic3r/App/PhysicalPrinterForm.cpp
 src/slic3r-shared/src/Slic3r/App/PhysicalPrinterSettingsButton.cpp
+src/slic3r-shared/src/Slic3r/App/Plater/AlignmentButtons.cpp
 src/slic3r-shared/src/Slic3r/App/Plater/ArrangeDialog.cpp
 src/slic3r-shared/src/Slic3r/App/Plater/CutDialog.cpp
 src/slic3r-shared/src/Slic3r/App/Plater/CutGizmo.cpp
@@ -174,9 +178,6 @@ src/slic3r-shared/src/Slic3r/App/TopBar.cpp
 src/slic3r-shared/src/Slic3r/App/Undo/Store.cpp
 src/slic3r-shared/src/Slic3r/App/WelcomeDialog.cpp
 src/slic3r-shared/src/Slic3r/App/WipeTowerSettings.cpp
-src/slic3r-shared/src/Slic3r/App/Yoga/AlignmentButtons.cpp
-src/slic3r-shared/src/Slic3r/App/Yoga/CollapsibleWindow.cpp
-src/slic3r-shared/src/Slic3r/App/Yoga/MaterialSettingsButton.cpp
 src/slic3r-shared/src/Slic3r/Biz/Config/BedShape.cpp
 src/slic3r-shared/src/Slic3r/Biz/Config/Legacy/3mf_legacy.cpp
 src/slic3r-shared/src/Slic3r/Biz/Emboss/Emboss.cpp

@@ -5,7 +5,7 @@
 #include "Slic3r/Domain/Image.hpp"
 
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Scene/NodeBuilder.hpp"
 #include "Slic3r/App/Scene/LightingHelper.hpp"
@@ -60,6 +60,7 @@
 #include "Slic3r/App/Scene/CameraHelper.hpp"
 
 #include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Plater/History.hpp"
 #include "Slic3r/App/CubeView.hpp"
 #include "Slic3r/App/SidebarBed.hpp"

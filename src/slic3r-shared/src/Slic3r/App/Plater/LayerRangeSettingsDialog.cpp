@@ -6,7 +6,7 @@
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
 #include "Slic3r/Domain/Config.hpp"
 #include "Slic3r/Domain/ConfigBoxesFDM.hpp"

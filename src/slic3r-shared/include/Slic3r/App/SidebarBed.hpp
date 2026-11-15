@@ -4,7 +4,7 @@
 
 #include "Slic3r/App/Yoga/ListView.hpp"
 #include "Slic3r/App/Yoga/ButtonGroup.hpp"
-#include "Slic3r/App/Yoga/MaterialSettingsButton.hpp"
+#include "Slic3r/App/Material/MaterialSettingsButton.hpp"
 #include "Slic3r/App/Yoga/ComboBoxListViewSelection.hpp"
 
 #include "Slic3r/Biz/ObservableListWithSelection.hpp"
@@ -93,14 +93,14 @@ private:
     using PresetComboBox = Yoga::ComboBoxListViewSelection<Biz::Preset::PresetItem>;
 
     using MaterialListViewFactory = Yoga::ViewFactory<
-        Yoga::MaterialSettingsButton,
+        MaterialSettingsButton,
         Biz::Preset::PresetItemObservableList,
         std::weak_ptr<Yoga::ButtonGroup>,
-        Yoga::MaterialSettingsButton::FnIndexClicked,
-        Yoga::MaterialSettingsButton::FnIndexClicked,
+        MaterialSettingsButton::FnIndexClicked,
+        MaterialSettingsButton::FnIndexClicked,
         Biz::ProjectInteractor&>;
     using MaterialListView = Yoga::ListView<
-        Yoga::MaterialSettingsButton,
+        MaterialSettingsButton,
         Biz::Preset::PresetItemObservableList,
         MaterialListViewFactory>;
 

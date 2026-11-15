@@ -10,7 +10,7 @@
 #include "Slic3r/Biz/PrintHost/PrintHostFactory.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobData.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 #include "Slic3r/Domain/Workbench.hpp"
 

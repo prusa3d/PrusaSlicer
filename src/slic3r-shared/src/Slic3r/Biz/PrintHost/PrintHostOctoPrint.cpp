@@ -1,7 +1,7 @@
 #include "Slic3r/Biz/PrintHost/PrintHostOctoPrint.hpp"
 
 #include "Slic3r/Biz/Network/Bonjour.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Log.hpp"
 
 #include "fmt/format.h"

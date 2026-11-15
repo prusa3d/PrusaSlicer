@@ -3,7 +3,7 @@
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/AccountServiceSwitcher.hpp"
 #include "Slic3r/App/AppServices.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Log.hpp"
 
 #include <nlohmann/json.hpp>
