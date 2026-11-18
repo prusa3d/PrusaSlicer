@@ -815,7 +815,12 @@ void WXRenderCanvas::on_keyboard(wxKeyEvent& evt)
         //}
 
         if (key != 0) {
+#ifdef _WIN32
+            // A character outside the BMP comes as two events, one per UTF-16 surrogate.
+            io.AddInputCharacterUTF16(static_cast<ImWchar16>(key));
+#else
             io.AddInputCharacter(key);
+#endif
         }
     } else if (type == wxEVT_KEY_DOWN || type == wxEVT_KEY_UP) {
         // Key up/down event
