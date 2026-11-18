@@ -842,7 +842,7 @@ bool AppConfig::save() const
             const std::string tmp_filename =
                 m_filename + "." + std::to_string(AppInstance::get_current_pid()) + ".tmp";
             boost::nowide::ofstream out(tmp_filename);
-            out << json.dump(2);
+            out << json.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
             out.close();
             if (!out) {
                 return false;

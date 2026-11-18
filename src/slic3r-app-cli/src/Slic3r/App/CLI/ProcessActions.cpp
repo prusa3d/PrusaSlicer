@@ -716,7 +716,7 @@ static bool perform_configuration_save(CLIRuntime& runtime, const MiscParams& mi
     boost::nowide::ofstream config_file;
     config_file.open(config_save_path, std::ios::out | std::ios::trunc);
     if (config_file.is_open()) {
-        config_file << config_json.dump() << std::endl;
+        config_file << config_json.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
         config_file.close();
     } else {
         boost::nowide::cerr
