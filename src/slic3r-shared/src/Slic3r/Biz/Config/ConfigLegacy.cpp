@@ -96,7 +96,7 @@ namespace {
                 "machine_max_jerk_x", "machine_max_jerk_y", "machine_max_jerk_z", "machine_max_junction_deviation", "machine_min_extruding_rate",
                 "machine_min_travel_rate", "max_fan_speed", "max_layer_height", "max_print_height",
                 "max_volumetric_extrusion_rate_slope_negative", "max_volumetric_extrusion_rate_slope_positive",
-                "max_volumetric_speed", "min_bead_width", "min_fan_speed", "min_feature_size", "min_layer_height", "min_print_speed",
+                "min_bead_width", "min_fan_speed", "min_feature_size", "min_layer_height", "min_print_speed",
                 "min_skirt_length", "mmu_segmented_region_interlocking_depth", "mmu_segmented_region_max_width",
                 "multimaterial_purging", "notes", "nozzle_diameter", "nozzle_high_flow", "only_one_perimeter_first_layer",
                 "only_retract_when_crossing_perimeters", "ooze_prevention", "output_filename_format", "over_bridge_speed",
@@ -651,6 +651,20 @@ static void replace_auto_speeds_with_defaults(Slic3rLegacy::DynamicPrintConfig& 
     }
 }
 
+static void move_max_volumetric_speed_to_filaments(Slic3rLegacy::DynamicPrintConfig& cfg)
+{
+    if (!cfg.has("max_volumetric_speed") || !cfg.has("filament_max_volumetric_speed")) {
+        return;
+    }
+    const double print_limit{cfg.option<Slic3rLegacy::ConfigOptionFloat>("max_volumetric_speed")->value};
+    if (print_limit <= 0.) {
+        return;
+    }
+    for (double& filament_limit : cfg.option<Slic3rLegacy::ConfigOptionFloats>("filament_max_volumetric_speed")->values) {
+        filament_limit = filament_limit == 0. ? print_limit : std::min(filament_limit, print_limit);
+    }
+}
+
 static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 {
     if (!cfg.has("printer_technology")
@@ -669,6 +683,9 @@ static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 
     // Since PrusaSlicer 3.0.0, zero (auto) speeds are no longer supported.
     replace_auto_speeds_with_defaults(cfg);
+
+    // Since PrusaSlicer 3.0.0, the print-level max_volumetric_speed is removed in favor of filament_max_volumetric_speed.
+    move_max_volumetric_speed_to_filaments(cfg);
 }
 
 ConfigPack convert_dynamic_print_config_to_new(Slic3rLegacy::DynamicPrintConfig& cfg)

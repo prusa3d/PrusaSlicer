@@ -2400,6 +2400,8 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloats { 0. });
 
+    // Removed in 3.0.0. Kept in the legacy definition so that it is loaded
+    // and merged into filament_max_volumetric_speed during the conversion.
     def = this->add("max_volumetric_speed", coFloat);
     def->label = L("Max volumetric speed");
     def->tooltip = L("This experimental setting is used to set the maximum volumetric speed your "

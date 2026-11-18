@@ -1191,9 +1191,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Maximum volumetric speed allowed for this filament. Limits the maximum volumetric "
-                   "speed of a print to the minimum of print and filament volumetric speed. "
-                   "Set to zero for no limit.");
+    def->tooltip = L("Maximum volumetric speed allowed for this filament. Set to zero for no limit.");
     def->units = {L("mm³/s")};
     def->min = 0;
     def->init_fn = init_with(0.);
@@ -2819,20 +2817,6 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
                    "is 75% of the extrusion width to achieve reasonable inter-layer adhesion. "
                    "If set to 0, layer height is limited to 75% of the nozzle diameter.");
     def->units = {L("mm")};
-    def->min = 0;
-    def->init_fn = init_with(0.);
-
-    def = defs.add("max_volumetric_speed", typeid(double));
-    def->location = Print;
-    def->overrides_in = Locations{ Tool, MacroSlotOverrides };
-    def->label = L("Max volumetric speed");
-    def->option_group = ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed;
-    def->category = ConfigItemDef::Category::Print_Speed;
-    def->order = 1;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This experimental setting is used to set the maximum volumetric speed your "
-                   "extruder supports.");
-    def->units = {L("mm³/s")};
     def->min = 0;
     def->init_fn = init_with(0.);
 

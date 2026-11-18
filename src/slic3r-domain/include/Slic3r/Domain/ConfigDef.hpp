@@ -225,7 +225,6 @@ struct ConfigItemDef
         Print_Speed_Travels              = 602,
         Print_Speed_SupportAndBridges    = 603,
         Print_Speed_DynamicOverhangSpeed = 604,
-        Print_Speed_VolumetricSpeed      = 605,
         Print_Speed_PressureEqualizer    = 606,
 
         Print_MotionDynamics_VerticalLift              = 700,

@@ -3390,10 +3390,6 @@ std::string GCodeGenerator::travel_to_first_position(
 double cap_speed(
     double speed, const Biz::Slicing::ExtrudeConfig &config, int extruder_id, const ExtrusionAttributes &path_attr
 ) {
-    const double general_volumetric_cap{config.max_volumetric_speed.at(extruder_id)};
-    if (general_volumetric_cap > 0) {
-        speed = std::min(speed, general_volumetric_cap / path_attr.mm3_per_mm);
-    }
     const double filament_volumetric_cap{config.filament_max_volumetric_speed.at(extruder_id)};
     if (filament_volumetric_cap > 0) {
         speed = std::min(speed, filament_volumetric_cap / path_attr.mm3_per_mm);

@@ -387,7 +387,6 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
     {"max_print_height", steps({propagate(psGCodeExport)})},
     {"max_volumetric_extrusion_rate_slope_negative", steps({propagate(psGCodeExport)})},
     {"max_volumetric_extrusion_rate_slope_positive", steps({propagate(psGCodeExport)})},
-    {"max_volumetric_speed", steps({propagate(psGCodeExport)})},
     {"min_bead_width", steps({propagate(posSlice)})},
     {"min_fan_speed", steps({propagate(psGCodeExport)})},
     {"min_feature_size", steps({propagate(posSlice)})},

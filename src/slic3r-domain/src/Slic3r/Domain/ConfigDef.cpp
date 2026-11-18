@@ -160,8 +160,6 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Support and bridges");
     case ConfigItemDef::OptionGroup::Print_Speed_DynamicOverhangSpeed:
         return L("Dynamic overhang speed");
-    case ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed:
-        return L("Volumetric speed");
     case ConfigItemDef::OptionGroup::Print_Speed_PressureEqualizer:
         return L("Pressure equalizer");
     case ConfigItemDef::OptionGroup::Print_MotionDynamics_VerticalLift:
