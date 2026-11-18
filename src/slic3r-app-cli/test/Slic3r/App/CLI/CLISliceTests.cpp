@@ -230,8 +230,7 @@ TEST_CASE("CLI does not export G-code for an SLA printer", "[cli][sla]")
     slice_params.action.export_gcode = true;
     slice_params.misc.output         = gcode_path.string();
 
-    // Note: the CLI currently reports the error but still exits with EXIT_SUCCESS.
-    App::CLI::run(slice_params);
+    CHECK(App::CLI::run(slice_params) == EXIT_FAILURE);
     CHECK_FALSE(fs::exists(gcode_path));
     CHECK(count_gcode_files(temp_dir.path()) == 0);
     CHECK(find_sla_archives(temp_dir.path()).empty());
