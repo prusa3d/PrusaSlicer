@@ -2400,16 +2400,6 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloats { 0. });
 
-    def = this->add("max_print_speed", coFloat);
-    def->label = L("Max print speed");
-    def->tooltip = L("When setting other speed settings to 0 Slic3r will autocalculate the optimal speed "
-                   "in order to keep constant extruder pressure. This experimental setting is used "
-                   "to set the highest print speed you want to allow.");
-    def->sidetext = L("mm/s");
-    def->min = 1;
-    def->mode = comExpert;
-    def->set_default_value(new ConfigOptionFloat(80));
-
     def = this->add("max_volumetric_speed", coFloat);
     def->label = L("Max volumetric speed");
     def->tooltip = L("This experimental setting is used to set the maximum volumetric speed your "
@@ -5171,6 +5161,7 @@ static std::set<std::string> PrintConfigDef_ignore = {
     "wiping_volumes_extruders", // Removed in 2.7.3-alpha1.
     "wipe_tower_x", "wipe_tower_y", "wipe_tower_rotation_angle", // Removed in 2.9.0
     "support_points_minimal_distance", // End of the using in 2.9.1 (change algorithm for the support generator)
+    "max_print_speed", // Removed in 3.0.0 together with autospeed.
 };
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)

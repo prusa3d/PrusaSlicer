@@ -966,7 +966,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("This separate setting will affect the speed of external perimeters (the visible ones). "
                    "If expressed as percentage (for example: 80%) it will be calculated "
-                   "on the perimeters speed setting above. Set to zero for auto.");
+                   "on the perimeters speed setting above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage(Percentage{50.}));
@@ -2369,7 +2369,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_Speed;
     def->order = 3;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Speed for printing the internal fill. Set to zero for auto.");
+    def->tooltip = L("Speed for printing the internal fill.");
     def->units = {L("mm/s")};
     def->aliases = { "print_feed_rate", "infill_feed_rate" };
     def->min = 0;
@@ -2822,21 +2822,6 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->min = 0;
     def->init_fn = init_with(0.);
 
-    def = defs.add("max_print_speed", typeid(double));
-    def->location = Print;
-    def->overrides_in = Locations{ Tool, MacroSlotOverrides };
-    def->label = L("Max print speed");
-    def->option_group = ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed;
-    def->category = ConfigItemDef::Category::Print_Speed;
-    def->order = 0;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("When setting other speed settings to 0 PrusaSlicer will autocalculate the optimal speed "
-                   "in order to keep constant extruder pressure. This experimental setting is used "
-                   "to set the highest print speed you want to allow.");
-    def->units = {L("mm/s")};
-    def->min = 1;
-    def->init_fn = init_with(80.);
-
     def = defs.add("max_volumetric_speed", typeid(double));
     def->location = Print;
     def->overrides_in = Locations{ Tool, MacroSlotOverrides };
@@ -3093,7 +3078,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_Speed;
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Speed for perimeters (contours, aka vertical shells). Set to zero for auto.");
+    def->tooltip = L("Speed for perimeters (contours, aka vertical shells).");
     def->units = {L("mm/s")};
     def->aliases = { "perimeter_feed_rate" };
     def->min = 0;
@@ -3738,7 +3723,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("This separate setting will affect the speed of perimeters having radius <= 6.5mm "
                    "(usually holes). If expressed as percentage (for example: 80%) it will be calculated "
-                   "on the perimeters speed setting above. Set to zero for auto.");
+                   "on the perimeters speed setting above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage{15.});
@@ -3812,7 +3797,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("Speed for printing solid regions (top/bottom/internal horizontal shells). "
                    "This can be expressed as a percentage (for example: 80%) over the default "
-                   "infill speed above. Set to zero for auto.");
+                   "infill speed above.");
     def->units = {L("mm/s"), L("%")};
     def->aliases = { "solid_infill_feed_rate" };
     def->min = 0;
@@ -4664,8 +4649,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->tooltip = L("Speed for printing top solid layers (it only applies to the uppermost "
                    "external layers and not to their internal solid layers). You may want "
                    "to slow down this to get a nicer surface finish. This can be expressed "
-                   "as a percentage (for example: 80%) over the solid infill speed above. "
-                   "Set to zero for auto.");
+                   "as a percentage (for example: 80%) over the solid infill speed above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage{15.});

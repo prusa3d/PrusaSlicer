@@ -94,7 +94,7 @@ namespace {
                 "machine_max_acceleration_x", "machine_max_acceleration_y", "machine_max_acceleration_z", "machine_max_feedrate_e",
                 "machine_max_feedrate_x", "machine_max_feedrate_y", "machine_max_feedrate_z", "machine_max_jerk_e",
                 "machine_max_jerk_x", "machine_max_jerk_y", "machine_max_jerk_z", "machine_max_junction_deviation", "machine_min_extruding_rate",
-                "machine_min_travel_rate", "max_fan_speed", "max_layer_height", "max_print_height", "max_print_speed",
+                "machine_min_travel_rate", "max_fan_speed", "max_layer_height", "max_print_height",
                 "max_volumetric_extrusion_rate_slope_negative", "max_volumetric_extrusion_rate_slope_positive",
                 "max_volumetric_speed", "min_bead_width", "min_fan_speed", "min_feature_size", "min_layer_height", "min_print_speed",
                 "min_skirt_length", "mmu_segmented_region_interlocking_depth", "mmu_segmented_region_max_width",
@@ -629,6 +629,28 @@ static void split_raft_first_layer_params(Slic3rLegacy::DynamicPrintConfig& cfg)
     }
 }
 
+static void replace_auto_speeds_with_defaults(Slic3rLegacy::DynamicPrintConfig& cfg)
+{
+    static const std::vector<std::string> autospeed_keys{
+        "perimeter_speed", "external_perimeter_speed", "small_perimeter_speed",
+        "infill_speed", "solid_infill_speed", "top_solid_infill_speed",
+        "bridge_speed", "support_material_speed", "support_material_interface_speed",
+    };
+    for (const std::string& key : autospeed_keys) {
+        if (!cfg.has(key)) {
+            continue;
+        }
+        const Slic3rLegacy::ConfigOption* opt = cfg.option(key);
+        const bool is_zero = (opt->type() == Slic3rLegacy::coFloat
+                              && static_cast<const Slic3rLegacy::ConfigOptionFloat*>(opt)->value == 0.)
+                          || (opt->type() == Slic3rLegacy::coFloatOrPercent
+                              && static_cast<const Slic3rLegacy::ConfigOptionFloatOrPercent*>(opt)->value == 0.);
+        if (is_zero) {
+            cfg.set_key_value(key, Slic3rLegacy::print_config_def.get(key)->default_value->clone());
+        }
+    }
+}
+
 static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 {
     if (!cfg.has("printer_technology")
@@ -644,6 +666,9 @@ static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 
     // Since PrusaSlicer 3.0.0, raft_first_layer_density/expansion are split into separate raft and support parameters.
     split_raft_first_layer_params(cfg);
+
+    // Since PrusaSlicer 3.0.0, zero (auto) speeds are no longer supported.
+    replace_auto_speeds_with_defaults(cfg);
 }
 
 ConfigPack convert_dynamic_print_config_to_new(Slic3rLegacy::DynamicPrintConfig& cfg)

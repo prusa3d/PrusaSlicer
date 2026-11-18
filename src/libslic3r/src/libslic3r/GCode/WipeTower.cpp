@@ -577,9 +577,6 @@ get_min_speed(const std::vector<double>& speeds, const std::vector<unsigned>& ex
     double min{std::numeric_limits<double>::max()};
     for (unsigned tool_index : extruder_candidates) {
         double value{speeds[tool_index]};
-        if (value == 0.0) {
-            value = 80.0;
-        }
         if (value < min) {
             min = value;
         }
@@ -594,10 +591,6 @@ get_min_speed(const std::vector<Domain::FloatOrPercentage>& speeds, const std::v
     for (unsigned tool_index : extruder_candidates) {
         const Domain::FloatOrPercentage float_or_percent_value{speeds[tool_index]};
         double value{float_or_percent_value.get_abs_value(default_value)};
-        if (value == 0.0) {
-            // just to make sure autospeed doesn't break it.
-            value = default_value / 2.f;
-        }
         if (value < min) {
             min = value;
         }

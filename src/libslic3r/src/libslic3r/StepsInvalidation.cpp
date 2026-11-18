@@ -385,7 +385,6 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
           propagate(psSkirtBrim)}
      )},
     {"max_print_height", steps({propagate(psGCodeExport)})},
-    {"max_print_speed", steps({propagate(psGCodeExport)})},
     {"max_volumetric_extrusion_rate_slope_negative", steps({propagate(psGCodeExport)})},
     {"max_volumetric_extrusion_rate_slope_positive", steps({propagate(psGCodeExport)})},
     {"max_volumetric_speed", steps({propagate(psGCodeExport)})},
