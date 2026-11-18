@@ -266,13 +266,11 @@ static void load_config_container(
             Slic3r::resources_dir(),
             context.project_id,
             config_container.id().id,
-            [&](Slic3r::Domain::SelectionId project_id,
-                Slic3r::Domain::SelectionId config_container_id)
+            [&](Slic3r::Domain::SelectionId project_id, Slic3r::Domain::SelectionId)
             {
-                return config_container.selected_preset()
-                    .printer.config_box()
-                    .items.opt("bed_shape")
-                    .get<Slic3r::Domain::Vec2ds>();
+                return context.preset_interactor.system_preset_bed_shape(
+                    project_id, config_container.selected_preset()
+                );
             }
         );
     }
