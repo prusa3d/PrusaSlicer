@@ -11,7 +11,7 @@
 #include <cstring>
 
 #include "libslic3r/Utils.hpp"
-#include "Slic3r/Exception.hpp"
+#include "libslic3r/SlicingStatus.hpp"
 #include "libslic3r/ConfigViews.hpp"
 
 namespace Slic3r {
@@ -35,7 +35,9 @@ const void unescape_extended_search_mode(std::string &s)
 GCodeFindReplace::GCodeFindReplace(const std::vector<std::string> &gcode_substitutions)
 {
     if ((gcode_substitutions.size() % 4) != 0)
-        throw RuntimeError("Invalid length of gcode_substitutions parameter");
+        throw Biz::Slicing::Exception{Biz::Slicing::Error{
+            Biz::Slicing::ErrorCode::InvalidGCodeSubstitutions, {"gcode_substitutions"}
+        }};
 
     m_substitutions.reserve(gcode_substitutions.size() / 4);
     for (size_t i = 0; i < gcode_substitutions.size(); i += 4) {
@@ -58,8 +60,10 @@ GCodeFindReplace::GCodeFindReplace(const std::vector<std::string> &gcode_substit
                 unescape_extended_search_mode(out.plain_pattern);
                 unescape_extended_search_mode(out.format);
             }
-        } catch (const std::exception &ex) {
-            throw RuntimeError(std::string("Invalid gcode_substitutions parameter, failed to compile regular expression: ") + ex.what());
+        } catch (const std::exception &) {
+            throw Biz::Slicing::Exception{Biz::Slicing::Error{
+                Biz::Slicing::ErrorCode::InvalidGCodeSubstitutions, {"gcode_substitutions"}
+            }};
         }
         m_substitutions.emplace_back(std::move(out));
     }
