@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "libslic3r/libslic3r.h"
+#include "Slic3r/Version.hpp"
 #include "libslic3r/ConfigUtils.hpp"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
 

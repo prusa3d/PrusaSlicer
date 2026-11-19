@@ -17,6 +17,7 @@
 #include "Slic3r/Domain/Types.hpp"
 #include "Slic3r/Exception.hpp"
 #include "Slic3r/Utils.hpp"
+#include "Slic3r/Version.hpp"
 #include "Slic3r/Domain/Constants.hpp"
 
 #ifdef _MSC_VER
