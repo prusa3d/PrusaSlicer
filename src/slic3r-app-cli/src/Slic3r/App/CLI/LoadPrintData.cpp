@@ -226,10 +226,19 @@ static std::optional<SelectionId> load_3mf_project(
 
     SPDLOG_INFO("Loading project from the 3MF file {}.", input_file);
 
+    // A failed load falls back to the previously selected project, so there has to be one. The
+    // empty project is replaced by the loaded one.
+    if (project_interactor.workbench().projects().empty()) {
+        project_interactor.new_project();
+    }
+
     ProjectLoadResultListener load_result_listener;
     project_interactor.add_listener<IProjectsChangedListener>(&load_result_listener);
 
-    project_interactor.load_project(boost::filesystem::path{input_file});
+    project_interactor.load_project(
+        boost::filesystem::path{input_file},
+        EmptyProjectAction::Replace
+    );
     runtime.wait_until([&load_result_listener]() { return load_result_listener.finished(); });
 
     project_interactor.remove_listener<IProjectsChangedListener>(&load_result_listener);
