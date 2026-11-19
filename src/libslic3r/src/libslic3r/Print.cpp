@@ -70,8 +70,10 @@ using Slic3r::Domain::SlicingId;
 using Slic3r::Domain::SupportMode;
 using Slic3r::Domain::VirtualExtruder;
 using Slic3r::Domain::VolumeSettings;
+using Slic3r::Domain::Preset::HwPrinterConfig;
 
 using Slic3r::Biz::Algorithms::LayerHeight::check_object_layers_fixed;
+using Slic3r::Biz::Algorithms::VirtualExtruder::compatible_virtual_extruders;
 using Slic3r::Biz::Algorithms::VirtualExtruder::is_virtual_extruder;
 using Slic3r::Biz::Algorithms::VirtualExtruder::mixed_filament_types;
 
@@ -340,6 +342,22 @@ static std::optional<Biz::Slicing::Error> check_extruders(
     return Error{ErrorCode::InvalidExtruders, result};
 }
 
+/**
+ * @brief Rejects virtual extruders that are not valid for the printer, e.g. mixing a non-existent slot.
+ */
+static std::optional<Slicing::Error>
+check_virtual_extruders(const ConfigPackFDM& config, const HwPrinterConfig& hw_config)
+{
+    const unsigned int slot_count = static_cast<unsigned int>(hw_config.material_slot_count());
+    if (compatible_virtual_extruders(config.virtual_extruders, slot_count)
+        == config.virtual_extruders)
+    {
+        return std::nullopt;
+    }
+
+    return Slicing::Error{.code = Slicing::ErrorCode::InconsistentConfig};
+}
+
 std::vector<Biz::Slicing::Error> validate_input(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
@@ -366,6 +384,10 @@ std::vector<Biz::Slicing::Error> validate_input(
         errors.push_back(std::move(*error));
     }
     if (hw_config.material_slot_count() != 1) {
+        if (std::optional<Biz::Slicing::Error> error{check_virtual_extruders(config, hw_config)}) {
+            errors.push_back(std::move(*error));
+        }
+
         if (auto error{check_extruders(model, config, hw_config)}) {
             errors.push_back(std::move(*error));
         }

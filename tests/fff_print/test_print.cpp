@@ -684,6 +684,56 @@ TEST_CASE("Apply rejects invalid extruders", "[PrintApply]") {
     REQUIRE(std::holds_alternative<Changed>(result.status));
 }
 
+TEST_CASE("Apply rejects virtual extruders mixing non-existent slots", "[PrintApply]")
+{
+    using Biz::Slicing::ErrorCode;
+    using Biz::Slicing::ApplyStatus::Changed;
+    using Biz::Slicing::ApplyStatus::InvalidData;
+    using Domain::VirtualExtruder;
+
+    Print print{};
+    Domain::Model model;
+    TestConfig config{3};
+    Slic3r::Test::init_print({TestMesh::cube_20x20x20}, print, model, config);
+
+    Domain::Bed bed{};
+    Domain::BedInstance bed_instance{bed};
+    bed_instance.model_instances = {model.objects.front()->instances.front()};
+    const HwPrinterConfig hw_config{create_dummy_hw_config(config.tool.size())};
+    const Domain::Preset::SelectedPresetMetadata preset_metadata{
+        create_dummy_selected_preset_metadata(hw_config)
+    };
+    const Domain::GCodeMetadata metadata{
+        Biz::Slicing::build_gcode_metadata({}, preset_metadata, config)
+    };
+
+    // The printer has three slots only.
+    config.virtual_extruders = {VirtualExtruder{.id = 4, .components = {{1, 0.5}, {4, 0.5}}}};
+
+    Biz::Slicing::UpdateResult result{print.update(
+        model,
+        config,
+        bed_instance,
+        preset_metadata,
+        Biz::Slicing::build_metadata_serializer(metadata, preset_metadata, config)
+    )};
+    REQUIRE(std::holds_alternative<InvalidData>(result.status));
+    const std::vector<Biz::Slicing::Error>& errors{std::get<InvalidData>(result.status).errors};
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front().code == ErrorCode::InconsistentConfig);
+
+    config.virtual_extruders = {VirtualExtruder{.id = 4, .components = {{1, 0.5}, {3, 0.5}}}};
+
+    result = print.update(
+        model,
+        config,
+        bed_instance,
+        preset_metadata,
+        Biz::Slicing::build_metadata_serializer(metadata, preset_metadata, config)
+    );
+    REQUIRE(std::holds_alternative<Changed>(result.status));
+}
+
 SCENARIO("Print: Object containing a degenerate planar volume", "[PrintApply]")
 {
     using Slic3r::Biz::Algorithms::TriangleMesh::construct;
