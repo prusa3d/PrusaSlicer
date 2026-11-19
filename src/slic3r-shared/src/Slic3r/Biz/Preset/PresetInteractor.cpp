@@ -20,6 +20,7 @@
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
 #include "Slic3r/Biz/BackupStore.hpp"
+#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
 
 #include "tbb/parallel_for.h"
 #include "tbb/blocked_range.h"
@@ -167,12 +168,14 @@ PresetInteractor::PresetInteractor(
     Domain::Workbench& workbench,
     Scene::SceneInteractor& scene_interactor,
     BackupStore& backup_store,
-    Slicing::SlicingInteractor& slicing_interactor
+    Slicing::SlicingInteractor& slicing_interactor,
+    VirtualExtruderInteractor& virtual_extruder_interactor
 ) :
     m_workbench(workbench),
     m_scene_interactor(scene_interactor),
     m_slicing_interactor(slicing_interactor),
     m_backup_store(backup_store),
+    m_virtual_extruder_interactor(virtual_extruder_interactor),
     m_object_settings_interactor(
         m_object_settings_interactor_accessor,
         m_workbench,
@@ -2596,6 +2599,9 @@ void PresetInteractor::select_printer_preset_internal(
     }
 
     update_print_tool_cbi(selected_preset, ccc.config_container_id);
+
+    m_virtual_extruder_interactor
+        .adapt_virtual_extruders_to_printer(m_selected_project_id, cc->id().id, bag);
 
     bag.add([this, project_id = m_selected_project_id, cc]{
         // notify on change
