@@ -601,6 +601,23 @@ void MenuCommandRegistrar::register_object_menu_commands()
             }
         )
         .pop_path_level()
+        .push_path_level(MenuItemName::MirrorObject)
+        .append_item(
+            MenuItemName::MirrorObjectX,
+            CommandName::MirrorX,
+            [this]() { mirror_selection(Domain::Axis::X); }
+        )
+        .append_item(
+            MenuItemName::MirrorObjectY,
+            CommandName::MirrorY,
+            [this]() { mirror_selection(Domain::Axis::Y); }
+        )
+        .append_item(
+            MenuItemName::MirrorObjectZ,
+            CommandName::MirrorZ,
+            [this]() { mirror_selection(Domain::Axis::Z); }
+        )
+        .pop_path_level()
         .append_item(
             MenuItemName::ScaleToPrintVolume,
             "scale-to-print-volume",
@@ -1079,6 +1096,11 @@ void MenuCommandRegistrar::register_volume_menu_commands()
         .append_item_from_command(MenuItemName::ReloadVolume, CommandName::ReloadFromDisk)
         .append_separator()
         .append_item_from_command(MenuItemName::SplitVolume, CommandName::SplitToVolumes)
+        .push_path_level(MenuItemName::MirrorVolume)
+        .append_item_from_command(MenuItemName::MirrorVolumeX, CommandName::MirrorX)
+        .append_item_from_command(MenuItemName::MirrorVolumeY, CommandName::MirrorY)
+        .append_item_from_command(MenuItemName::MirrorVolumeZ, CommandName::MirrorZ)
+        .pop_path_level()
 #if SLIC3R_ENABLE_WIN10_MESH_REPAIR
         .append_item_from_command(
             MenuItemName::FixVolumeWithRepairAlgorithm,
@@ -1128,8 +1150,32 @@ void MenuCommandRegistrar::register_multi_object_menu_commands()
                 }
             }
         )
+        .push_path_level(MenuItemName::MirrorMultiObjects)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsX, CommandName::MirrorX)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsY, CommandName::MirrorY)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsZ, CommandName::MirrorZ)
+        .pop_path_level()
         .append_separator()
         .append_item_from_command(MenuItemName::PrintableMultiObjects, CommandName::SetAsPrintable);
+}
+
+void MenuCommandRegistrar::mirror_selection(const Domain::Axis axis)
+{
+    Biz::Scene::SceneInteractor& scene_interactor{m_project_interactor.scene_interactor()};
+    const std::optional<Biz::Scene::SelectionExtents> selection_bounding_box{
+        scene_interactor.selection_bounding_box()
+    };
+    if (!selection_bounding_box) {
+        return;
+    }
+    const bool was_floating{selection_bounding_box->is_floating()};
+    scene_interactor.mirror_selection(axis);
+    if (!was_floating) {
+        Domain::SquareMatrix4d relative_transform_world{Domain::SquareMatrix4d::Identity()};
+        relative_transform_world.col(3).z() = -scene_interactor.selection_bounding_box()->min_z();
+        scene_interactor.transform_selection(relative_transform_world);
+    }
+    m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::Mirror);
 }
 
 boost::filesystem::path MenuCommandRegistrar::default_dialog_folder() const
