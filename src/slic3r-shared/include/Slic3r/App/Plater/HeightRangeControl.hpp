@@ -28,6 +28,11 @@ public:
 
     void render(const Domain::Vec2f& pos, const Domain::Vec2f& size) override;
 
+    /**
+     * @brief Also stops the drag of a height range without calling height_range_drag_ended.
+     */
+    void set_height_ranges(const HeightRangeEntries& height_ranges) override;
+
 private:
     enum class BorderSide
     {
