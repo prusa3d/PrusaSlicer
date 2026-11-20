@@ -13,6 +13,7 @@
 #include "Slic3r/Biz/Preset/IO/BundleLoader.hpp"
 #include "Slic3r/Biz/Preset/IO/PresetSaver.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
+#include "Slic3r/Biz/Preset/IMatDbLinkChecker.hpp"
 #include "Slic3r/Biz/Preset/ProjectPresetView.hpp"
 #include "Slic3r/Biz/Preset/PresetCollectionEvaluator.hpp"
 
@@ -2591,6 +2592,9 @@ void PresetInteractor::select_printer_preset_internal(
     fill_print_presets(selected_preset, no_data_update, bag);
     fill_tools_presets(selected_preset, no_data_update, bag);
     fill_materials_presets(selected_preset, no_data_update, bag, material_types);
+    if (!no_data_update) {
+        drop_unmatched_matdb_links(selected_preset);
+    }
 
     update_print_tool_cbi(selected_preset, ccc.config_container_id);
 
@@ -2601,6 +2605,19 @@ void PresetInteractor::select_printer_preset_internal(
             { l->on_preset_selection_changed(project_id, cc->id().id, PresetItemType::PrinterPreset); }
         );
     });
+}
+
+void PresetInteractor::drop_unmatched_matdb_links(Domain::Preset::SelectedPreset& selected_preset)
+{
+    // Called before the listeners are notified, so they see the final state.
+    if (m_matdb_link_checker == nullptr) {
+        return;
+    }
+    for (const size_t slot_index :
+         m_matdb_link_checker->unmatched_matdb_link_slots(m_selected_project_id, selected_preset))
+    {
+        selected_preset.set_material_matdb_uuid(slot_index, "");
+    }
 }
 
 void PresetInteractor::select_printer_config(
@@ -2654,6 +2671,9 @@ PresetInteractor::select_print_preset_internal(
 
     fill_tools_presets(selected_preset, no_data_update, bag);
     fill_materials_presets(selected_preset, no_data_update, bag);
+    if (!no_data_update) {
+        drop_unmatched_matdb_links(selected_preset);
+    }
 
     const auto& ccc = selected_config_container_context();
     const Domain::SelectionId config_container_id{ccc.config_container_id};

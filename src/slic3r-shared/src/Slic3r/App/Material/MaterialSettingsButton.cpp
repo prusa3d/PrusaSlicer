@@ -174,14 +174,7 @@ void MaterialSettingsButton::on_list_selection_changed(Domain::SelectionId new_s
 
     m_material_preset_name = preset_item.ui_preset_name();
     set_material_name(m_material_preset_name, is_modified_preset);
-
-    const std::string spool_uuid{selected_preset.material_matdb_uuid(m_index)};
-    std::optional<Domain::MatDb::Material> material =
-        m_project_interactor.matdb_interactor().get_material_by_uuid(spool_uuid);
-    if (material.has_value()) {
-        m_spool_name->set_text(material->brand.name + " " + material->name);
-    }
-    m_spool_name->set_visible(material.has_value());
+    update_spool_name();
 
     const std::vector<Domain::ColorRGB> colors =
         m_project_interactor.project_settings_interactor().get_colors(
@@ -202,6 +195,41 @@ void MaterialSettingsButton::on_list_selection_changed(Domain::SelectionId new_s
     const Biz::Preset::ToolConfigItemObservableList& tool_config_item_ol =
         m_project_interactor.preset_interactor().tool_items().at(tool_index);
     set_nozzle(tool_config_item_ol.items().at(tool_config_item_ol.selected_index()).name);
+}
+
+void MaterialSettingsButton::update_spool_name()
+{
+    const auto& selected_preset =
+        m_project_interactor.preset_interactor().selected_printer_preset();
+    const std::string spool_uuid{selected_preset.material_matdb_uuid(m_index)};
+    std::optional<Domain::MatDb::Material> material =
+        m_project_interactor.matdb_interactor().get_material_by_uuid(spool_uuid);
+    if (material.has_value()) {
+        m_spool_name->set_text(material->brand.name + " " + material->name);
+    }
+    m_spool_name->set_visible(material.has_value());
+}
+
+void MaterialSettingsButton::on_preset_selection_changed(
+    Domain::SelectionId project_id,
+    Domain::SelectionId config_container_id,
+    Biz::Preset::PresetItemType type
+)
+{
+    // The MatDB link may change while the material preset stays selected (e.g. dropped
+    // on a printer switch), so the list selection change doesn't come.
+    if (type != Biz::Preset::PresetItemType::MaterialPreset
+        || m_project_interactor.selected_project_id() != project_id
+        || m_project_interactor.selected_config_container_id() != config_container_id)
+    {
+        return;
+    }
+    const auto& selected_preset =
+        m_project_interactor.preset_interactor().selected_printer_preset();
+    // buttons of the previous printer may still be alive after a printer switch
+    if (m_index < selected_preset.materials.size()) {
+        update_spool_name();
+    }
 }
 
 void MaterialSettingsButton::on_hw_item_selection_changed(

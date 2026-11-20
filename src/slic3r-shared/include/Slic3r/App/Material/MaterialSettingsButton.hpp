@@ -59,6 +59,11 @@ public:
 
     void on_view_will_be_removed() override;
 
+    void on_preset_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        Biz::Preset::PresetItemType type
+    ) override;
     void on_preset_value_changed(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
@@ -79,6 +84,8 @@ protected:
     void refresh_label_color();
 
 private:
+    /** @brief Shows the name of the MatDB spool linked to the slot, hides it if none. */
+    void update_spool_name();
     void update_cog_visibility();
     void update_nozzle_button_state();
 

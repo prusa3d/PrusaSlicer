@@ -792,6 +792,7 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/Biz/Preset/IMacroOverridesChangedListener.hpp
         include/Slic3r/Biz/Preset/IConfigInteractor.hpp
         include/Slic3r/Biz/Preset/IPresetVisualGetter.hpp
+        include/Slic3r/Biz/Preset/IMatDbLinkChecker.hpp
         src/Slic3r/Biz/Preset/PresetInteractor.cpp
         include/Slic3r/Biz/Preset/PresetInteractor.hpp
         include/Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp
@@ -1676,6 +1677,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/HwBundleEvaluatorTests.cpp
             test/Slic3r/Biz/Preset/ProjectPresetViewTests.cpp
             test/Slic3r/Biz/Preset/PresetInteractorTests.cpp
+            test/Slic3r/Biz/Preset/ProjectInteractorFixtures.hpp
             test/Slic3r/Biz/Preset/PresetNameValidatorTests.cpp
             test/Slic3r/Biz/Preset/JsonUtilsTests.cpp
 
@@ -1727,6 +1729,7 @@ if(SLIC3R_BUILD_TESTS)
 
         test/Slic3r/App/CustomGCodeMigrationTests.cpp
         test/Slic3r/Biz/MatDb/MatDbClientTests.cpp
+        test/Slic3r/Biz/MatDb/MatDbInteractorTests.cpp
     )
     target_include_directories(slic3r-shared-tests PRIVATE test src)
 

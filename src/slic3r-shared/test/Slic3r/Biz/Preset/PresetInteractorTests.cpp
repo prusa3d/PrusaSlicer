@@ -13,207 +13,7 @@
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
 #include "Slic3r/Biz/Preset/IO/PresetSaver.hpp"
 #include "Slic3r/Biz/Slicing/TestUtils.hpp"
-
-namespace fs = boost::filesystem;
-
-
-template <typename T>
-void update_diff(
-    Slic3r::Biz::Preset::PresetsSwitchStates& ret,
-    Slic3r::Biz::Preset::PresetDiffOperation operation,
-    std::optional<std::string> new_name,
-    const T& original,
-    const T& selected,
-    const std::function<const Slic3r::Domain::ConfigBox&(const T&)>& getter,
-    Slic3r::Domain::Preset::PresetKind kind,
-    std::optional<size_t> slot = std::nullopt
-)
-{
-    auto diff = getter(selected).diff_keys(getter(original));
-    for (const auto& key : diff) {
-        Slic3r::Biz::Preset::PresetSwitchState dest{
-            .operation       = operation,
-            .new_preset_name = new_name
-        };
-        const auto it = getter(selected).find(key);
-        if (it.is_override) {
-            dest.overrides.insert({key, it.item->value()});
-        } else {
-            dest.items.insert({key, it.item->value()});
-        }
-        ret.emplace(Slic3r::Biz::Preset::PresetSwitchKindId{kind, slot}, std::move(dest));
-    }
-}
-
-class TestPresetDialogManager : public Slic3r::Biz::Preset::IPresetDialogManager
-{
-public:
-    PresetsSwitchStates show_unsaved_changes_dialog(
-        const std::string& dialog_name,
-        const Slic3r::Domain::ConfigPack& config_original,
-        const Slic3r::Domain::ConfigPack& config_selected,
-        Slic3r::Domain::ConfigPack* config_new_selected,
-        const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
-        const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
-        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
-    ) override
-    {
-        ++unsaved_changes_dialog_calls;
-        PresetsSwitchStates ret;
-        std::visit(
-            Slic3r::Domain::overloaded{
-                [&](const Slic3r::Domain::ConfigPackFDM& original)
-                {
-                    const auto& selected = std::get<Slic3r::Domain::ConfigPackFDM>(config_selected);
-                    update_diff<Slic3r::Domain::ConfigPackFDM>(
-                        ret,
-                        operation,
-                        new_name,
-                        original,
-                        selected,
-                        [](const auto& p) -> const Slic3r::Domain::ConfigBox& { return p.printer; },
-                        Slic3r::Domain::Preset::PresetKind::FdmPrinter
-                    );
-                    update_diff<Slic3r::Domain::ConfigPackFDM>(
-                        ret,
-                        operation,
-                        new_name,
-                        original,
-                        selected,
-                        [](const auto& p) -> const Slic3r::Domain::ConfigBox& { return p.print; },
-                        Slic3r::Domain::Preset::PresetKind::FdmPrint
-                    );
-                    for (size_t i = 0; i < original.tool.size(); i++) {
-                        update_diff<Slic3r::Domain::ConfigPackFDM>(
-                            ret,
-                            operation,
-                            new_name,
-                            original,
-                            selected,
-                            [&](const auto& p) -> const Slic3r::Domain::ConfigBox&
-                            { return p.tool[i]; },
-                            Slic3r::Domain::Preset::PresetKind::FdmToolPrint, i
-                        );
-                        update_diff<Slic3r::Domain::ConfigPackFDM>(
-                            ret,
-                            operation,
-                            new_name,
-                            original,
-                            selected,
-                            [&](const auto& p) -> const Slic3r::Domain::ConfigBox&
-                            { return p.filament[i]; },
-                            Slic3r::Domain::Preset::PresetKind::FdmMaterial, i
-                        );
-                    }
-                },
-                [&](const Slic3r::Domain::ConfigPackSLA& original)
-                {
-                    const auto& selected = std::get<Slic3r::Domain::ConfigPackSLA>(config_selected);
-                    update_diff<Slic3r::Domain::ConfigPackSLA>(
-                        ret,
-                        operation,
-                        new_name,
-                        original,
-                        selected,
-                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
-                        { return p.sla_printer_settings; },
-                        Slic3r::Domain::Preset::PresetKind::SlaPrinter
-                    );
-                    update_diff<Slic3r::Domain::ConfigPackSLA>(
-                        ret,
-                        operation,
-                        new_name,
-                        original,
-                        selected,
-                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
-                        { return p.sla_print_settings; },
-                        Slic3r::Domain::Preset::PresetKind::SlaPrint
-                    );
-                    update_diff<Slic3r::Domain::ConfigPackSLA>(
-                        ret,
-                        operation,
-                        new_name,
-                        original,
-                        selected,
-                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
-                        { return p.sla_material_settings; },
-                        Slic3r::Domain::Preset::PresetKind::SlaMaterial
-                    );
-                }
-            },
-            config_original
-        );
-        return ret;
-    }
-
-    std::string show_save_dialog(
-        Slic3r::Domain::Preset::PresetKind kind,
-        const std::string& original_name,
-        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor
-    ) override
-    {
-        return new_name;
-    }
-
-    NamesPerKindMap show_save_print_tool_dialog (
-        const NamesPerKindMap& original_names_per_kind,
-        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor
-    ) override
-    {
-        return new_print_tool_names;
-    }
-
-    Slic3r::Biz::Preset::PresetDiffOperation operation = Slic3r::Biz::Preset::PresetDiffOperation::Save;
-    size_t unsaved_changes_dialog_calls{0};
-    std::string new_name{"test"};
-    NamesPerKindMap new_print_tool_names = {
-        {Slic3r::Domain::Preset::PresetKind::FdmPrint, {"print_test"}},
-        {Slic3r::Domain::Preset::PresetKind::FdmToolPrint, {"tool1_test", "tool2_test"}}
-    };
-};
-
-
-
-struct BaseProjectInteractorFixture
-{
-    Slic3r::Domain::Workbench workbench;
-    Slic3r::App::Platform::StdMainThreadDispatcher main_thread_dispatcher;
-    Tests::AppInstanceMessageHandlerScope app_instance_message_handler_scope{main_thread_dispatcher};
-    Tests::JobManagerScope job_manager_scope{main_thread_dispatcher};
-    Slic3r::Test::MockThumbnailImageGenerator thumbnail_image_generator;
-    Slic3r::Biz::ProjectInteractor project_interactor{workbench, main_thread_dispatcher, thumbnail_image_generator};
-    TestPresetDialogManager preset_dialog_manager;
-
-    BaseProjectInteractorFixture()
-    {
-        project_interactor.preset_interactor().set_dialog_manager(&preset_dialog_manager);
-    }
-
-    virtual ~BaseProjectInteractorFixture()
-    {
-        main_thread_dispatcher.close();
-    }
-};
-
-struct LoadedProjectInteractorFixture : BaseProjectInteractorFixture
-{
-    const Slic3r::Biz::Preset::IO::BundlePaths bundle_paths{
-        Slic3r::Biz::Preset::IO::BundlePaths::make_test_runtime(Tests::get_datadir())
-    };
-
-    LoadedProjectInteractorFixture()
-    {
-        auto& preset_interactor = project_interactor.preset_interactor();
-        preset_interactor.set_use_hw_config_short_name(false);
-        preset_interactor.load_preset_bundle(bundle_paths);
-    }
-
-    ~LoadedProjectInteractorFixture() override
-    {
-        fs::remove_all(bundle_paths.user_bundle_path);
-    }
-};
+#include "ProjectInteractorFixtures.hpp"
 
 template <typename T>
 const T* find_if(const Slic3r::Biz::IObservableList<T>& list, const std::function<bool(const T&)>& predicate)
@@ -400,6 +200,69 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Unsaved SLA material changes a
         preset_interactor, 0, other_material_id
     ));
     CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 1);
+}
+
+TEST_CASE_METHOD(
+    LoadedProjectInteractorFixture,
+    "Switching printer config keeps the material with the same short name",
+    "[PresetInteractor][preset]"
+)
+{
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+
+    // Not the default material, so keeping it isn't just a fallback to the default.
+    const std::string material_name = "Prusament PETG";
+    const size_t slot_index         = 0;
+
+    auto selected_material_name = [&]
+    {
+        const auto& materials = preset_interactor.material_presets().at(slot_index);
+        return materials.items().at(materials.selected_index()).name;
+    };
+    auto selected_material = [&]() -> const auto&
+    { return preset_interactor.selected_printer_preset().materials.at(slot_index); };
+
+    select_printer_config(find_printer_config_id("c1-default"));
+    const auto* petg =
+        find_by_name(preset_interactor.material_presets().at(slot_index).items(), material_name);
+    REQUIRE(petg != nullptr);
+    preset_interactor.select_material_preset(slot_index, petg->id, true);
+    REQUIRE(selected_material_name() == material_name);
+    REQUIRE(selected_material().short_name() == material_name);
+
+    const std::string new_hw_config_id = find_printer_config_id("c1-hf0.6");
+
+    auto check_material_kept = [&]
+    {
+        CHECK(selected_material_name() == material_name);
+        CHECK(selected_material().short_name() == material_name);
+    };
+
+    SECTION("select_printer_config")
+    {
+        select_printer_config(new_hw_config_id);
+        check_material_kept();
+    }
+    SECTION("select_external_printer_config (local physical printer)")
+    {
+        const auto hw_config = workbench.preset_bundle().printer_configs.at(new_hw_config_id);
+        REQUIRE(preset_interactor.select_external_printer_config(hw_config).has_value());
+        REQUIRE(preset_interactor.current_printer_config().name == hw_config.name);
+        check_material_kept();
+    }
+    SECTION("Connect printer reports a different material type")
+    {
+        select_printer_config(
+            new_hw_config_id,
+            connect_material_types(new_hw_config_id, slot_index, "PLA")
+        );
+
+        // the reported material type wins over the previous selection
+        const auto it = selected_material().config_box().find("filament_type");
+        REQUIRE(it.item != nullptr);
+        CHECK(it.item->get<std::string>() == "PLA");
+    }
 }
 
 TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Switching to an SLA printer clears the sheet selection", "[PresetInteractor][preset]")

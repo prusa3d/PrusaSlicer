@@ -51,6 +51,7 @@ public:
 };
 
 class IPresetChangedListener;
+class IMatDbLinkChecker;
 
 class PresetInteractor;
 
@@ -890,6 +891,11 @@ public:
         return m_dialog_manager;
     }
 
+    /** @brief Sets the checker used to drop MatDB links not matching newly selected materials. */
+    void set_matdb_link_checker(IMatDbLinkChecker* matdb_link_checker) {
+        m_matdb_link_checker = matdb_link_checker;
+    }
+
     void set_unsaved_changes(PresetsSwitchStates&& unsaved_changes);
 
     bool has_invalid_hw_config() const {
@@ -1112,6 +1118,8 @@ private:
         ListenerInvokeLaterBag& bag,
         const PreferredMaterialTypes& material_types = {}
     );
+    /** @brief Drops the MatDB links of the slots whose selected material they don't match. */
+    void drop_unmatched_matdb_links(Domain::Preset::SelectedPreset& selected_preset);
     void fill_tool_items(const Domain::Preset::HwPrinterConfig& hw_config);
 
     void fill_sheet_items(const Domain::Preset::HwPrinterConfig& hw_config);
@@ -1197,6 +1205,7 @@ private:
     Domain::SelectionId m_selected_project_id{Domain::INVALID_ID};
 
     IPresetDialogManager* m_dialog_manager{ nullptr };
+    IMatDbLinkChecker* m_matdb_link_checker{ nullptr };
     PresetsSwitchStates m_unsaved_changes;
     SelectedPresetIds m_unsaved_changes_selected_ids;
 
