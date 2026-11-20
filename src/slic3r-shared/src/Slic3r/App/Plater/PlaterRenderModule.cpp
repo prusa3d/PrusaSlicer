@@ -266,7 +266,8 @@ void PlaterRenderModule::navigate_to_item(const Domain::ConfigItem* config_item)
                     break;
                 }
             } else if constexpr (std::is_same_v<T, Domain::AppConfigLocation>) {
-                dialog_to_open = m_preferences_dialog.get();
+                m_render_module_navigator->set_modal_dialog(ModalDialog::Preferences);
+                m_preferences_dialog->navigate_to_item(config_item);
             }
 
             if (dialog_to_open) {
@@ -841,7 +842,6 @@ void PlaterRenderModule::init_dialog_navigation()
     m_dialog_navigation.insert_dialog(&m_sidebar_print->print_settings_dialog());
     m_dialog_navigation.insert_dialog(m_sidebar_print->tool_to_feature_dialog());
     m_dialog_navigation.insert_dialog(&m_sidebar_print->print_mode_dialog());
-    m_dialog_navigation.insert_dialog(m_preferences_dialog.get());
     m_dialog_navigation.insert_dialog(m_invalid_data_dialog.get());
     m_dialog_navigation.insert_dialog(m_effective_values_dialog.get());
 
