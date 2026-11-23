@@ -4,6 +4,7 @@
 
 #include <vector>
 #include <string>
+#include <string_view>
 #include <map>
 #include <set>
 
@@ -17,7 +18,25 @@ class PresetUpdaterProcessStatus;
 class AbstractPresetUpdaterRepository;
 typedef std::vector<const AbstractPresetUpdaterRepository*> SharedRepositoryVector;
 
+/**
+ * @brief Whether a name received from outside may be used as one directory or file name.
+ *
+ * Every repository id, vendor id and local repository uuid passes through here before a path is
+ * built from it.
+ */
+bool is_single_path_component(std::string_view name);
+
+boost::filesystem::path local_repositories_root();
+boost::filesystem::path local_repository_dir(const std::string& uuid);
+boost::filesystem::path update_sync_root();
+boost::filesystem::path update_sync_repo_path(const std::string& repo_id);
+boost::filesystem::path update_sync_index_path(
+    const std::string& repo_id,
+    const std::string& vendor_id
+);
+boost::filesystem::path resources_repo_path(const std::string& repo_id);
 boost::filesystem::path local_presets_path();
+boost::filesystem::path local_repo_path(const std::string& repo_id);
 boost::filesystem::path local_vendor_path(
     const std::string& repo_id,
     const std::string& vendor_id,

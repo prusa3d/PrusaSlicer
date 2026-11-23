@@ -32,19 +32,6 @@ void to_json(nlohmann::json& j, const PresetUpdaterRepositoryDescriptor& d) {
     };
 }
 
-void from_json(const nlohmann::json& j, PresetUpdaterRepositoryDescriptor& d) {
-    j.at("id").get_to(d.id);
-    j.at("name").get_to(d.name);
-    j.at("url").get_to(d.url);
-    j.at("uuuid").get_to(d.uuid);
-    d.index_url = j.value("index_url", "");
-    d.description = j.value("description", "");
-    d.visibility = j.value("visibility", "");
-    d.offline_archive_url = j.value("offline_archive_url", "");
-    d.unzipped_data_path = j.value("unzipped_data_path", "");
-    d.zip_path = j.value("zip_path", "");
-}
-
 void to_json(nlohmann::json& j, const SharedPresetUpdaterRepositoryInfo& i) {
     j = nlohmann::json{
         {"descriptor", i.descriptor},

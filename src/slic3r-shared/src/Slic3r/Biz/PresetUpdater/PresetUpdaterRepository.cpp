@@ -27,21 +27,10 @@ namespace {
 
 void delete_path_recursive(const fs::path& path)
 {
-    try {
-        boost::system::error_code ec;
-        if (fs::exists(path, ec) && !ec) {
-            for (fs::directory_iterator it(path); it != fs::directory_iterator(); ++it) {
-                const fs::path subpath = it->path();
-                if (fs::is_directory(subpath)) {
-                    delete_path_recursive(subpath);
-                } else {
-                    fs::remove(subpath);
-                }
-            }
-            fs::remove(path);
-        }
-    } catch (const std::exception&) {
-        SPDLOG_ERROR("Failed to delete files at: {}", path.string());
+    boost::system::error_code ec;
+    fs::remove_all(path, ec);
+    if (ec) {
+        SPDLOG_ERROR("Failed to delete files at: {}: {}", path.string(), ec.message());
     }
 }
 
@@ -117,9 +106,6 @@ bool AbstractPresetUpdaterRepository::extract_repository_header(
         json.at("url").get_to(data.url);
 
         // Optional attributes
-        if (json.contains("uuid")) {
-            json.at("uuid").get_to(data.uuid);
-        }
         if (json.contains("index_url")) {
             json.at("index_url").get_to(data.index_url);
         }
@@ -133,14 +119,6 @@ bool AbstractPresetUpdaterRepository::extract_repository_header(
         if (json.contains("offline_archive_url")) {
             json.at("offline_archive_url").get_to(data.offline_archive_url);
         }
-        if (json.contains("unzipped_data_path")) {
-            std::string path_str    = json.at("unzipped_data_path").get<std::string>();
-            data.unzipped_data_path = boost::filesystem::path(path_str);
-        }
-        if (json.contains("zip_path")) {
-            std::string path_str = json.at("zip_path").get<std::string>();
-            data.zip_path        = boost::filesystem::path(path_str);
-        }
 
     } catch (const nlohmann::json::exception& e) {
         SPDLOG_ERROR("Failed to parse source manifest: {}. json: {}", e.what(), json.dump());
@@ -151,6 +129,11 @@ bool AbstractPresetUpdaterRepository::extract_repository_header(
     if (data.id.empty()) {
         SPDLOG_ERROR("Source manifest has an empty id. json: {}", json.dump());
         warning_msg = "Failed to parse source manifest: the source id must not be empty.";
+        return false;
+    }
+    if (!is_single_path_component(data.id)) {
+        SPDLOG_ERROR("Source manifest has an id that cannot name a directory. json: {}", json.dump());
+        warning_msg = "Failed to parse source manifest: the source id must be a plain name.";
         return false;
     }
 
@@ -338,34 +321,36 @@ struct ScopeFail {
 };
 
 bool LocalPresetUpdaterRepository::extract_local_archive_repository(
+    const boost::filesystem::path& zip_path,
+    const boost::filesystem::path& target_dir,
     PresetUpdaterRepositoryDescriptor& descriptor,
     std::string& error_msg
 )
 {
     // Delete previous data before unzip.
-    delete_path_recursive(descriptor.unzipped_data_path);
+    delete_path_recursive(target_dir);
 
     boost::system::error_code ec;
-    if (!fs::create_directories(descriptor.unzipped_data_path, ec) && ec) {
+    if (!fs::create_directories(target_dir, ec) && ec) {
         error_msg = fmt::format(
             "Failed to create directory at {} for repository {}.",
-            descriptor.unzipped_data_path.string(),
+            target_dir.string(),
             descriptor.id
         );
         return false;
     }
 
     // RAII guard to clean up the directory if the function exits early
-    ScopeFail cleanup_guard{[&]() { delete_path_recursive(descriptor.unzipped_data_path); }};
+    ScopeFail cleanup_guard{[&]() { delete_path_recursive(target_dir); }};
 
     // Unzip repository zip to unique path in temp directory.
-    if (!unzip_repository(descriptor.zip_path, descriptor.unzipped_data_path)) {
-        error_msg = fmt::format("Failed to unzip repository on path \"{}\".", descriptor.zip_path.string());
+    if (!unzip_repository(zip_path, target_dir)) {
+        error_msg = fmt::format("Failed to unzip repository on path \"{}\".", zip_path.string());
         return false;
     }
 
     // Read the manifest file.
-    fs::path manifest_path = descriptor.unzipped_data_path / "manifest.json";
+    fs::path manifest_path = target_dir / "manifest.json";
 
     try {
         boost::nowide::ifstream file_stream(manifest_path.c_str());
