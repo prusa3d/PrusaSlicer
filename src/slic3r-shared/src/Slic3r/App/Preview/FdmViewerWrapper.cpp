@@ -513,9 +513,6 @@ void FdmViewerWrapper::update_slider_gcode(std::optional<size_t> visible_range_m
     if (!has_data())
         return;
 
-    if (!m_slider_gcode->is_visible())
-        return;
-
     const Interval& range = m_viewer.view_enabled_range();
     uint32_t last_gcode_id = m_viewer.vertex_at(range[0]).gcode_id;
     std::optional<uint32_t> gcode_id_min = visible_range_min.has_value() ?
@@ -752,7 +749,7 @@ void FdmViewerWrapper::update_view_visible_range(size_t first, size_t last)
 
 void FdmViewerWrapper::on_slider_layers_scroll_changed()
 {
-    if (m_slider_layers->is_visible()) {
+    if (this->has_data()) {
         set_layers_range(uint32_t(m_slider_layers->lower_pos()), uint32_t(m_slider_layers->higher_pos()));
         if (m_settings.layers_slider_base_callbacks.on_thumb_move != nullptr)
             m_settings.layers_slider_base_callbacks.on_thumb_move();
@@ -761,7 +758,7 @@ void FdmViewerWrapper::on_slider_layers_scroll_changed()
 
 void FdmViewerWrapper::on_slider_gcode_scroll_changed()
 {
-    if (m_slider_gcode->is_visible()) {
+    if (this->has_data()) {
         update_view_visible_range(size_t(m_slider_gcode->lower_value() - 1), size_t(m_slider_gcode->higher_value() - 1));
         if (m_settings.cb_slider_gcode_on_thumb_move != nullptr)
             m_settings.cb_slider_gcode_on_thumb_move();
