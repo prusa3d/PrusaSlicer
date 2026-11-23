@@ -4,6 +4,8 @@
 
 #include <imgui_internal.h>
 
+#include <utility>
+
 namespace Slic3r::App::Yoga {
 
 ContextPopup::ContextPopup(const std::string& name)
@@ -177,10 +179,9 @@ void ContextPopup::render(const Vec2f& pos, const Vec2f& size)
         } else {
             ImGui::EndPopup();
         }
-    } else if (m_opened) {
-        m_opened = false;
+    } else if (m_opened || m_content_item->is_self_visible()) {
         m_content_item->set_visible(false);
-        if (m_callbacks.closed) {
+        if (std::exchange(m_opened, false) && m_callbacks.closed) {
             m_callbacks.closed();
         }
     }
@@ -248,6 +249,7 @@ void ContextPopup::open()
     if (!m_force_open_popup_in_render) {
         ImGui::OpenPopup(object_name().c_str());
     }
+    m_content_item->set_visible(true);
     set_style_dirty();
     if (m_callbacks.opened) {
         m_callbacks.opened();
@@ -285,6 +287,14 @@ ImGuiWindowFlags ContextPopup::flags() const
 void ContextPopup::set_flags(ImGuiWindowFlags flags)
 {
     m_flags = flags;
+}
+
+void ContextPopup::on_resized()
+{
+    Item::on_resized();
+    if (m_opened) {
+        set_style_dirty();
+    }
 }
 
 void ContextPopup::invalidate_style()

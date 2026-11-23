@@ -55,6 +55,9 @@ public:
 
     Item* content_item() const;
 
+protected:
+    void on_resized() override;
+
 private:
     void invalidate_style();
 
