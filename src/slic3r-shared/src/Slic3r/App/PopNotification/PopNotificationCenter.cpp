@@ -34,6 +34,7 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
 {
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(this);
     m_project_interactor.add_listener<Biz::IProjectsChangedListener>(this);
+    m_project_interactor.add_listener<Biz::ISelectedProjectChangedListener>(this);
     m_project_interactor.file_opening_interactor().add_listener<Biz::FileOpen::IFileOpenEventListener>(this);
     m_project_interactor.arrange_interactor().add_listener<Biz::IArrangeEventsListener>(this);
     m_list_sort_filter.set_source_model(&m_notification_list);
@@ -49,6 +50,10 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
         return false;
     };
     m_list_sort_filter.set_sort_fn(sort_fn);
+    m_list_sort_filter.set_filter_fn([this](const PopNotificationData& notification) {
+        return notification.project_id == Domain::INVALID_ID
+            || notification.project_id == m_project_interactor.selected_project_id();
+    });
 }
 
 void PopNotificationCenter::upsert_notification(PopNotificationData data, PopNotificationObservableList::Matcher matcher)
@@ -1288,6 +1293,11 @@ void PopNotificationCenter::on_project_load_failed(const std::string& error)
         },
         never_equal_matcher
     );
+}
+
+void PopNotificationCenter::on_selected_project_changed(size_t)
+{
+    m_list_sort_filter.invalidate();
 }
 
 void PopNotificationCenter::on_project_will_be_removed(const Domain::SelectionId project_id)

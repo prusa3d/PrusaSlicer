@@ -9,6 +9,7 @@
 #include "Slic3r/Biz/StatusCache.hpp"
 #include "Slic3r/Biz/UserAccount/IUserAccountListener.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
+#include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobInfoTag.hpp"
 #include "Slic3r/Biz/Connect/IConnectHandlerListener.hpp"
@@ -31,6 +32,7 @@ class PopNotificationCenter :
     public Biz::RemovableDrive::IRemovableDriveStatusListener,
     public Biz::UserAccount::IUserAccountListener,
     public Biz::IProjectsChangedListener,
+    public Biz::ISelectedProjectChangedListener,
     public Biz::FileOpen::IFileOpenEventListener,
     public Biz::IArrangeEventsListener,
     public Biz::Connect::IConnectHandlerListener,
@@ -78,6 +80,8 @@ public:
     void on_project_will_be_removed(Domain::SelectionId project_id) override;
     void on_file_load_started() override;
     void on_geometry_only_imported() override;
+
+    void on_selected_project_changed(size_t index) override;
 
     // File open
     void on_archive_files_skipped(std::size_t count) override;
