@@ -375,8 +375,12 @@ void PreviewRenderModule::on_status_cache_status_code_changed(const Domain::Slic
     }
 
     const auto status{m_project_interactor.status_cache().get_status(id)};
-    if (status && status->code == Slicing::StatusCode::Modified) {
+    if (id == m_project_interactor.selected_bed_slicing_id()
+        && status
+        && status->code == Slicing::StatusCode::Modified)
+    {
         m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+        this->update_toolbar_visibility();
     }
 
     // request redraw
@@ -1132,6 +1136,11 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
 
     if (!fdm_result) {
         m_fdm_viewer.reset();
+
+        this->update_toolbar_visibility();
+        m_scene_presenter->update_shells_visibility();
+        this->request_render();
+
         return;
     }
 
@@ -1143,6 +1152,13 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
     }
 
     m_fdm_viewer.load_from_result(*fdm_result, bed_instance->transformation.get_matrix());
+
+    // Loading always shows the G-code as up to date. If the bed changed after its slicing,
+    // show the G-code as outdated again.
+    const std::optional<Slicing::Status> status{m_project_interactor.status_cache().get_status(id)};
+    if (status.has_value() && status->code == Slicing::StatusCode::Modified) {
+        m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+    }
 
     update_toolbar_visibility();
 
