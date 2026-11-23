@@ -75,11 +75,7 @@ DoubleSliderForLayers::DoubleSliderForLayers(Navigator& navigator) :
     m_lock_btn->set_icon_tint(color);
     m_lock_btn->set_background_color(Platform::Color::ButtonTransparent);
     m_lock_btn->set_checkable(true);
-    m_lock_btn->callbacks().action = [this]()
-    {
-        m_lock_btn->set_icon(m_lock_btn->checked() ? Render::Icon::Lock : Render::Icon::Unlock);
-        change_one_layer_lock();
-    };
+    m_lock_btn->callbacks().action = [this]() { change_one_layer_lock(); };
 
     m_cog_btn = btns->emplace_back<Yoga::LayoutButton>("", Render::Icon::DSSettings);
     m_cog_btn->set_icon_tint(color);
@@ -110,6 +106,12 @@ DoubleSliderForLayers::DoubleSliderForLayers(Navigator& navigator) :
     m_ctrl->callbacks().value_changed       = [this]() { process_thumb_move(); };
     m_ctrl->callbacks().request_extra_frame = [this]() { process_request_extra_frames(); };
     m_ctrl->callbacks().extra_render        = [this]() { extra_render(); };
+
+    m_ctrl->callbacks().combine_thumbs_changed = [this](const bool combined)
+    {
+        m_lock_btn->set_checked(combined);
+        m_lock_btn->set_icon(combined ? Render::Icon::Lock : Render::Icon::Unlock);
+    };
 
     m_ticks.set_values(&m_values);
 }

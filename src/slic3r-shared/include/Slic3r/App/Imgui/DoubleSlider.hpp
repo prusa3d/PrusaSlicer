@@ -37,9 +37,10 @@ public:
     // parameters for action functions is a bounding box of item
     struct Callbacks
     {
-        std::function<void()> value_changed{ nullptr };
-        std::function<void()> request_extra_frame{ nullptr };
-        std::function<void()> extra_render{ nullptr };
+        std::function<void()> value_changed{nullptr};
+        std::function<void()> request_extra_frame{nullptr};
+        std::function<void()> extra_render{nullptr};
+        std::function<void(bool)> combine_thumbs_changed{nullptr};
     };
 
     Control(ImGuiSliderFlags flags = ImGuiSliderFlags_None,
@@ -106,6 +107,7 @@ public:
 private:
     void correct_lower_pos();
     void correct_higher_pos();
+    void set_combine_thumbs(bool combine);
     std::string label_on_move(int pos) const { return m_cb_get_label_on_move ? m_cb_get_label_on_move(pos) : label(pos); }
 
     void apply_regions(int higher_pos, int lower_pos, const ImRect& draggable_region);
