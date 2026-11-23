@@ -70,8 +70,8 @@ if (UNIX AND NOT APPLE)
 endif ()
 
 add_cmake_project(CURL
-  URL                 https://github.com/curl/curl/releases/download/curl-8_21_0/curl-8.21.0.zip
-  URL_HASH            SHA256=a99651d2b9ee0bf858c590078b1b0f989c187b07009e88bf94c0ec614be1bc7d
+  URL                 https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.zip
+  URL_HASH            SHA256=1642995619fee78e8a7eac5e5d1ef518222b176dc801225ffeb10e2b58fcb413
   PATCH_COMMAND       "${_patch_command}"
   EMSCRIPTEN_EXCLUDED TRUE
   CMAKE_ARGS
