@@ -487,6 +487,18 @@ void FdmViewerWrapper::set_layers_range(Interval::value_type min, Interval::valu
     update_slider_gcode();
 }
 
+void FdmViewerWrapper::toggle_option_visibility(OptionType type)
+{
+    const Interval old_enabled_range = m_viewer.view_enabled_range();
+    m_viewer.toggle_option_visibility(type);
+
+    // The horizontal slider steps depend only on the ends of the enabled range.
+    if (m_viewer.view_enabled_range() != old_enabled_range) {
+        const Interval& range = m_viewer.view_visible_range();
+        this->update_slider_gcode(range[0], range[1]);
+    }
+}
+
 void FdmViewerWrapper::set_range_colors_popup_type(ViewType type)
 {
     m_range_colors_popup_type = type;
