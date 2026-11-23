@@ -69,6 +69,7 @@ class PreviewRenderModule final :
     public Biz::ISLAResultCacheChangedListener,
     public Biz::ISLAObjectCacheChangedListener,
     public Biz::IStatusCacheChangedListener,
+    public Biz::Scene::ISceneChangedListener,
     public Biz::Scene::ISceneBedInstanceChangedListener
 {
 public:
@@ -131,6 +132,47 @@ public:
      * @{
      */
     void on_selected_project_changed(size_t index) override;
+    /**@}*/
+
+    /**
+     * @name Implementation of Biz::Scene::ISceneChangedListener public interface
+     * @{
+     */
+    void on_instance_added(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& instances
+    ) override;
+    void on_instance_removed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& instances
+    ) override;
+    void on_instance_transformed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& elements,
+        Biz::Scene::TransformState state,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_added(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_removed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_transformed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& elements,
+        Biz::Scene::TransformState state,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_type_changed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
     /**@}*/
 
     /**
@@ -257,6 +299,10 @@ private:
     void on_slider_gcode_on_thumb_move();
 
     void update_shells();
+    /**
+     * @brief Rebuilds the shells now if the preview is shown, otherwise on its activation.
+     */
+    void update_shells_if_shown();
     void update_bed_instances();
     void update_viewer();
     void update_scene_aabb();
