@@ -112,9 +112,9 @@ ActionButton* add_printable_button(
     std::function<void()> on_update_visibility
 );
 
-Yoga::Icon* add_icon(Yoga::Item* parent, Render::Icon render_icon, Yoga::Unit size = Yoga::Unit(20.f));
+Yoga::Icon* add_icon(Yoga::Item* parent, Render::Icon render_icon, Yoga::Unit size = Yoga::Unit(20.f, Yoga::Unit::Type::FigmaPixel));
 
-ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit(18.f));
+ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit(18.f, Yoga::Unit::Type::FigmaPixel));
 
 /**
  * @brief Left click on @p row: applies it to the selection with the Ctrl/Shift modifier currently
