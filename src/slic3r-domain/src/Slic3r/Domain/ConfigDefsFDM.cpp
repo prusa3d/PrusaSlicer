@@ -1187,6 +1187,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
     def->label = L("Max volumetric speed");
+    def->order = 0;
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
     def->gui_type = ConfigItemDef::GUIType::textfield;
@@ -1203,7 +1204,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Max non-crossing infill speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
-    def->order = 1;
+    def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Maximum speed allowed for this filament while printing infill without "
                      "any self intersections in a single layer. "
@@ -1218,7 +1219,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Max crossing infill speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
-    def->order = 0;
+    def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Maximum speed allowed for this filament while printing infill with "
                      "self intersections in a single layer. "
@@ -4583,7 +4584,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Nozzle other layers");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialTemperatures_NozzleTemperature;
     def->category = ConfigItemDef::Category::Filament_MaterialTemperatures;
-    def->order = 2;
+    def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::spinbox;
     def->tooltip = L("Nozzle temperature for layers after the first one. Set this to zero to disable "
                      "temperature control commands in the output G-code.");
@@ -5158,7 +5159,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Idle temperature");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialTemperatures_NozzleTemperature;
     def->category = ConfigItemDef::Category::Filament_MaterialTemperatures;
-    def->order = 1;
+    def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::spinbox;
     def->tooltip = L("Nozzle temperature when the tool is currently not used in multi-tool setups."
                      "This is only used when 'Ooze prevention' is active in Print settings.");
