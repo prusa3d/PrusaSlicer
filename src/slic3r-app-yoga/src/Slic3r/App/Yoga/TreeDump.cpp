@@ -147,10 +147,12 @@ nlohmann::json dump_props(const Object& object)
         props["label"] = button->get_label();
     }
     if (const auto* combo = dynamic_cast<const ComboBox*>(&object)) {
+        const bool overridden  = combo->overridden();
         props["items"]         = combo->items();
-        props["current_index"] = combo->current_index();
-        props["current_label"] = combo->current_label();
+        props["current_index"] = overridden ? -1 : combo->current_index();
+        props["current_label"] = overridden ? combo->override_label() : combo->current_label();
         props["editable"]      = combo->editable();
+        props["opened"]        = combo->list_open();
     }
     if (const auto* window = dynamic_cast<const Window*>(&object)) {
         props["modal"] = window->is_modal();
@@ -226,8 +228,12 @@ nlohmann::json dump_object(const Object& object, bool include_hidden, int root_f
         rendered = root_frame >= 0 && item->last_render_frame() == root_frame;
     }
 
+    const bool popups_only  = is_type<ComboBox>(object);
     nlohmann::json children = nlohmann::json::array();
     for (const Object* child : object.objects()) {
+        if (popups_only && !is_type<ContextPopup>(*child) && !is_type<Popup>(*child)) {
+            continue;
+        }
         nlohmann::json node = dump_object(*child, include_hidden, root_frame);
         if (!node.is_null()) {
             children.push_back(std::move(node));

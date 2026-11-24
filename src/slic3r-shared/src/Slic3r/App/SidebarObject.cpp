@@ -47,13 +47,13 @@ static void add_separator(Item* item, const Unit& padding)
 }
 
 class ExtruderDropdown :
-    public Yoga::ColorDropdown,
+    public ColorDropdown,
     public Biz::Scene::ISceneSelectionChangedListener,
     public Biz::ISelectedProjectChangedListener
 {
 public:
     ExtruderDropdown(Biz::ProjectInteractor& project_interactor) :
-        Yoga::ColorDropdown{project_interactor, true, true},
+        ColorDropdown{project_interactor, true, true},
         m_project_interactor{project_interactor}
     {
         m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(

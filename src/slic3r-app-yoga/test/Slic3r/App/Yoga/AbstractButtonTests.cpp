@@ -181,3 +181,27 @@ TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: action does not fire whe
 
     REQUIRE(call_count == 0);
 }
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: action fires on keyboard activation")
+{
+    AbstractButton* btn = make_button(*this);
+
+    int call_count          = 0;
+    btn->callbacks().action = [&] { ++call_count; };
+
+    render();
+    const Vec2f pos = btn->get_global_pos();
+    simulate_click(pos.x() + btn->width() * 0.5f, pos.y() + btn->height() * 0.5f);
+    REQUIRE(call_count == 1);
+
+    key_tap(ImGuiKey_DownArrow); // shows the nav cursor on the clicked button
+    key_tap(ImGuiKey_Enter);
+    REQUIRE(call_count == 2);
+
+    key_tap(ImGuiKey_Space);
+    REQUIRE(call_count == 3);
+
+    btn->set_enabled(false);
+    key_tap(ImGuiKey_Enter);
+    REQUIRE(call_count == 3);
+}

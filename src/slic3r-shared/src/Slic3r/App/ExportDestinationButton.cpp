@@ -1,13 +1,18 @@
 #include "Slic3r/App/ExportDestinationButton.hpp"
 
-#include "Slic3r/App/Yoga/Menu.hpp"
-#include "Slic3r/App/Yoga/MenuItem.hpp"
+#include "Slic3r/App/Yoga/Icon.hpp"
+#include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/ConnectServiceName.hpp"
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 
+#include <algorithm>
+
+using namespace Slic3r::App::Yoga;
+
 namespace Slic3r::App {
 
+using Biz::ExportDestination::ALL_EXPORT_DESTINATIONS;
 using Biz::ExportDestination::ExportDestination;
 
 namespace {
@@ -35,7 +40,8 @@ std::string destination_label(
     case ExportDestination::LocalDrive: return Biz::_u8L("Local drive");
     // TRN Export destination: save G-code to a USB drive or SD card.
     case ExportDestination::RemovableDrive: return Biz::_u8L("Removable drive");
-    case ExportDestination::Connect: return connect_label(interactor.can_select(destination));
+    case ExportDestination::Connect:
+        return connect_label(interactor.can_select(destination));
     // TRN Export destination: upload G-code directly to the selected printer.
     case ExportDestination::PrintHost: return Biz::_u8L("Printer host");
     }
@@ -55,18 +61,18 @@ Render::Icon destination_icon(ExportDestination destination)
 
 } // namespace
 
-ExportDestinationButton::ExportDestinationButton(Biz::ExportDestination::ExportDestinationInteractor& interactor) :
-    Yoga::LayoutButton(
-        destination_label(interactor, interactor.selected()),
-        destination_icon(interactor.selected())
-    ),
+ExportDestinationButton::ExportDestinationButton(
+    Biz::ExportDestination::ExportDestinationInteractor& interactor
+) :
+    Yoga::ComboBox("ExportDestinationButton"),
     m_listener_scope(interactor, *this),
     m_interactor(interactor)
 {
-    set_object_name("ExportDestinationButton");
-    m_menu = emplace_back<Yoga::Menu>("export_destination_menu", Yoga::Position::Left);
-
-    callbacks().action = [this]() { open_menu(); };
+    set_wheel_enabled(false);
+    set_item_factory([this](int index) { return make_entry(index); });
+    callbacks().selection_changed = [this](int index)
+    { m_interactor.select(ALL_EXPORT_DESTINATIONS[index]); };
+    refresh();
 }
 
 void ExportDestinationButton::on_export_destination_changed()
@@ -76,22 +82,37 @@ void ExportDestinationButton::on_export_destination_changed()
 
 void ExportDestinationButton::refresh()
 {
-    set_label(destination_label(m_interactor, m_interactor.selected()));
-    set_icon(destination_icon(m_interactor.selected()));
+    m_items.clear();
+    for (ExportDestination destination : ALL_EXPORT_DESTINATIONS) {
+        m_items.push_back(destination_label(m_interactor, destination));
+    }
+    items_changed();
+
+    const auto selected = std::ranges::find(ALL_EXPORT_DESTINATIONS, m_interactor.selected());
+    set_current_index(static_cast<int>(selected - ALL_EXPORT_DESTINATIONS.begin()));
 }
 
-void ExportDestinationButton::open_menu()
+Yoga::ItemPtr ExportDestinationButton::make_entry(int index)
 {
-    m_menu->clear();
-    for (ExportDestination destination : Biz::ExportDestination::ALL_EXPORT_DESTINATIONS) {
-        Yoga::MenuItem* item = m_menu->append_item(
-            destination_label(m_interactor, destination),
-            destination_icon(destination)
-        );
-        item->callbacks().action = [this, destination]() { m_interactor.select(destination); };
-        item->set_enabled(m_interactor.can_select(destination));
-    }
-    m_menu->open();
+    const ExportDestination destination = ALL_EXPORT_DESTINATIONS[index];
+
+    auto entry = std::make_unique<Yoga::Item>();
+    entry->set_flex_grow(1);
+    entry->set_align_items(YGAlignCenter);
+    entry->set_gap(6_fpx);
+    entry->set_enabled(m_interactor.can_select(destination));
+
+    Yoga::Icon* icon = entry->emplace_back<Yoga::Icon>(destination_icon(destination));
+    icon->set_width(16_fpx);
+    icon->set_height(16_fpx);
+    icon->set_flex_shrink(0);
+
+    Yoga::Text* label =
+        entry->emplace_back<Yoga::Text>(destination_label(m_interactor, destination));
+    label->set_wrap_mode(Yoga::Text::WrapMode::WrapElide);
+    label->set_flex_grow(1);
+
+    return entry;
 }
 
 } // namespace Slic3r::App

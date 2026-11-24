@@ -37,6 +37,9 @@ public:
 
     Position position() const;
     void set_position(Position position);
+    /// @brief Lines the popup up with the left (Top, Bottom) or top (Left, Right) edge of its
+    /// parent instead of centring it.
+    void set_align_start(bool align_start);
 
     float rounding() const;
     void set_rounding(float rounding);
@@ -68,6 +71,7 @@ private:
 
     float m_offset      = 10;
     Position m_position = Position::Right;
+    bool m_align_start  = false;
     float m_rounding    = 5;
 
     ImGuiWindowFlags m_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove;

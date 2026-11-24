@@ -63,6 +63,8 @@ void ContextPopup::style_node()
             const float parent_h = parent_item()->height();
             const float popup_w  = width();
             const float popup_h  = height();
+            const float inner_x  = m_align_start ? 0.f : parent_w * 0.5f - popup_w * 0.5f;
+            const float inner_y  = m_align_start ? 0.f : parent_h * 0.5f - popup_h * 0.5f;
 
             bool is_left = true;
             bool is_top  = true;
@@ -75,29 +77,27 @@ void ContextPopup::style_node()
                 is_top  = true;
 
                 local_pos.x = parent_w + m_offset;
-                local_pos.y =
-                    m_flags & ImGuiWindowFlags_ChildMenu ? 0.0f : parent_h * 0.5f - popup_h * 0.5f;
+                local_pos.y = m_flags & ImGuiWindowFlags_ChildMenu ? 0.0f : inner_y;
                 break;
             case Position::Left:
                 is_left = true;
                 is_top  = true;
 
                 local_pos.x = -(m_offset + popup_w);
-                local_pos.y = parent_h * 0.5f - popup_h * 0.5f;
+                local_pos.y = inner_y;
                 break;
             case Position::Top:
                 is_left = true;
                 is_top  = true;
 
-                local_pos.x = parent_w * 0.5f - popup_w * 0.5f;
+                local_pos.x = inner_x;
                 local_pos.y = -(m_offset + popup_h);
                 break;
             case Position::Bottom:
                 is_left = true;
                 is_top  = false;
 
-                local_pos.x =
-                    m_flags & ImGuiWindowFlags_ChildMenu ? 0.0f : parent_w * 0.5f - popup_w * 0.5f;
+                local_pos.x = m_flags & ImGuiWindowFlags_ChildMenu ? 0.0f : inner_x;
                 local_pos.y = parent_h + m_offset;
                 break;
             }
@@ -200,6 +200,14 @@ void ContextPopup::set_offset(float offset)
 {
     if (!Domain::fuzzy_compare(m_offset, offset)) {
         m_offset = offset;
+        invalidate_style();
+    }
+}
+
+void ContextPopup::set_align_start(bool align_start)
+{
+    if (m_align_start != align_start) {
+        m_align_start = align_start;
         invalidate_style();
     }
 }

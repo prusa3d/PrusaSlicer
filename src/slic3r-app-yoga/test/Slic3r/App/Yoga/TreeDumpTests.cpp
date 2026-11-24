@@ -287,3 +287,54 @@ TEST_CASE_METHOD(
     REQUIRE((*content)["rendered"] == true);
     REQUIRE((*content)["rect"].is_array());
 }
+
+TEST_CASE_METHOD(
+    TreeDumpFixture,
+    "TreeDump: ComboBox shows its list items only while open",
+    "[treedump]"
+)
+{
+    const nlohmann::json closed = dump_node(*combo);
+    REQUIRE(closed["children"].empty());
+    REQUIRE(closed["props"]["opened"] == false);
+
+    const Vec2f pos = combo->get_global_pos();
+    simulate_click(pos.x() + combo->width() * 0.5f, pos.y() + combo->height() * 0.5f);
+    render();
+    render();
+
+    const nlohmann::json opened = dump_node(*combo);
+    REQUIRE(opened["props"]["opened"] == true);
+    REQUIRE(opened["children"].size() == 1);
+    REQUIRE(opened["children"][0]["class"] == "ComboBoxPopup");
+
+    REQUIRE(combo->item_at(1) != nullptr);
+    const nlohmann::json* second = find_node(opened, combo->item_at(1)->object_name());
+    REQUIRE(second != nullptr);
+    REQUIRE((*second)["class"] == "ComboBoxItem");
+    REQUIRE((*second)["props"]["checked"] == true);
+    REQUIRE((*second)["rect"].is_array());
+
+    key_tap(ImGuiKey_Escape);
+    render();
+    const nlohmann::json closed_again = dump_node(*combo);
+    REQUIRE(closed_again["children"].empty());
+    REQUIRE(closed_again["props"]["opened"] == false);
+}
+
+TEST_CASE_METHOD(
+    TreeDumpFixture,
+    "TreeDump: ComboBox override replaces the current index and label",
+    "[treedump]"
+)
+{
+    combo->set_override_label("Mixed");
+
+    const nlohmann::json props = dump_node(*combo)["props"];
+    REQUIRE(props["current_index"] == -1);
+    REQUIRE(props["current_label"] == "Mixed");
+
+    combo->set_override_label({});
+    combo->set_override_item(std::make_unique<Text>("Mixed"));
+    REQUIRE(dump_node(*combo)["props"]["current_index"] == -1);
+}

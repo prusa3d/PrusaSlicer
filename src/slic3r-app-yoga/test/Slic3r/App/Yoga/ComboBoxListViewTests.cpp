@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <Slic3r/App/Yoga/TestUtils/ImGuiFixture.hpp>
+#include <Slic3r/App/Yoga/TestUtils/YogaComponentFixture.hpp>
 
 #include <Slic3r/App/Yoga/ComboBoxListView.hpp>
 #include <Slic3r/Biz/ObservableList.hpp>
@@ -183,4 +184,28 @@ TEST_CASE_METHOD(ImGuiFixture, "ComboBoxListView switch source list")
 
     list1.append({"c"});
     REQUIRE(combo.items().size() == 3);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "ComboBoxListView item appended while the list is open")
+{
+    Biz::ObservableList<DummyData> list;
+    auto* combo = window->emplace_back<ComboBoxListView<DummyData>>();
+    combo->set_get_name_fn([](const DummyData* d) { return d->name; });
+    combo->set_width(200.f);
+    combo->set_height(30.f);
+    list.reset({{"a"}});
+    combo->set_source_list(&list);
+
+    render();
+    const Vec2f pos = combo->get_global_pos();
+    simulate_click(pos.x() + combo->width() * 0.5f, pos.y() + combo->height() * 0.5f);
+    render();
+    REQUIRE(combo->item_at(0) != nullptr);
+    REQUIRE(combo->item_at(1) == nullptr);
+
+    list.append({"b"});
+    render();
+    REQUIRE(combo->item_at(1) != nullptr);
+
+    window->remove(combo);
 }

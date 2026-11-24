@@ -916,8 +916,7 @@ void ColorMixDialog::populate_editor_from_selection()
     this->update_preview_and_validation();
 }
 
-Yoga::ColorDropdown*
-ColorMixDialog::add_extruder_dropdown(Item* parent, const size_t component_index)
+ColorDropdown* ColorMixDialog::add_extruder_dropdown(Item* parent, const size_t component_index)
 {
     // A blend is always made of physical filaments, so the virtual extruders are left out.
     ColorDropdown* dropdown =

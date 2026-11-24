@@ -7,10 +7,14 @@
 #include <optional>
 #include <vector>
 
-struct ImRect;
-
 namespace Slic3r::App::Yoga {
 
+class ContextPopup;
+class Icon;
+class InputText;
+class RectangleButton;
+class ScrollArea;
+class Text;
 class Tooltip;
 class Validator;
 
@@ -26,6 +30,8 @@ public:
         std::function<void()> text_edited{nullptr};
         std::function<void(int index)> selection_changed{nullptr};
     };
+
+    using ItemFactory = std::function<ItemPtr(int index)>;
 
     explicit ComboBox(const std::string& name = {});
     ComboBox(std::initializer_list<std::string> items = {}, const std::string& name = {});
@@ -48,6 +54,7 @@ public:
 
     ~ComboBox();
 
+    void style_node() override;
     void render(const Vec2f& pos, const Vec2f& size) override;
 
     Callbacks& callbacks();
@@ -59,6 +66,22 @@ public:
     /// @brief Number each item stands for. Orders the items for the mouse wheel; a selected item
     /// shows its own text while the validator gets the number.
     void set_item_numbers(std::vector<double> numbers);
+
+    /// @brief Builds the content of the list item at index; the main item shows the content of
+    /// the current index. Without a factory the items are shown as text. A list item with
+    /// disabled content cannot be picked.
+    void set_item_factory(ItemFactory item_factory);
+    /// @brief Replaces the content of the main item (e.g. "Mixed"); nullptr restores it.
+    void set_override_item(ItemPtr item);
+    /// @return true while an override item or an override label replaces the current item
+    bool overridden() const;
+    /// @return list item at index while the list is open, nullptr otherwise
+    Item* item_at(int index) const;
+    bool list_open() const;
+
+    /// @brief Number of list items shown before the list starts to scroll; 0 shows all of them.
+    int max_list_items() const;
+    void set_max_list_items(int max_list_items);
 
     bool wheel_enabled() const;
     void set_wheel_enabled(bool wheel_enabled);
@@ -74,9 +97,6 @@ public:
 
     bool editable() const;
     void set_editable(bool editable);
-
-    ImGuiComboFlags flags() const;
-    void set_flags(ImGuiComboFlags flags);
 
     Validator* validator() const;
     void set_validator(std::unique_ptr<Validator> validator);
@@ -95,33 +115,22 @@ public:
     void set_label_color(const ImColor& label_color);
 
 protected:
-    Vec2f get_item_size() override;
     void visible_updated_internal() override;
+    /// @brief To be called after m_items is changed directly.
+    void items_changed();
 
 private:
     int wheel_index(int step) const;
     std::optional<double> item_number(int index) const;
     void show_label(const std::string& label);
-
-    ////////////////////// Copied from ImGui //////////////////////////////////////
-    bool YGBeginCombo(
-        const char* label,
-        const char* preview_value,
-        ImVec2 size_arg,
-        ImGuiComboFlags flags,
-        bool editable,
-        bool enabled,
-        char* buffer,
-        int buf_size,
-        bool& edited,
-        Validator* validator,
-        ComboBox::Callbacks& callbacks,
-        bool& hovered,
-        ImFont* label_font,
-        const ImColor& label_color
-    );
-    bool BeginComboPopup(ImGuiID popup_id, const ImRect& bb, ImGuiComboFlags flags);
-    ///////////////////////////////////////////////////////////////////////////////
+    void select(int index);
+    void open_list();
+    void rebuild_list();
+    void clear_list();
+    void place_list();
+    void update_main_item();
+    void update_checked_item();
+    void set_hovered(bool hovered);
 
 protected:
     std::vector<std::string> m_items;
@@ -130,23 +139,31 @@ protected:
 
 private:
     Callbacks m_callbacks;
+    ItemFactory m_item_factory;
 
-    /**
-     * holds editable field buffer of current_label
-     * std::array because otherwise we would have to set up ImGui callbacks
-     * in order to use std::string
-     */
-    std::array<char, 2'048> m_buffer = {0};
-    int m_current_index              = 0;
+    RectangleButton* m_main = nullptr;
+    Item* m_main_content    = nullptr;
+    Text* m_label           = nullptr;
+    Item* m_factory_item    = nullptr;
+    Item* m_override_item   = nullptr;
+    InputText* m_input      = nullptr;
+    Icon* m_caret           = nullptr;
+    ContextPopup* m_popup   = nullptr;
+    ScrollArea* m_list      = nullptr;
+    std::vector<RectangleButton*> m_list_items;
+
+    int m_current_index = 0;
     std::vector<double> m_item_numbers;
     std::optional<double> m_current_number;
-    int m_default_index              = 0;
+    int m_default_index = 0;
     std::string m_current_label;
-    ImGuiComboFlags m_flags = 0;
-    bool m_editable         = false;
+    int m_max_list_items = 12;
+    bool m_editable      = false;
     std::unique_ptr<Validator> m_validator;
-    bool m_updated = false;
-    bool m_hovered = false;
+    bool m_edited     = false;
+    bool m_hovered    = false;
+    bool m_list_open  = false;
+    bool m_list_dirty = false;
     std::string m_override_label;
     Render::ImguiFontType m_label_font_type = Render::ImguiFontType::Regular;
     ImColor m_label_color;

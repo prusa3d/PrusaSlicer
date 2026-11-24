@@ -54,7 +54,7 @@ LegendWindow::LegendWindow(libvgcode::FdmViewer* viewer, FdmViewerWrapper* wrapp
 
     // change to combobox later
     m_type_selector = m_settings->emplace_back<ComboBox>("Types");
-    m_type_selector->set_flags(ImGuiComboFlags_HeightLargest);
+    m_type_selector->set_max_list_items(0);
     m_type_selector->set_flex_grow(1.0);
     m_type_selector->callbacks().selection_changed = [this, viewer](int current_index)
     {

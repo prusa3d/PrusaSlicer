@@ -1,8 +1,6 @@
 #pragma once
 
-#include "Slic3r/App/Yoga/ContextPopup.hpp"
-#include "Slic3r/App/Yoga/Item.hpp"
-#include "Slic3r/App/Yoga/RectangleButton.hpp"
+#include "Slic3r/App/Yoga/ComboBox.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
@@ -10,40 +8,9 @@
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 
 namespace Slic3r::App {
-class ExtruderIcon;
-} // namespace Slic3r::App
-
-namespace Slic3r::App::Yoga {
-
-class ColorMenuItem : public Yoga::RectangleButton
-{
-public:
-    ColorMenuItem(
-        const std::string& label,
-        const std::vector<Domain::ColorRGBA>& colors,
-        bool selectable,
-        bool dropdown_indicator = false,
-        bool hollow = false,
-        std::optional<size_t> index = std::nullopt
-    );
-
-    void set_entry(
-        const std::string& label,
-        const std::vector<Domain::ColorRGBA>& colors,
-        bool hollow = false,
-        std::optional<size_t> index = std::nullopt
-    );
-
-    void render(const Yoga::Vec2f& pos, const Yoga::Vec2f& size) override;
-
-private:
-    ExtruderIcon* m_swatch{nullptr};
-    std::string m_label;
-    bool m_dropdown_indicator{false};
-};
 
 class ColorDropdown :
-    public Item,
+    public Yoga::ComboBox,
     public Biz::IColorsChangedListener,
     public Biz::Preset::IPresetChangedListener,
     public Biz::IVirtualExtrudersChangedListener
@@ -77,8 +44,6 @@ public:
      */
     std::optional<std::size_t> index_of_extruder_id(int extruder_id) const;
 
-    void style_node() override;
-
     std::function<void(std::size_t index)> on_color_selected{[](std::size_t index) {}};
 
     void on_colors_changed(
@@ -108,10 +73,10 @@ protected:
 private:
     void reload_items();
     void reload_default_colors();
-    void rebuild_popup_items();
     std::string get_default_text();
-    void update_trigger_label();
-    void set_current_index_internal(std::size_t index);
+    void show_current_index();
+    Yoga::ItemPtr make_entry(std::optional<std::size_t> index);
+    std::string entry_text(std::optional<std::size_t> index);
     void set_items(const std::vector<std::pair<Domain::ColorRGBA, std::string>>& material_colors);
 
     std::optional<int> selected_item_extruder_id() const;
@@ -130,11 +95,8 @@ private:
     bool m_with_virtual{};
     std::vector<std::pair<Domain::ColorRGBA, std::string>> m_material_colors;
     std::optional<std::size_t> m_current_index;
-    ColorMenuItem* m_trigger{nullptr};
-    ContextPopup* m_popup{nullptr};
-    std::vector<ColorMenuItem*> m_popup_items;
     std::vector<Domain::ColorRGBA> m_default_colors;
     std::vector<int> m_extruder_ids;
 };
 
-} // namespace Slic3r::App::Yoga
+} // namespace Slic3r::App

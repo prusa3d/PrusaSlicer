@@ -2,6 +2,8 @@
 
 #include "Slic3r/App/Yoga/Tooltip.hpp"
 
+#include <imgui_internal.h>
+
 constexpr const char* AbstractButtonDnDType = "AbstractButtonDnDType";
 
 namespace Slic3r::App::Yoga {
@@ -63,6 +65,7 @@ void AbstractButton::render(const Vec2f& pos, const Vec2f& size)
     bool was_rendered                 = false;
 
     bool pressed = ImGui::InvisibleButton("##btn", to_im(size.cwiseMax(10)), m_flags);
+    const bool nav_pressed = pressed && GImGui->NavActivateDownId == ImGui::GetItemID();
     bool hovered = ImGui::IsItemHovered() && ImGui::IsItemVisible();
     bool held    = ImGui::IsItemActive();
 
@@ -130,8 +133,9 @@ void AbstractButton::render(const Vec2f& pos, const Vec2f& size)
 
     ImGui::PopID();
 
-    bool primary_pressed =
-        pressed && ImGui::IsMouseReleased(m_primary_button) && !was_drag_source_active;
+    bool primary_pressed = pressed
+        && (nav_pressed || ImGui::IsMouseReleased(m_primary_button))
+        && !was_drag_source_active;
     bool secondary_pressed =
         pressed && ImGui::IsMouseReleased(m_secondary_button) && !was_drag_source_active;
 

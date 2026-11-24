@@ -58,6 +58,7 @@ public:
             std::make_unique<Biz::DataObserver<Data>>(index, data)
         );
         m_items.emplace(m_items.cbegin() + index, m_get_name_fn(&data));
+        this->items_changed();
 
         update_indexes(++index);
     }
@@ -71,6 +72,7 @@ public:
             m_list_items.cbegin() + index_range.to + 1
         );
         m_items.erase(m_items.cbegin() + index_range.from, m_items.cbegin() + index_range.to + 1);
+        this->items_changed();
 
         update_indexes(index_range.from);
     }
@@ -85,12 +87,14 @@ public:
             m_items[index] = m_get_name_fn(view->state());
             index++;
         }
+        this->items_changed();
     }
 
     void on_reset() override
     {
         m_list_items.clear();
         m_items.clear();
+        this->items_changed();
 
         if (m_source_list.is_valid()) {
             for (size_t index = 0; index < m_source_list->size(); ++index) {
