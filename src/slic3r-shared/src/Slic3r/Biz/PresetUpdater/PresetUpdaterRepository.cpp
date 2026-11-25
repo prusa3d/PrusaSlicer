@@ -4,6 +4,7 @@
 #include "PresetUpdaterUtils.hpp"
 #include "Slic3r/Biz/Network/IHttp.hpp"
 #include "Slic3r/Biz/Utils/CopyFile.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Log.hpp"
@@ -131,7 +132,7 @@ bool AbstractPresetUpdaterRepository::extract_repository_header(
         warning_msg = "Failed to parse source manifest: the source id must not be empty.";
         return false;
     }
-    if (!is_single_path_component(data.id)) {
+    if (!Utils::is_safe_path_component(data.id)) {
         SPDLOG_ERROR("Source manifest has an id that cannot name a directory. json: {}", json.dump());
         warning_msg = "Failed to parse source manifest: the source id must be a plain name.";
         return false;

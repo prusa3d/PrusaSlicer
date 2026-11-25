@@ -1,7 +1,10 @@
 ﻿#include "Slic3r/Biz/PresetUpdater/PresetUpdaterTestFixture.hpp"
 
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterProcessStatus.hpp"
+#include "Slic3r/Biz/PresetUpdater/PresetUpdaterStaging.hpp"
+#include "Slic3r/Biz/PresetUpdater/PresetUpdaterUtils.hpp"
 #include "Slic3r/Biz/Algorithms/ZipArchive.hpp"
+#include "Slic3r/Exception.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1653,4 +1656,87 @@ TEST_CASE("PresetUpdater refuses a version that cannot name a directory", "[pres
     CHECK(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::IndexUnreadable));
     CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / k_vendor_name));
     CHECK(fs::is_empty(Slic3r::updater_staging_dir()));
+}
+
+TEST_CASE("PresetUpdater builds no path from a name that is not a plain one", "[preset_updater]")
+{
+    Fixture fx;
+
+    const std::vector<std::string> unsafe_names{
+        "", ".", "..", "../..", "a/b", "a\b", "C:", "trailing.", "with space", ".hidden"
+    };
+    for (const std::string& unsafe : unsafe_names) {
+        CAPTURE(unsafe);
+        CHECK_THROWS_AS(PresetUpdater::local_repository_dir(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(PresetUpdater::update_sync_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(
+            PresetUpdater::update_sync_index_path(unsafe, k_vendor_name), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            PresetUpdater::update_sync_index_path(k_repo_name, unsafe), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(PresetUpdater::resources_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(PresetUpdater::local_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(
+            PresetUpdater::local_vendor_path(unsafe, k_vendor_name), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            PresetUpdater::local_vendor_path(k_repo_name, unsafe), Slic3r::InvalidArgument
+        );
+
+        const PresetUpdater::StagingArea staging;
+        CHECK_THROWS_AS(
+            staging.vendor_path(unsafe, k_vendor_name, "1.0.0"), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            staging.vendor_path(k_repo_name, unsafe, "1.0.0"), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            staging.vendor_path(k_repo_name, k_vendor_name, unsafe), Slic3r::InvalidArgument
+        );
+    }
+
+    CHECK_NOTHROW(PresetUpdater::local_vendor_path(k_repo_name, k_vendor_name, ".idx"));
+    const PresetUpdater::StagingArea staging;
+    CHECK_NOTHROW(staging.vendor_path(k_repo_name, k_vendor_name, "1.0.0-beta.1+build.7"));
+}
+
+TEST_CASE("PresetUpdater fails the job when a removal names something outside its source", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_server("100");
+
+    const fs::path other_repo_dir = fx.installed_path / "other_repo";
+    fs::create_directories(fx.installed_path / k_repo_name);
+    fs::create_directories(other_repo_dir);
+
+    CaptureListener listener(fx.interactor());
+
+    const PresetUpdater::PresetUpdaterReconfigurationList escaping_removal(
+        {},
+        {},
+        {},
+        {},
+        {},
+        {PresetUpdater::VendorReconfiguration{
+            PresetUpdater::VendorReconfigurationState::RemoveVendor,
+            "..",
+            k_repo_name,
+            Slic3r::Semver{},
+            Slic3r::Semver{},
+            std::string{}
+        }}
+    );
+
+    fx.interactor().perform_reconfigurations(
+        escaping_removal, true, PresetUpdater::ReconfigurationType::All, true
+    );
+    REQUIRE(fx.wait(listener));
+
+    CHECK(listener.got_error());
+    CHECK_FALSE(listener.performed());
+    CHECK(listener.error_body().find("cannot be used as a directory or file name")
+          != std::string::npos);
+    CHECK(fs::is_directory(fx.installed_path / k_repo_name));
+    CHECK(fs::is_directory(other_repo_dir));
 }

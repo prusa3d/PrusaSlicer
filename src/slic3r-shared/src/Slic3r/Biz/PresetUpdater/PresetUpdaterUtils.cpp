@@ -4,6 +4,7 @@
 #include "PresetUpdaterProcessStatus.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterReconfigurationList.hpp"
 #include "Slic3r/Biz/Utils/CopyFile.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigLoader.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterRepository.hpp"
@@ -30,14 +31,13 @@ namespace fs = boost::filesystem;
 
 namespace Slic3r::Biz::PresetUpdater {
 
-bool is_single_path_component(std::string_view name)
+void require_safe_path_component(std::string_view name, std::string_view reason)
 {
-    if (name.empty() || name.back() == '.' || name.back() == ' ') {
-        return false;
+    if (!Utils::is_safe_path_component(name)) {
+        throw Slic3r::InvalidArgument(
+            fmt::format(R"("{}" cannot be used as a directory or file name. {})", name, reason)
+        );
     }
-    const auto is_forbidden = [](unsigned char c)
-    { return c < 0x20 || c == 0x7f || c == '/' || c == '\\' || c == ':'; };
-    return std::none_of(name.begin(), name.end(), is_forbidden);
 }
 
 boost::filesystem::path local_repositories_root()
@@ -47,8 +47,8 @@ boost::filesystem::path local_repositories_root()
 
 boost::filesystem::path local_repository_dir(const std::string& uuid)
 {
-    ASSERT(
-        is_single_path_component(uuid),
+    require_safe_path_component(
+        uuid,
         "The directory of a local repository is deleted with the repository, so its name must"
         " not be able to address anything else."
     );
@@ -62,8 +62,8 @@ boost::filesystem::path update_sync_root()
 
 boost::filesystem::path update_sync_repo_path(const std::string& repo_id)
 {
-    ASSERT(
-        is_single_path_component(repo_id),
+    require_safe_path_component(
+        repo_id,
         "This directory is removed when its source is switched off, so the id must not be able"
         " to address anything else."
     );
@@ -75,8 +75,8 @@ boost::filesystem::path update_sync_index_path(
     const std::string& vendor_id
 )
 {
-    ASSERT(
-        is_single_path_component(vendor_id),
+    require_safe_path_component(
+        vendor_id,
         "The index is written and removed under this name, so it must stay inside the directory"
         " of its source."
     );
@@ -85,8 +85,8 @@ boost::filesystem::path update_sync_index_path(
 
 boost::filesystem::path resources_repo_path(const std::string& repo_id)
 {
-    ASSERT(
-        is_single_path_component(repo_id),
+    require_safe_path_component(
+        repo_id,
         "Only what the installation ships for this source may be read through this path."
     );
     return fs::path(Slic3r::resources_dir()) / "presets" / repo_id;
@@ -99,8 +99,8 @@ boost::filesystem::path local_presets_path()
 
 boost::filesystem::path local_repo_path(const std::string& repo_id)
 {
-    ASSERT(
-        is_single_path_component(repo_id),
+    require_safe_path_component(
+        repo_id,
         "Presets are installed and removed below this directory, so the id must not be able to"
         " address anything else."
     );
@@ -113,8 +113,8 @@ boost::filesystem::path local_vendor_path(
     const std::string& suffix
 )
 {
-    ASSERT(
-        is_single_path_component(vendor_id),
+    require_safe_path_component(
+        vendor_id,
         "The vendor directory is wiped on removal, so its name must stay inside the directory"
         " of its source."
     );
@@ -196,7 +196,7 @@ std::vector<PresetUpdaterIndex> load_vendors_db(const fs::path& archive_path)
     }
     for (auto& dir_entry : fs::directory_iterator(archive_path, ec)) {
         if (is_idx_file(dir_entry)) {
-            if (!is_single_path_component(dir_entry.path().stem().string())) {
+            if (!Utils::is_safe_path_component(dir_entry.path().stem().string())) {
                 SPDLOG_WARN(
                     "Index {} is not named after a vendor. Skipping.", dir_entry.path().string()
                 );

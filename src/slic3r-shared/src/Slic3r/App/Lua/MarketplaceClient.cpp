@@ -5,6 +5,7 @@
 #include "Slic3r/Log.hpp"
 #include "Slic3r/Biz/CerealUtils.hpp"
 #include "Slic3r/Biz/Network/IHttp.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
 
@@ -32,10 +33,10 @@ BundleRequestConfig::LoadResult BundleRequestConfig::load_from_json(const nlohma
         return tl::unexpected{fmt::format("Error parsing JSON: {}", e.what())};
     }
 
-    if (!is_safe_path_component(ret.plugin_id)) {
+    if (!Biz::Utils::is_safe_path_component(ret.plugin_id)) {
         return tl::unexpected{fmt::format("Invalid pluginId: \"{}\"", ret.plugin_id)};
     }
-    if (!is_safe_path_component(ret.version)) {
+    if (!Biz::Utils::is_safe_path_component(ret.version)) {
         return tl::unexpected{fmt::format("Invalid version: \"{}\"", ret.version)};
     }
 

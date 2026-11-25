@@ -2,7 +2,6 @@
 
 #include "PresetUpdaterUtils.hpp"
 
-#include "Slic3r/Assert.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Log.hpp"
 
@@ -76,13 +75,13 @@ fs::path StagingArea::vendor_path(
     const std::string& version
 ) const
 {
-    ASSERT(
-        is_single_path_component(repo_id)
-            && is_single_path_component(vendor_id)
-            && is_single_path_component(version),
-        "Downloads land below this path and it is removed afterwards, so no part of it may be"
-        " able to leave the staging area."
-    );
+    for (const std::string* name : {&repo_id, &vendor_id, &version}) {
+        require_safe_path_component(
+            *name,
+            "Downloads land below this path and it is removed afterwards, so no part of it may be"
+            " able to leave the staging area."
+        );
+    }
     return m_root / repo_id / vendor_id / version;
 }
 

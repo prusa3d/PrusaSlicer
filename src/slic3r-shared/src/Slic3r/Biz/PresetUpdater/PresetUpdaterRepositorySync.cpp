@@ -6,6 +6,7 @@
 #include "PresetUpdaterFileHash.hpp"
 #include "PresetUpdaterUtils.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterStaging.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigLoader.hpp"
 #include "Slic3r/Directories.hpp"
 
@@ -860,7 +861,7 @@ bool PresetUpdaterRepositorySync::install_vendor(
     }
 
     const std::string version_name = target_version.to_string();
-    if (!is_single_path_component(version_name)) {
+    if (!Utils::is_safe_path_component(version_name)) {
         process_status->set_warning(
             fmt::format(
                 "The index of {} offers the version \"{}\", which cannot name a directory. Nothing"

@@ -172,26 +172,6 @@ TEST_CASE("Scanning records each bundle's id and version", "[plugin][marketplace
     fs::remove_all(root, cleanup);
 }
 
-TEST_CASE("Bundle id must be a single path component", "[plugin][marketplace]")
-{
-    CHECK(is_safe_path_component("dev.leotrax3d.box-generator"));
-    CHECK(is_safe_path_component("com.prusa3d.slicer.calibration"));
-    CHECK(is_safe_path_component("1.0.0-beta.1+build.7"));
-
-    CHECK_FALSE(is_safe_path_component(""));
-    CHECK_FALSE(is_safe_path_component("."));
-    CHECK_FALSE(is_safe_path_component(".."));
-    CHECK_FALSE(is_safe_path_component("../../canary"));
-    CHECK_FALSE(is_safe_path_component("..\\..\\canary"));
-    CHECK_FALSE(is_safe_path_component("/tmp/evil"));
-    CHECK_FALSE(is_safe_path_component("C:\\evil"));
-    CHECK_FALSE(is_safe_path_component(".hidden"));
-    CHECK_FALSE(is_safe_path_component("foo."));
-    CHECK_FALSE(is_safe_path_component("a/b"));
-    CHECK_FALSE(is_safe_path_component("a b"));
-    CHECK_FALSE(is_safe_path_component(std::string(129, 'a')));
-}
-
 TEST_CASE("INSTALL_PLUGIN payload with a traversing id or version is rejected", "[plugin][marketplace]")
 {
     const auto bad_id = GENERATE(

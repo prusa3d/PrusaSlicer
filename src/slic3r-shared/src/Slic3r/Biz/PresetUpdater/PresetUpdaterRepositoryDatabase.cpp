@@ -5,6 +5,7 @@
 #include "Slic3r/Biz/Network/IHttp.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Utils/CopyFile.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Directories.hpp"
 
 #include "Slic3r/Exception.hpp"
@@ -252,7 +253,7 @@ void PresetUpdaterRepositoryDatabase::load_app_manifest_json(PresetUpdaterProces
                                           .filename()
                                           .string();
                 }
-                if (is_single_path_component(descriptor.uuid)) {
+                if (Utils::is_safe_path_component(descriptor.uuid)) {
                     descriptor.unzipped_data_path = local_repository_dir(descriptor.uuid);
                 }
                 if (descriptor.unzipped_data_path.empty()

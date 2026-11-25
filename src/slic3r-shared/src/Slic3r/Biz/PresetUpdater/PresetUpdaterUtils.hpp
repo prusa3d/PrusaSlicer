@@ -19,12 +19,15 @@ class AbstractPresetUpdaterRepository;
 typedef std::vector<const AbstractPresetUpdaterRepository*> SharedRepositoryVector;
 
 /**
- * @brief Whether a name received from outside may be used as one directory or file name.
+ * @brief Refuses a name that may not be used as one directory or file name.
  *
- * Every repository id, vendor id and local repository uuid passes through here before a path is
- * built from it.
+ * Every repository id, vendor id, version and local repository uuid passes through here before
+ * a path is built from it.
+ *
+ * @param reason what the path built from the name is used for, added to the exception text.
+ * @throws Slic3r::InvalidArgument if the name fails Utils::is_safe_path_component().
  */
-bool is_single_path_component(std::string_view name);
+void require_safe_path_component(std::string_view name, std::string_view reason);
 
 boost::filesystem::path local_repositories_root();
 boost::filesystem::path local_repository_dir(const std::string& uuid);
