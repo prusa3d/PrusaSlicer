@@ -928,6 +928,90 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     PairingFixture,
+    "A server without the connector module keeps the credential",
+    "[user_account][pairing]"
+)
+{
+    if (!store_available) {
+        SKIP("Token store is not compiled in this build.");
+    }
+    const std::string token = make_jwt(std::time(nullptr) + 3600);
+    set_respond(pairing_server(
+        token,
+        [](Network::MockHttp& http)
+        { http.invoke_error(error_body("core.validation/ROUTE_NOT_FOUND"), "not found", 404); }
+    ));
+    create();
+    communication->init();
+    communication->start_pairing();
+
+    REQUIRE(run_until([&]() { return !listener.failures.empty(); }));
+    CHECK(listener.failures == std::vector<PairingFailure>{PairingFailure::ConnectorMissing});
+    CHECK(communication->access_token() == token);
+    REQUIRE(stored());
+    CHECK(count(DELETE, credential_url("cred-2")) == 0);
+}
+
+TEST_CASE_METHOD(
+    PairingFixture,
+    "A missing connector found after an unreachable account is reported too",
+    "[user_account][pairing]"
+)
+{
+    if (!store_available) {
+        SKIP("Token store is not compiled in this build.");
+    }
+    const std::string token = make_jwt(std::time(nullptr) + 3600);
+    set_respond(pairing_server(
+        token,
+        [](Network::MockHttp& http) { http.invoke_error("", "bad gateway", 502); }
+    ));
+    create();
+    communication->init();
+    communication->start_pairing();
+    REQUIRE(run_until([&]() { return !listener.failures.empty(); }));
+
+    set_respond(pairing_server(
+        token,
+        [](Network::MockHttp& http)
+        { http.invoke_error(error_body("core.validation/ROUTE_NOT_FOUND"), "not found", 404); }
+    ));
+    communication->request_refresh();
+
+    REQUIRE(run_until([&]() { return listener.failures.size() == 2; }));
+    CHECK(
+        listener.failures
+        == std::vector<PairingFailure>{
+            PairingFailure::AccountUnavailable,
+            PairingFailure::ConnectorMissing
+        }
+    );
+    CHECK(communication->access_token() == token);
+}
+
+TEST_CASE_METHOD(
+    PairingFixture,
+    "Any 404 of the account check is a missing connector",
+    "[user_account][pairing]"
+)
+{
+    if (!store_available) {
+        SKIP("Token store is not compiled in this build.");
+    }
+    set_respond(pairing_server(
+        make_jwt(std::time(nullptr) + 3600),
+        [](Network::MockHttp& http) { http.invoke_error("{}", "not found", 404); }
+    ));
+    create();
+    communication->init();
+    communication->start_pairing();
+
+    REQUIRE(run_until([&]() { return !listener.failures.empty(); }));
+    CHECK(listener.failures == std::vector<PairingFailure>{PairingFailure::ConnectorMissing});
+}
+
+TEST_CASE_METHOD(
+    PairingFixture,
     "A new credential refused by /me ends the sign-in",
     "[user_account][pairing]"
 )
