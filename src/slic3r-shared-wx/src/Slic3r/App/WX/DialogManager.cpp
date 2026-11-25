@@ -98,6 +98,30 @@ protected:
 #endif // __WXMSW__
 };
 
+#ifdef __WXGTK__
+std::string make_patterns_case_insensitive(const std::string& wildcards)
+{
+    std::string result;
+    bool is_pattern = false;
+    for (const char c : wildcards) {
+        const bool is_lower = c >= 'a' && c <= 'z';
+        const bool is_upper = c >= 'A' && c <= 'Z';
+        if (c == '|') {
+            is_pattern = !is_pattern;
+            result += c;
+        } else if (is_pattern && (is_lower || is_upper)) {
+            result += '[';
+            result += is_lower ? c : static_cast<char>(c - 'A' + 'a');
+            result += is_lower ? static_cast<char>(c - 'a' + 'A') : c;
+            result += ']';
+        } else {
+            result += c;
+        }
+    }
+    return result;
+}
+#endif // __WXGTK__
+
 } // namespace
 
 const char* file_dialog_name(FileDialogType dialog_type)
@@ -139,7 +163,12 @@ DialogManager::show_file_dialog(FileDialogType dialog_type, const std::string& d
     } else if (!m_last_dir.empty() && boost::filesystem::exists(m_last_dir, ec) && boost::filesystem::is_directory(m_last_dir, ec)) {
         dir = m_last_dir;
     }
-    wxFileDialog dlg(nullptr, from_u8(dialog_title), from_u8(dir.string()), from_u8(default_file_name), from_u8(wildcards), flags);
+#ifdef __WXGTK__
+    const std::string dialog_wildcards = make_patterns_case_insensitive(wildcards);
+#else
+    const std::string& dialog_wildcards = wildcards;
+#endif
+    wxFileDialog dlg(nullptr, from_u8(dialog_title), from_u8(dir.string()), from_u8(default_file_name), from_u8(dialog_wildcards), flags);
     dlg.SetName(from_u8(file_dialog_name(dialog_type)));
     if (dlg.ShowModal() != wxID_OK) {
         callback(false, {});
