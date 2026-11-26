@@ -15,7 +15,7 @@ namespace libvgcode {
 //|   2--0-------5--7   |
 //|    \ |       | /    |
 //|      3-------4      | 
-static constexpr const std::array<uint8_t, 24> VERTEX_DATA = {
+static constexpr const std::array<int8_t, 24> VERTEX_DATA = {
     0, 1, 2, // front spike
     0, 2, 3, // front spike
     0, 3, 4, // right/bottom body 
@@ -33,9 +33,9 @@ static void specify_vertex_attributes()
 {
     glsafe(glEnableVertexAttribArray(0));
 #ifdef ENABLE_OPENGL_ES
-    glsafe(glVertexAttribPointer(0, 1, GL_UNSIGNED_BYTE, GL_FALSE, 0, (const void*)0));
+    glsafe(glVertexAttribPointer(0, 1, GL_BYTE, GL_FALSE, 0, (const void*)0));
 #else
-    glsafe(glVertexAttribIPointer(0, 1, GL_UNSIGNED_BYTE, 0, (const void*)0));
+    glsafe(glVertexAttribIPointer(0, 1, GL_BYTE, 0, (const void*)0));
 #endif // ENABLE_OPENGL_ES
 }
 
@@ -44,7 +44,7 @@ void SegmentTemplate::init()
     if (m_vao_id != 0)
         return;
 
-    m_size_in_bytes_gpu += VERTEX_DATA.size() * sizeof(uint8_t);
+    m_size_in_bytes_gpu += VERTEX_DATA.size() * sizeof(int8_t);
 
     int curr_vertex_array;
     glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
@@ -56,7 +56,7 @@ void SegmentTemplate::init()
 
     glsafe(glGenBuffers(1, &m_vbo_id));
     glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_vbo_id));
-    glsafe(glBufferData(GL_ARRAY_BUFFER, VERTEX_DATA.size() * sizeof(uint8_t), VERTEX_DATA.data(), GL_STATIC_DRAW));
+    glsafe(glBufferData(GL_ARRAY_BUFFER, VERTEX_DATA.size() * sizeof(int8_t), VERTEX_DATA.data(), GL_STATIC_DRAW));
     specify_vertex_attributes();
 
     glsafe(glBindBuffer(GL_ARRAY_BUFFER, curr_array_buffer));
