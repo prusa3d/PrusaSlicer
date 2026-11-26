@@ -847,6 +847,21 @@ void FdmViewer::update_colors()
 
 void FdmViewer::render()
 {
+    // The pending updates run first, so the nodes below are enabled by the current counts.
+    if (!m_layers.empty()) {
+        if (m_settings.update_view_full_range) {
+            update_view_full_range();
+        }
+
+        if (m_settings.update_enabled_entities) {
+            update_enabled_entities();
+        }
+
+        if (m_settings.update_colors) {
+            update_colors();
+        }
+    }
+
     // update nodes visibility
     Scene::Node* toolpaths_node = m_scene->root().query_first([](const Scene::Node* n)->bool {
         const GCodeNodeTag* tag = n->tag_of_type<GCodeNodeTag>();
@@ -884,15 +899,6 @@ void FdmViewer::render()
 
     if (cogmarker_node->enabled())
         render_cog_marker(cogmarker_node);
-
-    if (m_settings.update_view_full_range)
-        update_view_full_range();
-
-    if (m_settings.update_enabled_entities)
-        update_enabled_entities();
-
-    if (m_settings.update_colors)
-        update_colors();
 
     if (toolpaths_node->enabled())
         render_segments(toolpaths_node, (m_inverse_transform * m_scene->camera().position()).cast<float>());
