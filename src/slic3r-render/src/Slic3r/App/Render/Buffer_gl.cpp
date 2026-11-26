@@ -20,8 +20,10 @@ Buffer::Buffer(Device& device, BufferTarget target)
 Buffer::~Buffer()
 {
     auto& self = get_internal_as<GL::GLBufferInternal>();
-    if (self.m_id)
+    if (self.m_id) {
         glDeleteBuffers(1, &self.m_id);
+        m_device.get_internal_as<GL::GLDeviceInternal>().forget_buffer(self.m_id);
+    }
 }
 
 void Buffer::set_data(const void* data, size_t size, BufferUsage usage)

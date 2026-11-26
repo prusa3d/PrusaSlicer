@@ -23,6 +23,7 @@ PullGeometry::~PullGeometry() {
     auto& self{get_internal_as<GL::GLPullGeometryInternal>()};
     if (self.m_vao_id != 0) {
         glDeleteVertexArrays(1, &self.m_vao_id);
+        m_device.get_internal_as<GL::GLDeviceInternal>().forget_vao(self.m_vao_id);
     }
 }
 
@@ -38,6 +39,7 @@ Geometry::~Geometry()
     auto& self = get_internal_as<GL::GLGeometryInternal>();
     if (self.m_vao_id) {
         glDeleteVertexArrays(1, &self.m_vao_id);
+        m_device.get_internal_as<GL::GLDeviceInternal>().forget_vao(self.m_vao_id);
     }
 }
 

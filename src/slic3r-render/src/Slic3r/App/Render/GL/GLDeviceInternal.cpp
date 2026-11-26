@@ -96,6 +96,15 @@ void GLDeviceInternal::unbind_texture(uint8_t unit, const Texture& t)
     m_bound_textures[unit] = 0;
 }
 
+void GLDeviceInternal::forget_texture(ResourceId texture)
+{
+    for (ResourceId& bound_texture : m_bound_textures) {
+        if (bound_texture == texture) {
+            bound_texture = 0;
+        }
+    }
+}
+
 #ifdef SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
 void GLDeviceInternal::bind_texture_buffer(uint8_t unit, const TextureBuffer& tb)
 {
@@ -256,6 +265,21 @@ void GLDeviceInternal::bind_texture_buffer(ResourceId tb)
 }
 #endif // SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
 
+void GLDeviceInternal::forget_buffer(ResourceId buffer)
+{
+    if (m_bound_vertex_buffer == buffer) {
+        m_bound_vertex_buffer = 0;
+    }
+    if (m_bound_index_buffer == buffer) {
+        m_bound_index_buffer = 0;
+    }
+#ifdef SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
+    if (m_bound_texture_buffer == buffer) {
+        m_bound_texture_buffer = 0;
+    }
+#endif // SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
+}
+
 void GLDeviceInternal::bind_vao(ResourceId vao)
 {
 #if RENDER_TRACE_LOG
@@ -279,6 +303,14 @@ void GLDeviceInternal::bind_vao(ResourceId vao)
     if (vao == 0)
     {
         m_bound_vertex_buffer = 0;
+        m_bound_index_buffer = 0;
+    }
+}
+
+void GLDeviceInternal::forget_vao(ResourceId vao)
+{
+    if (m_bound_vao == vao) {
+        m_bound_vao          = 0;
         m_bound_index_buffer = 0;
     }
 }
