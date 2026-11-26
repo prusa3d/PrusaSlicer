@@ -197,12 +197,16 @@ static Mat4x4 inverse(const Mat4x4& m)
 std::string check_shader(GLuint handle)
 {
     std::string ret;
-    GLint params;
+    GLint params = GL_FALSE;
     glsafe(glGetShaderiv(handle, GL_COMPILE_STATUS, &params));
     if (params == GL_FALSE) {
         glsafe(glGetShaderiv(handle, GL_INFO_LOG_LENGTH, &params));
         ret.resize(params);
         glsafe(glGetShaderInfoLog(handle, params, &params, ret.data()));
+        if (params == 0) {
+            // The caller treats an empty string as success
+            ret = "Unknown error, empty info log";
+        }
     }
     return ret;
 }
@@ -210,12 +214,16 @@ std::string check_shader(GLuint handle)
 std::string check_program(GLuint handle)
 {
     std::string ret;
-    GLint params;
+    GLint params = GL_FALSE;
     glsafe(glGetProgramiv(handle, GL_LINK_STATUS, &params));
     if (params == GL_FALSE) {
         glsafe(glGetProgramiv(handle, GL_INFO_LOG_LENGTH, &params));
         ret.resize(params);
         glsafe(glGetProgramInfoLog(handle, params, &params, ret.data()));
+        if (params == 0) {
+            // The caller treats an empty string as success
+            ret = "Unknown error, empty info log";
+        }
     }
     return ret;
 }
