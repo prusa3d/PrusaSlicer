@@ -1024,8 +1024,22 @@ void WXRenderCanvas::on_mouse(wxMouseEvent& evt)
         break;
     }
 
-    MouseEvent
-        platform_event{platform_event_type, button, mouse_x, mouse_y, wheel_x, wheel_y, modifiers(evt)};
+    float wheel_scale = 1.0f;
+#ifdef __APPLE__
+    if (mac_current_scroll_event_is_precise()) {
+        wheel_scale = 0.1f;
+    }
+#endif // __APPLE__
+
+    MouseEvent platform_event{
+        platform_event_type,
+        button,
+        mouse_x,
+        mouse_y,
+        wheel_x * wheel_scale,
+        wheel_y * wheel_scale,
+        modifiers(evt)
+    };
     enqueue_mouse(platform_event);
 
     ImGuiIO& io = ImGui::GetIO();

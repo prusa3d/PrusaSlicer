@@ -12,6 +12,8 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <algorithm>
+
 using Slic3r::Domain::Vec3d;
 using Slic3r::Domain::Vec3f;
 
@@ -402,8 +404,11 @@ void AbstractCameraGizmo::update_zoom(float wheel_delta_y)
     // On OSX with TrackPad when doing a small movement with two fingers (the scroll gesture)
     // the wheel_delta_y may be 0 (!) so prevent handling such events (this would lead to NaN in
     // zoom factor)
-    if (wheel_delta_y != 0)
-        m_scene_provider.scene().camera_trackball().update_zoom(wheel_delta_y / std::abs(wheel_delta_y));
+    if (wheel_delta_y != 0) {
+        m_scene_provider.scene().camera_trackball().update_zoom(
+            std::clamp(wheel_delta_y, -1.f, 1.f)
+        );
+    }
 }
 
 void AbstractCameraGizmo::
