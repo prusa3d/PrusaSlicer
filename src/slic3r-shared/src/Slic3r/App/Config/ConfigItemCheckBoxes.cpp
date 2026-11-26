@@ -51,7 +51,10 @@ void ConfigItemCheckBoxes::reconstruct_buttons()
     m_toggle_buttons.reserve(size);
 
     for (size_t index = 0; index < size; ++index) {
-        ToggleButton* button = emplace_back<ToggleButton>();
+        Item* column = emplace_back<Item>();
+        column->set_flex_grow(1);
+        column->set_width(0);
+        ToggleButton* button = column->emplace_back<ToggleButton>();
         m_toggle_buttons.push_back(button);
         button->callbacks().action = [this, index, button]
         {

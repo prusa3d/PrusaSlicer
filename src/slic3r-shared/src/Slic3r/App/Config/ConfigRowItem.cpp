@@ -42,7 +42,6 @@ ConfigRowItem::ConfigRowItem(
 
     m_label = m_left_side->emplace_back<ConfigRowItemLabel>(
         m_force_label.value_or(Biz::_u8(data.def().label)));
-    m_label->set_height(40);
     m_label->callbacks().action = [name{data.def().name}]()
     { AppServices::instance().navigator().open_effective_values_dialog(name); };
 
@@ -152,6 +151,10 @@ void ConfigRowItem::on_data_update()
     }
 
     m_label->label_object()->set_text(m_force_label.value_or(Biz::_u8(m_state->def().label)));
+    m_label->set_enabled(!m_state->def().gui_only);
+    m_label->set_height(
+        m_state->def().gui_type == Domain::ConfigItemDef::GUIType::labels ? 24 : 40
+    );
 
     if (*m_state->def().type == typeid(std::optional<int>)) {
         std::optional<int> value = m_state->value().get<std::optional<int>>();

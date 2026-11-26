@@ -820,10 +820,21 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->min = 0.000001f;
     def->init_fn = init_with(0.001);
 
+    def           = defs.add("_profile_label", typeid(std::vector<std::string>));
+    def->location = Material;
+    def->option_group =
+        ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = -1;
+    def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
+    def->gui_type = ConfigItemDef::GUIType::labels;
+    def->gui_only = true;
+    def->init_fn  = init_with(std::vector<std::string>{L("Below"), L("Above")});
+
     def = defs.add("delay_before_exposure", typeid(std::vector<double>));
     def->location = Material;
     def->label = L("Delay before exposure");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 1;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("Delay before exposure after previous layer separation.");
@@ -836,6 +847,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Delay after exposure");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 2;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("Delay after exposure before layer separation.");
@@ -848,6 +860,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tower hop height");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 3;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("The height of the tower raise.");
@@ -860,6 +873,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tower speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 4;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::comboboxes;
     def->tooltip = L("Tower speed used for tower raise.");
@@ -903,6 +917,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down initial speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 6;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::comboboxes;
     def->tooltip = L("Tilt speed used for an initial portion of tilt down move.");
@@ -913,6 +928,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down finish speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 9;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::comboboxes;
     def->tooltip = L("Tilt speed used for the rest of the tilt down move.");
@@ -923,6 +939,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up initial speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 12;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::comboboxes;
     def->tooltip = L("Tilt speed used for an initial portion of tilt up move.");
@@ -933,6 +950,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up finish speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 15;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::comboboxes;
     def->tooltip = L("Tilt speed used for the rest of the tilt-up.");
@@ -943,6 +961,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Use tilt");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 5;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::checkboxes;
     def->tooltip = L("If enabled, tilt is used for layer separation. Otherwise, all the parameters below are ignored.");
@@ -952,6 +971,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down offset steps");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 7;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::spinboxes;
     def->tooltip = L("Number of steps to move down from the calibrated (horizontal) position with 'tilt_down_initial_speed'.");
@@ -964,6 +984,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down offset delay");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 8;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("Delay after the tilt reaches 'tilt_down_offset_steps' position.");
@@ -976,6 +997,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down cycles");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 10;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::spinboxes;
     def->tooltip = L("Number of cycles to split the rest of the tilt down move.");
@@ -987,6 +1009,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt down delay");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 11;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("The delay between tilt-down cycles.");
@@ -999,6 +1022,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up offset steps");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 13;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::spinboxes;
     def->tooltip = L("Move tilt up to calibrated (horizontal) position minus this offset.");
@@ -1011,6 +1035,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up offset delay");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 14;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("Delay after the tilt reaches 'tilt_up_offset_steps' position.");
@@ -1023,6 +1048,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up cycles");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 16;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::spinboxes;
     def->tooltip = L("Number of cycles to split the rest of the tilt-up.");
@@ -1034,6 +1060,7 @@ void sla_config_init_fn(ConfigDefinitions& defs)
     def->location = Material;
     def->label = L("Tilt up delay");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialPrintingProfile_ProfilesSettings;
+    def->order    = 17;
     def->category = ConfigItemDef::Category::Filament_MaterialPrintingProfile;
     def->gui_type = ConfigItemDef::GUIType::textfields;
     def->tooltip = L("The delay between tilt-up cycles.");

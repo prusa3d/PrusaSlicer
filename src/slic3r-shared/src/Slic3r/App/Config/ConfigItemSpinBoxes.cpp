@@ -52,6 +52,8 @@ void ConfigItemSpinBoxes::reconstruct_spin_buttons()
         Box& box = m_boxes.emplace_back();
         InputTextWithSpin* input =
             emplace_back<InputTextWithSpin>(std::make_unique<IntValidator>(min, max));
+        input->set_flex_grow(1);
+        input->set_width(0);
         box.spinbox         = input;
         box.value_validator = dynamic_cast<IntValidator*>(input->validator());
 

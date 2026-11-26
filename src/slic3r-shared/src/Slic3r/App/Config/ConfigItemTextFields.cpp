@@ -21,7 +21,6 @@ ConfigItemTextFields::ConfigItemTextFields(
 {
     set_orientation(Orientation::Horizontal);
     set_gap(5);
-    set_min_width(200);
 
     on_data_update();
 }
@@ -59,6 +58,7 @@ void ConfigItemTextFields::reconstruct_fields()
         field.textfield->set_validator(field.double_validator.release());
         field.textfield->set_text(fmt::format("{:.10g}", value));
         field.textfield->set_flex_grow(1);
+        field.textfield->set_width(0);
         field.textfield->callbacks().text_edited = [this]() { send_data(); };
         field.textfield->set_tooltip(tooltip);
     }

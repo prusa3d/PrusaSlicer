@@ -2716,6 +2716,30 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
         }
     }
 
+    {
+        using enum ConfigItemDef::OptionGroup;
+        const std::pair<const char*, ConfigItemDef::OptionGroup> label_groups[] = {
+            {"feedrates", Printer_MachineLimits_MaximumFeedrates},
+            {"accelerations", Printer_MachineLimits_MaximumAccelerations},
+            {"jerk", Printer_MachineLimits_JerkLimits},
+            {"junction_deviation", Printer_MachineLimits_JunctionDeviation},
+            {"min_feedrates", Printer_MachineLimits_MinimumFeedrates},
+        };
+        for (const auto& [name, option_group] : label_groups) {
+            def = defs.add(
+                std::string{"_machine_limits_label_"} + name,
+                typeid(std::vector<std::string>)
+            );
+            def->location     = Printer;
+            def->option_group = option_group;
+            def->order        = -1;
+            def->category     = ConfigItemDef::Category::Printer_MachineLimits;
+            def->gui_type     = ConfigItemDef::GUIType::labels;
+            def->gui_only     = true;
+            def->init_fn      = init_with(std::vector<std::string>{L("Normal"), L("Stealth")});
+        }
+    }
+
     // M205 S... [mm/sec]
     def = defs.add("machine_min_extruding_rate", typeid(std::vector<double>));
     def->location = Printer;

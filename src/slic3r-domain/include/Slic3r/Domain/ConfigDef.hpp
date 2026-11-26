@@ -364,6 +364,7 @@ struct ConfigItemDef
     std::optional<double> max; // If not set, the <min, max> is set to <INT_MIN, INT_MAX>
 
     bool require_tool_parity = false; // Requires number of elements to be same as number of tools
+    bool gui_only            = false; ///< Shown in the settings only, no ConfigBox contains it.
 
     bool is_revertable = true; ///< When false, the item is never dirty and cannot be reverted.
 
@@ -408,6 +409,7 @@ struct ConfigItemDef
         extruder_selection,
         language_selection,
         unit_or_percentage,
+        labels, ///< Read-only captions of the columns of vector items, std::vector<std::string> value.
     };
     GUIType gui_type = GUIType::undefined;
 };

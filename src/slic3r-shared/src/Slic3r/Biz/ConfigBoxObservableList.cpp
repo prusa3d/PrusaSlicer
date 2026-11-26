@@ -2,6 +2,7 @@
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 
 #include <algorithm>
+#include <ranges>
 
 namespace Slic3r::Biz {
 
@@ -47,6 +48,9 @@ void ConfigBoxObservableList::set_config_box(
             find_original_config_item(config_item, original_config_box)
         );
     }
+    for (const Domain::ConfigItem& config_item : Domain::gui_only_items(m_config_box->location)) {
+        m_items.emplace_back(config_item.name(), &config_item, nullptr);
+    }
 
     invoke_listeners<IListObserver<ConfigItemContext>>([&](IListObserver<ConfigItemContext>* l)
                                                         { l->on_reset(); });
@@ -63,7 +67,10 @@ void ConfigBoxObservableList::set_original_config_box(const Domain::ConfigBox* o
     // config items are still the same.
     const bool same_items = std::ranges::equal(
         m_config_box->items.all_items(),
-        m_items,
+        m_items
+            | std::views::filter(
+                [](const ConfigItemContext& item) { return !item.config_item->def().gui_only; }
+            ),
         [](const Domain::ConfigItem& config_item, const ConfigItemContext& item)
         { return &config_item == item.config_item; }
     );

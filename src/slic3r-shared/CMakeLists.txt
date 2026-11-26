@@ -392,6 +392,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Config/ConfigItemComboBoxes.cpp
         include/Slic3r/App/Config/ConfigItemCheckBoxes.hpp
         src/Slic3r/App/Config/ConfigItemCheckBoxes.cpp
+        include/Slic3r/App/Config/ConfigItemLabels.hpp
+        src/Slic3r/App/Config/ConfigItemLabels.cpp
         include/Slic3r/App/Config/ConfigItemControl.hpp
         src/Slic3r/App/Config/ConfigItemControl.cpp
         include/Slic3r/App/Config/ObservableOverrideCategorizer.hpp
