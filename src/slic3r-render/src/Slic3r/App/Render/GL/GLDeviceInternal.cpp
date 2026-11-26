@@ -20,6 +20,16 @@
 
 namespace Slic3r::App::Render::GL {
 
+namespace {
+
+/**
+ * @brief Whether the vertex attributes are specified for every draw, as a workaround for NVIDIA R620
+ * workstation drivers that can fetch from a stale buffer when a vertex array is only bound again.
+ */
+constexpr bool specify_vertex_attributes_for_every_draw = true;
+
+} // namespace
+
 GLDeviceInternal::GLDeviceInternal(Context& context): m_context(context)
 {
     m_bound_textures.resize(context.max_texture_units(), 0);
@@ -260,6 +270,12 @@ void GLDeviceInternal::bind_vao(ResourceId vao)
     glCheck();
     m_bound_vao = vao;
 
+    if constexpr (specify_vertex_attributes_for_every_draw) {
+        // The element array buffer binding belongs to the vertex array,
+        // so the workaround binds it again after every vertex array change.
+        m_bound_index_buffer = 0;
+    }
+
     if (vao == 0)
     {
         m_bound_vertex_buffer = 0;
@@ -335,8 +351,15 @@ void GLDeviceInternal::bind_geometry(const Geometry& g, const Shader& shader)
     auto* index_buffer = g.index_buffer();
     bool needs_new_binding = !use_vao || geom.m_shader_id != shader_id;
 
-    if (needs_new_binding) {
-        bind_vertex_buffer(vb_id);
+    if (specify_vertex_attributes_for_every_draw || needs_new_binding) {
+        if constexpr (specify_vertex_attributes_for_every_draw) {
+            // The workaround always binds the vertex buffer instead of relying on the binding cache.
+            glBindBuffer(GL_ARRAY_BUFFER, vb_id);
+            glCheck();
+            m_bound_vertex_buffer = vb_id;
+        } else {
+            bind_vertex_buffer(vb_id);
+        }
 
         const VertexAttribsDesc& attrs = g.vertex_format();
         const size_t stride = vertex_attribs_stride(attrs);
