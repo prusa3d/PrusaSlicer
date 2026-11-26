@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <utility>
 
 namespace libvgcode {
 
@@ -219,7 +220,8 @@ std::string check_program(GLuint handle)
     return ret;
 }
 
-unsigned int init_shader(const std::string& shader_name, const char* vertex_shader, const char* fragment_shader)
+unsigned int init_shader(const std::string& shader_name, const char* vertex_shader, const char* fragment_shader,
+    std::initializer_list<std::pair<GLuint, const char*>> attribute_locations)
 {
     const GLuint vs_id = glCreateShader(GL_VERTEX_SHADER);
     glcheck();
@@ -246,6 +248,10 @@ unsigned int init_shader(const std::string& shader_name, const char* vertex_shad
     glcheck();
     glsafe(glAttachShader(shader_id, vs_id));
     glsafe(glAttachShader(shader_id, fs_id));
+    for (const auto& [attribute_location, attribute_name] : attribute_locations) {
+        glsafe(glBindAttribLocation(shader_id, attribute_location, attribute_name));
+    }
+
     glsafe(glLinkProgram(shader_id));
     res = check_program(shader_id);
     if (!res.empty()) {
@@ -745,9 +751,9 @@ void ViewerImpl::init(const std::string& opengl_context_version)
 
     // segments shader
 #ifdef ENABLE_OPENGL_ES
-    m_segments_shader_id = init_shader("segments", Segments_Vertex_Shader_ES, Segments_Fragment_Shader_ES);
+    m_segments_shader_id = init_shader("segments", Segments_Vertex_Shader_ES, Segments_Fragment_Shader_ES, { { 0, "vertex_id_float" } });
 #else
-    m_segments_shader_id = init_shader("segments", Segments_Vertex_Shader, Segments_Fragment_Shader);
+    m_segments_shader_id = init_shader("segments", Segments_Vertex_Shader, Segments_Fragment_Shader, { { 0, "vertex_id" } });
 #endif // ENABLE_OPENGL_ES
 
     m_uni_segments_view_matrix_id            = glGetUniformLocation(m_segments_shader_id, "view_matrix");
@@ -770,9 +776,9 @@ void ViewerImpl::init(const std::string& opengl_context_version)
 
     // options shader
 #ifdef ENABLE_OPENGL_ES
-    m_options_shader_id = init_shader("options", Options_Vertex_Shader_ES, Options_Fragment_Shader_ES);
+    m_options_shader_id = init_shader("options", Options_Vertex_Shader_ES, Options_Fragment_Shader_ES, { { 0, "in_position" }, { 1, "in_normal" } });
 #else
-    m_options_shader_id = init_shader("options", Options_Vertex_Shader, Options_Fragment_Shader);
+    m_options_shader_id = init_shader("options", Options_Vertex_Shader, Options_Fragment_Shader, { { 0, "in_position" }, { 1, "in_normal" } });
 #endif // ENABLE_OPENGL_ES
 
     m_uni_options_view_matrix_id            = glGetUniformLocation(m_options_shader_id, "view_matrix");
@@ -794,9 +800,9 @@ void ViewerImpl::init(const std::string& opengl_context_version)
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     // cog marker shader
 #ifdef ENABLE_OPENGL_ES
-    m_cog_marker_shader_id = init_shader("cog_marker", Cog_Marker_Vertex_Shader_ES, Cog_Marker_Fragment_Shader_ES);
+    m_cog_marker_shader_id = init_shader("cog_marker", Cog_Marker_Vertex_Shader_ES, Cog_Marker_Fragment_Shader_ES, { { 0, "in_position" }, { 1, "in_normal" } });
 #else
-    m_cog_marker_shader_id = init_shader("cog_marker", Cog_Marker_Vertex_Shader, Cog_Marker_Fragment_Shader);
+    m_cog_marker_shader_id = init_shader("cog_marker", Cog_Marker_Vertex_Shader, Cog_Marker_Fragment_Shader, { { 0, "in_position" }, { 1, "in_normal" } });
 #endif // ENABLE_OPENGL_ES
 
     m_uni_cog_marker_world_center_position = glGetUniformLocation(m_cog_marker_shader_id, "world_center_position");
@@ -813,9 +819,9 @@ void ViewerImpl::init(const std::string& opengl_context_version)
 
     // tool marker shader
 #ifdef ENABLE_OPENGL_ES
-    m_tool_marker_shader_id = init_shader("tool_marker", Tool_Marker_Vertex_Shader_ES, Tool_Marker_Fragment_Shader_ES);
+    m_tool_marker_shader_id = init_shader("tool_marker", Tool_Marker_Vertex_Shader_ES, Tool_Marker_Fragment_Shader_ES, { { 0, "in_position" }, { 1, "in_normal" } });
 #else
-    m_tool_marker_shader_id = init_shader("tool_marker", Tool_Marker_Vertex_Shader, Tool_Marker_Fragment_Shader);
+    m_tool_marker_shader_id = init_shader("tool_marker", Tool_Marker_Vertex_Shader, Tool_Marker_Fragment_Shader, { { 0, "in_position" }, { 1, "in_normal" } });
 #endif // ENABLE_OPENGL_ES
 
     m_uni_tool_marker_world_origin      = glGetUniformLocation(m_tool_marker_shader_id, "world_origin");
