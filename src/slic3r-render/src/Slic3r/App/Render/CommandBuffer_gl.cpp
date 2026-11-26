@@ -213,6 +213,13 @@ void CommandBuffer::draw(PrimitiveType primitive, size_t offset, size_t count)
     device.draw(primitive, offset, count == 0 ? m_bound_geometry_element_size : count);
 }
 
+void CommandBuffer::
+    draw_base_vertex(PrimitiveType primitive, size_t offset, size_t count, size_t base_vertex)
+{
+    auto& device = m_device.get_internal_as<GL::GLDeviceInternal>();
+    device.draw_base_vertex(primitive, offset, count, base_vertex);
+}
+
 void CommandBuffer::draw_instanced(PrimitiveType primitive, size_t offset, size_t count, size_t instances_count)
 {
     auto& device = m_device.get_internal_as<GL::GLDeviceInternal>();

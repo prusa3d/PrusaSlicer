@@ -66,6 +66,10 @@ public:
 
     void draw(PrimitiveType primitive, size_t offset, size_t count);
     void draw_instanced(PrimitiveType primitive, size_t offset, size_t count, size_t instances_count);
+    /**
+     * @brief Draws indexed primitives whose indices are relative to the base vertex.
+     */
+    void draw_base_vertex(PrimitiveType primitive, size_t offset, size_t count, size_t base_vertex);
 
     void print_buffer_info(const char* action = nullptr);
 private:

@@ -594,6 +594,29 @@ void GLDeviceInternal::draw_instanced(PrimitiveType primitive, size_t offset, si
     glCheck();
 }
 
+void GLDeviceInternal::
+    draw_base_vertex(PrimitiveType primitive, size_t offset, size_t count, size_t base_vertex)
+{
+    // ImGui uses a base vertex only on OpenGL 3.2 and newer, so the other contexts keep the plain draw.
+    if (base_vertex == 0) {
+        draw(primitive, offset, count);
+        return;
+    }
+    DEBUG_ASSERT(m_bound_indices);
+#if SLIC3R_OPENGL_ES
+    PANIC("Not implemented yet");
+#else
+    glDrawElementsBaseVertex(
+        GL::type(primitive),
+        static_cast<GLsizei>(count),
+        type(m_bound_index_type),
+        reinterpret_cast<const void*>(index_type_size(m_bound_index_type) * offset),
+        static_cast<GLint>(base_vertex)
+    );
+    glCheck();
+#endif // SLIC3R_OPENGL_ES
+}
+
 void GLDeviceInternal::print_buffer_info(const char* action)
 {
     GLint bound_shader = 0;
