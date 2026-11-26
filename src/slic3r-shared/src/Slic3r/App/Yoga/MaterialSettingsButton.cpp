@@ -47,8 +47,10 @@ MaterialSettingsButton::MaterialSettingsButton(
     // invalidate vertical padding to use whole button height for separators
     set_content_padding({5_fpx, 0.f, 0.f, 0.f});
 
-    Item* text_index = emplace_back<Text>(std::to_string(index + 1));
+    Text* text_index = emplace_back<Text>(std::to_string(index + 1));
     text_index->set_self_align(YGAlignCenter);
+    text_index->set_min_width(10_fpx);
+    text_index->set_align({AlignH::Center, AlignV::Center});
 
     emplace_back<Separator>(Orientation::Vertical)
         ->set_fill(m_theme->color_imgui(Platform::Color::WindowBg));
