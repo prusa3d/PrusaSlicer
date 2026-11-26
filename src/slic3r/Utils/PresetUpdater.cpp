@@ -342,6 +342,10 @@ void PresetUpdater::priv::sync_config(const VendorMap& vendors, const ArchiveRep
 		for (mz_uint i = 0; i < num_entries; ++i) {
 			if (mz_zip_reader_file_stat(&archive, i, &stat)) {
 				std::string name(stat.m_filename);
+				if (!stays_inside_destination(fs::path(name))) {
+					BOOST_LOG_TRIVIAL(error) << "Refusing to unzip " << name << ": the entry points outside " << cache_vendor_path << ". Skipping file.";
+					continue;
+				}
 				if (stat.m_uncomp_size > 0) {
 					std::string buffer((size_t)stat.m_uncomp_size, 0);
 					mz_bool res = mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, (void*)buffer.data(), (size_t)stat.m_uncomp_size, 0);

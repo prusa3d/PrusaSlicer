@@ -81,6 +81,16 @@ bool open_zip_writer(mz_zip_archive *zip, const std::string &fname)
 bool close_zip_reader(mz_zip_archive *zip) { return close_zip(zip, true); }
 bool close_zip_writer(mz_zip_archive *zip) { return close_zip(zip, false); }
 
+bool stays_inside_destination(const boost::filesystem::path &entry_path)
+{
+    if (entry_path.empty() || entry_path.has_root_path())
+        return false;
+    for (const boost::filesystem::path &component : entry_path)
+        if (component == "..")
+            return false;
+    return true;
+}
+
 MZ_Archive::MZ_Archive()
 {
     mz_zip_zero_struct(&arch);

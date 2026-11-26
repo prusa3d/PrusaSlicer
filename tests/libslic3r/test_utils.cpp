@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/libslic3r.h"
+#include "libslic3r/miniz_extension.hpp"
 
 SCENARIO("Test fast_round_up()") {
     using namespace Slic3r;
@@ -32,4 +33,34 @@ SCENARIO("Test fast_round_up()") {
     THEN("fast_round_up<int>(-1.51) is -2") {
         REQUIRE(fast_round_up<int>(-1.51) == -2);
     }
+}
+
+TEST_CASE("stays_inside_destination rejects archive entries escaping the destination", "[Utils]") {
+    using Slic3r::stays_inside_destination;
+    using boost::filesystem::path;
+
+    CHECK(stays_inside_destination(path("manifest.json")));
+    CHECK(stays_inside_destination(path("dir/")));
+    CHECK(stays_inside_destination(path("dir/sub/file.ini")));
+    CHECK(stays_inside_destination(path("./file.ini")));
+    CHECK(stays_inside_destination(path("dir/.../file.ini")));
+
+    CHECK_FALSE(stays_inside_destination(path("")));
+    CHECK_FALSE(stays_inside_destination(path("..")));
+    CHECK_FALSE(stays_inside_destination(path("../file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("dir/../../file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("dir/..")));
+    CHECK_FALSE(stays_inside_destination(path("/etc/file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("//server/share/file.ini")));
+#ifdef _WIN32
+    CHECK_FALSE(stays_inside_destination(path("..\\file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("dir\\..\\..\\file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("C:file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("C:\\file.ini")));
+    CHECK_FALSE(stays_inside_destination(path("\\file.ini")));
+#else
+    // Backslash and colon are ordinary file name characters on POSIX.
+    CHECK(stays_inside_destination(path("..\\file.ini")));
+    CHECK(stays_inside_destination(path("C:file.ini")));
+#endif
 }

@@ -7,6 +7,7 @@
 
 #include <string>
 #include <miniz.h>
+#include <boost/filesystem/path.hpp>
 
 namespace Slic3r {
 
@@ -14,6 +15,11 @@ bool open_zip_reader(mz_zip_archive *zip, const std::string &fname_utf8);
 bool open_zip_writer(mz_zip_archive *zip, const std::string &fname_utf8);
 bool close_zip_reader(mz_zip_archive *zip);
 bool close_zip_writer(mz_zip_archive *zip);
+
+// Whether a relative path taken from an archive entry stays inside the directory it is appended
+// to, i.e. it is neither absolute nor rooted (e.g. "/a", "C:a", "\\a" on Windows) and contains
+// no ".." component. Check the same path object that is then appended to the destination.
+bool stays_inside_destination(const boost::filesystem::path &entry_path);
 
 class MZ_Archive {
 public:
