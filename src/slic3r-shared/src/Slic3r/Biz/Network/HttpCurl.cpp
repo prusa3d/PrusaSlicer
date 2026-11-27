@@ -23,7 +23,6 @@ namespace Slic3r::Biz::Network {
 
 struct CurlGlobalInit
 {
-    static std::unique_ptr<CurlGlobalInit> instance;
     std::string message;
 
     CurlGlobalInit()
@@ -94,8 +93,6 @@ struct CurlGlobalInit
         ::curl_global_cleanup();
     }
 };
-
-std::unique_ptr<CurlGlobalInit> CurlGlobalInit::instance;
 
 constexpr int DEFAULT_TIMEOUT_CONNECT = 10;
 constexpr int DEFAULT_TIMEOUT_MAX     = 0;
@@ -996,10 +993,8 @@ bool HttpCurl::ca_file_supported()
 
 std::string HttpCurl::tls_global_init()
 {
-    if (!CurlGlobalInit::instance)
-        CurlGlobalInit::instance = std::make_unique<CurlGlobalInit>();
-
-    return CurlGlobalInit::instance->message;
+    static const CurlGlobalInit instance;
+    return instance.message;
 }
 
 std::string HttpCurl::tls_system_cert_store()
