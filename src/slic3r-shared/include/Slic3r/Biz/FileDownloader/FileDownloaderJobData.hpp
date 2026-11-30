@@ -1,8 +1,12 @@
 #pragma once
 
 #include <boost/filesystem/path.hpp>
+#include <jthread/JThread.hpp>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace Slic3r::Biz::FileDownloader {
 
@@ -37,6 +41,29 @@ struct FileDownloaderJobProgressPayload
     FileDownloaderTagPtr tag;
 };
 
+/**
+ * @brief Makes a download send the token of an account. Only a file URL of server_url gets the
+ * token, any other is refused. Both functions are called on the job thread.
+ */
+struct FileDownloaderAuthorization
+{
+    std::string server_url;
+    std::function<std::string(JThread::StopToken)> current_access_token;
+    std::function<void(const std::string& access_token)> on_unauthorized;
+
+    std::string bearer_token(JThread::StopToken stop_token) const
+    {
+        return current_access_token ? current_access_token(stop_token) : std::string();
+    }
+
+    void report_unauthorized(unsigned status, const std::string& refused_token) const
+    {
+        if (status == 401 && on_unauthorized) {
+            on_unauthorized(refused_token);
+        }
+    }
+};
+
 struct FileDownloaderJobInput
 {
     std::string file_name;
@@ -45,7 +72,8 @@ struct FileDownloaderJobInput
     std::string project_url;
     std::string image_url;
     size_t load_count {0};
-    
+    std::optional<FileDownloaderAuthorization> authorization;
+
     FileDownloaderJobInput() = default; 
     ~FileDownloaderJobInput() = default;
     FileDownloaderJobInput(const FileDownloaderJobInput& other) = default; 

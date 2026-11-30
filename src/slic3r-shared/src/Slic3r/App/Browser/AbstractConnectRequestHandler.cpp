@@ -46,6 +46,7 @@ AbstractConnectRequestHandler::AbstractConnectRequestHandler(
     m_actions["LOG_IN_IN_BROWSER"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_log_in_in_browser, this, std::placeholders::_1);
     m_actions["UNSUPPORTED_WEBVIEW"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_unsupported_webview, this, std::placeholders::_1);
     m_actions["OPEN_CONNECT_IN_BROWSER"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_open_connect_in_browser, this, std::placeholders::_1);
+    m_actions["REQUEST_FILE_DOWNLOAD"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_request_file_download, this, std::placeholders::_1);
 }
 
 std::string AbstractConnectRequestHandler::get_engine_check_script() const
@@ -112,6 +113,12 @@ std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_actio
 
 std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_action_open_connect_in_browser(const std::string& message_data)
 {
+    return {};
+}
+
+std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_action_request_file_download(const std::string& message_data)
+{
+    SPDLOG_WARN("This view does not download files of Connect.");
     return {};
 }
 

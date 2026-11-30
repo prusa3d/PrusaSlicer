@@ -639,7 +639,17 @@ void MainFrame::init_printers_page(Biz::ProjectInteractor& project_interactor)
     WX::WebView::AbstractWebViewPanel* webview_panel = WebView::new_web_view_panel(
         m_left_bar,
         static_cast<int>(LeftBarTabs::Printers),
-        App::Browser::make_connect_page_logic(project_interactor),
+        App::Browser::make_connect_page_logic(
+            project_interactor,
+            []()
+            {
+                const AppServices& services = AppServices::instance();
+                return App::Browser::make_web_notification_style(
+                    services.theme(),
+                    services.app_config().get<int>("font_size")
+                );
+            }
+        ),
         false
     );
     project_interactor.user_account_interactor().add_listener<Biz::UserAccount::IUserAccountListener>(webview_panel);

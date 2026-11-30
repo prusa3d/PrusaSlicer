@@ -12,14 +12,19 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <utility>
 
 namespace Slic3r::App::Browser {
 
-BrowserLogicConnectPage::BrowserLogicConnectPage(Biz::ProjectInteractor& project_interactor) :
+BrowserLogicConnectPage::BrowserLogicConnectPage(
+    Biz::ProjectInteractor& project_interactor,
+    WebNotificationStyleProvider notification_style_provider
+) :
     AbstractConnectPageLogic(
         project_interactor,
         Biz::Network::ServiceConfig::instance().connect_page_url(),
-        std::make_unique<ConnectTokenAuth>()
+        std::make_unique<ConnectTokenAuth>(),
+        std::move(notification_style_provider)
     )
 {
     m_service_switch.add_actions(m_actions);

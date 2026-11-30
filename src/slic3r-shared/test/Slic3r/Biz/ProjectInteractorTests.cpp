@@ -766,6 +766,36 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     ConnectSelectPrinterFixture,
+    "A Connect file download request for another server is reported and not started",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const std::shared_ptr<size_t> request_count = std::make_shared<size_t>(0);
+    Slic3r::Biz::Network::MockHttpProvider::get().set_create_fn(
+        [request_count](
+            Slic3r::Biz::Network::IHttp::RequestMethod,
+            const std::string& url,
+            Slic3r::Biz::Network::IHttp::RetryFn retry_fn
+        )
+        {
+            ++*request_count;
+            return std::make_unique<Slic3r::Biz::Network::MockHttp>(url, std::move(retry_fn));
+        }
+    );
+
+    const std::optional<std::string> started = connect_message_handler().handle_file_download_message(
+        R"({"action":"REQUEST_FILE_DOWNLOAD","name":"part.bgcode","url":"https://evil.example/part.bgcode"})",
+        "https://connect.prusa3d.com"
+    );
+    dispatcher.dispatch_enqueued();
+
+    CHECK_FALSE(started.has_value());
+    CHECK(errors.size() == 1);
+    CHECK(*request_count == 0);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
     "Connect physical printer is compatible with the printer config it selected",
     "[ProjectInteractor][PhysicalPrinter]"
 )

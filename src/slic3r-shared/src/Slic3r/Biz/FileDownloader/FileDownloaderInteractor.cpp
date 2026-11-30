@@ -5,6 +5,7 @@
 #include "Slic3r/Biz/Platform/IAppConfigProvider.hpp"
 #include "Slic3r/Biz/AppInstance/AppInstanceUtils.hpp"
 #include "Slic3r/Biz/Network/IHttp.hpp"
+#include "Slic3r/Biz/Network/Url.hpp"
 #include "Slic3r/Log.hpp"
 #include <fmt/format.h>
 
@@ -42,10 +43,22 @@ std::string filename_from_url(const std::string& url)
 bool validate_and_complete_input(FileDownloaderJobInput& input)
 {
     const std::string& escaped_url = input.file_url;
-    
+    const bool authorized          = input.authorization.has_value();
+
+    if (authorized
+        && !Network::url_belongs_to_server(escaped_url, input.authorization->server_url))
+    {
+        SPDLOG_ERROR(
+            "Download won't start. Download URL doesn't belong to the server of its authorization : {}",
+            Network::url_without_query(escaped_url)
+        );
+        return {};
+    }
+
     constexpr std::string_view prefix = "https://";
     if (
-         !escaped_url.starts_with(prefix)
+         !authorized
+         && !escaped_url.starts_with(prefix)
 #if !defined(NDEBUG) || defined(SLIC3R_ALLOW_LOCALHOST_SERVICES)
          && !escaped_url.starts_with("http://localhost")
 #endif
@@ -60,7 +73,7 @@ bool validate_and_complete_input(FileDownloaderJobInput& input)
     }
 
     // subdomain check
-    if (!is_any_subdomain(
+    if (!authorized && !is_any_subdomain(
             escaped_url,
             {
                 "prusa.com",

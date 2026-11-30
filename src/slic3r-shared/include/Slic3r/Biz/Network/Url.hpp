@@ -53,7 +53,8 @@ std::optional<UrlParts> parse_url(std::string_view url);
  * Scheme, host and port are compared as parsed (case insensitive, default ports filled in). The
  * path of the URL must be the path of the server URL or continue it with a new segment
  * ("https://a/x" covers "https://a/x/y" and "https://a/x?q", not "https://a/xy"); paths are case
- * sensitive. Trailing slashes of the server URL are ignored.
+ * sensitive. Trailing slashes of the server URL are ignored. A URL with a "." or ".." path
+ * segment, also percent-encoded, belongs to no server: a request would leave the compared path.
  */
 bool url_belongs_to_server(std::string_view url, std::string_view server_url);
 
@@ -65,5 +66,8 @@ bool url_belongs_to_server(std::string_view url, std::string_view server_url);
  * @return Empty when the reference is empty or cannot be resolved against the base.
  */
 std::string resolve_url(std::string_view reference, std::string_view base_url);
+
+/** @brief The URL up to its query and fragment, which may hold secrets and must not be logged. */
+std::string url_without_query(std::string_view url);
 
 } // namespace Slic3r::Biz::Network

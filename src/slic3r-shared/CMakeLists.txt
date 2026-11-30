@@ -483,6 +483,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Browser/ConnectNavigationLock.cpp
         include/Slic3r/App/Browser/AbstractConnectPageLogic.hpp
         src/Slic3r/App/Browser/AbstractConnectPageLogic.cpp
+        include/Slic3r/App/Browser/WebNotification.hpp
+        src/Slic3r/App/Browser/WebNotification.cpp
         include/Slic3r/App/Browser/BrowserLogicConnectPage.hpp
         src/Slic3r/App/Browser/BrowserLogicConnectPage.cpp
         include/Slic3r/App/Browser/BrowserLogicConnectLocalPage.hpp
@@ -1078,6 +1080,8 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/Biz/Connect/IConnectHandlerListener.hpp
         include/Slic3r/Biz/Connect/ConnectMessageHandler.hpp
         src/Slic3r/Biz/Connect/ConnectMessageHandler.cpp
+        include/Slic3r/Biz/Connect/ConnectFileDownloadRequest.hpp
+        src/Slic3r/Biz/Connect/ConnectFileDownloadRequest.cpp
 
         include/Slic3r/Biz/ConnectPrinter/ConnectPrinter.hpp
         src/Slic3r/Biz/ConnectPrinter/ConnectPrinter.cpp
@@ -1708,6 +1712,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Browser/BrowserCookieTests.cpp
             test/Slic3r/App/Browser/ConnectPageAuthTests.cpp
             test/Slic3r/App/Browser/ConnectNavigationLockTests.cpp
+            test/Slic3r/App/Browser/WebNotificationTests.cpp
             test/Slic3r/App/OpenFiles/OpenFilesDialogModelTests.cpp
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp
@@ -1765,6 +1770,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Scene/MeshErrorsTests.cpp
             test/Slic3r/Biz/ObjectList/ObjectListSelectionTests.cpp
             test/Slic3r/Biz/FileDownloader/FileDownloaderJobTests.cpp
+            test/Slic3r/Biz/Connect/ConnectFileDownloadRequestTests.cpp
             test/Slic3r/Biz/ObservableListSortFilterTests.cpp
             test/Slic3r/Biz/ObservableListTransformerTests.cpp
             test/Slic3r/Biz/ObservableListSearcherTests.cpp

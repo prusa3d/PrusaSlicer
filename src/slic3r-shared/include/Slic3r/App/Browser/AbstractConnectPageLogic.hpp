@@ -3,6 +3,7 @@
 #include "Slic3r/App/Browser/AbstractBrowserLogic.hpp"
 #include "Slic3r/App/Browser/AbstractConnectRequestHandler.hpp"
 #include "Slic3r/App/Browser/ConnectNavigationLock.hpp"
+#include "Slic3r/App/Browser/WebNotification.hpp"
 
 #include <memory>
 #include <optional>
@@ -27,7 +28,8 @@ public:
     AbstractConnectPageLogic(
         Biz::ProjectInteractor& project_interactor,
         const std::string& connect_page_url,
-        std::unique_ptr<IConnectPageAuth> page_auth
+        std::unique_ptr<IConnectPageAuth> page_auth,
+        WebNotificationStyleProvider notification_style_provider
     );
 
     std::string access_token() override;
@@ -61,6 +63,7 @@ protected:
     std::vector<BrowserLogicCommand> on_connect_action_log_in_in_browser(const std::string& message_data) override;
     std::vector<BrowserLogicCommand> on_connect_action_unsupported_webview(const std::string& message_data) override;
     std::vector<BrowserLogicCommand> on_connect_action_open_connect_in_browser(const std::string& message_data) override;
+    std::vector<BrowserLogicCommand> on_connect_action_request_file_download(const std::string& message_data) override;
 
     /** @brief Commands loading `url`, a page of the service, for the signed-in person. */
     virtual void emplace_load_connect_page_commands(
@@ -131,7 +134,11 @@ private:
     );
     void emplace_load_unsupported_page_commands(std::vector<BrowserLogicCommand>& res);
     void emplace_define_css_commands(std::vector<BrowserLogicCommand>& res);
+    std::vector<BrowserLogicCommand> download_started_notification_commands(
+        const std::string& file_name
+    );
 
+    WebNotificationStyleProvider m_notification_style_provider;
     bool m_styles_defined{false};
     ConnectNavigationLock m_navigation_lock;
     bool m_load_default_url{true};
@@ -143,7 +150,9 @@ private:
  * @brief The logic of the Connect tab for the current service: Prusa Connect, or the Prusa
  * Connect Local server of the Connect Local. The tab is created again when the service changes.
  */
-std::unique_ptr<AbstractBrowserLogic>
-make_connect_page_logic(Biz::ProjectInteractor& project_interactor);
+std::unique_ptr<AbstractBrowserLogic> make_connect_page_logic(
+    Biz::ProjectInteractor& project_interactor,
+    WebNotificationStyleProvider notification_style_provider
+);
 
 } // namespace Slic3r::App::Browser
