@@ -971,11 +971,10 @@ TEST_CASE("PresetUpdater leaves no staged download behind when an install is can
     listener.reset();
     const PresetUpdater::JobId canceled =
         fx.interactor().perform_reconfigurations(reconfigurations, true);
-    std::this_thread::sleep_for(100ms);
+    REQUIRE(fx.pump([&manifest_seen]() { return manifest_seen.load(); }));
     fx.interactor().on_notification_cancel();
 
     REQUIRE(fx.wait_for_job(listener, canceled));
-    CHECK(manifest_seen.load());
     CHECK(listener.state_of(canceled) == PresetUpdater::JobState::Canceled);
     CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / k_vendor_name / "vendor.yaml"));
     CHECK(fs::is_empty(Slic3r::updater_staging_dir()));
