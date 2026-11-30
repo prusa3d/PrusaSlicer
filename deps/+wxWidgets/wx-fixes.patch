@@ -69,7 +69,7 @@ diff --color -urN wxWidgets-323a465e577e03f330e2e6a4c78e564d125340cb/build/cmake
 +    {
 +    public:
 +        wxCNumericLocaleForAlert()
-+            : m_new(newlocale(LC_NUMERIC_MASK, "C", duplocale(LC_GLOBAL_LOCALE)))
++            : m_new(newlocale(LC_NUMERIC_MASK, "C", uselocale((locale_t)0)))
 +            , m_old(m_new ? uselocale(m_new) : (locale_t)0)
 +        {
 +        }
@@ -101,12 +101,3 @@ diff --color -urN wxWidgets-323a465e577e03f330e2e6a4c78e564d125340cb/build/cmake
          
          OSXEndModalDialog();
  
-@@ -189,6 +223,8 @@
-         NSAlert* alert = (NSAlert*)ConstructNSAlert();
-         
-         NSWindow* nativeParent = parentWindow->GetWXWindow();
-+        // Only the initial layout is covered here, see wxCNumericLocaleForAlert.
-+        wxCNumericLocaleForAlert numericLocale;
-         [alert beginSheetModalForWindow:nativeParent  completionHandler:
-          ^(NSModalResponse returnCode)
-         {
