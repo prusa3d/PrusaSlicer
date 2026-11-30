@@ -11,6 +11,7 @@ SpinButton::SpinButton(ImGuiDir dir) :
 {
     // There is no reason to have invalid arrows
     ASSERT(m_dir != ImGuiDir_None && m_dir != ImGuiDir_COUNT);
+    set_tab_stop(false);
 }
 
 void SpinButton::render(const Vec2f& pos, const Vec2f& size)

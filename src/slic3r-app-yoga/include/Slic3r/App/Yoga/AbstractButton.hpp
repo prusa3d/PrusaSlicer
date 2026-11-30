@@ -67,6 +67,9 @@ public:
     bool allow_overlap() const;
     void set_allow_overlap(bool allow_overlap);
 
+    /// @brief Sets whether Tab navigation stops on this button.
+    void set_tab_stop(bool tab_stop);
+
     ImGuiMouseCursor cursor() const;
     void set_cursor(ImGuiMouseCursor cursor);
 
@@ -130,6 +133,7 @@ private:
     bool m_pressed_primary   = false;
     bool m_pressed_secondary = false;
     bool m_allow_overlap     = false;
+    bool m_tab_stop          = true;
 
     // DnD
     bool m_draggable          = false;

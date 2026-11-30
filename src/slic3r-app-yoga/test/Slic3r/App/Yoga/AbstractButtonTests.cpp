@@ -21,6 +21,13 @@ static AbstractButton* make_button(YogaComponentFixture& f)
     return btn;
 }
 
+// Helper: give the window keyboard focus by clicking its empty area, so that Tab starts navigating.
+static void focus_window(YogaComponentFixture& f)
+{
+    f.render();
+    f.simulate_click(pos_out_x, pos_out_y);
+}
+
 TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: action callback fires on left click")
 {
     AbstractButton* btn = make_button(*this);
@@ -204,4 +211,83 @@ TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: action fires on keyboard
     btn->set_enabled(false);
     key_tap(ImGuiKey_Enter);
     REQUIRE(call_count == 3);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: Enter and Space press the navigated button")
+{
+    AbstractButton* btn = make_button(*this);
+    btn->set_checkable(true);
+
+    int action_count                  = 0;
+    int secondary_count               = 0;
+    btn->callbacks().action           = [&] { ++action_count; };
+    btn->callbacks().secondary_action = [&] { ++secondary_count; };
+
+    focus_window(*this);
+    key_tap(ImGuiKey_Tab);
+
+    key_tap(ImGuiKey_Enter);
+    REQUIRE(action_count == 1);
+    REQUIRE(btn->checked());
+
+    key_tap(ImGuiKey_Space);
+    REQUIRE(action_count == 2);
+    REQUIRE_FALSE(btn->checked());
+    REQUIRE(secondary_count == 0);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: Enter does not press a disabled button")
+{
+    AbstractButton* btn = make_button(*this);
+
+    int call_count          = 0;
+    btn->callbacks().action = [&] { ++call_count; };
+
+    focus_window(*this);
+    key_tap(ImGuiKey_Tab);
+    btn->set_enabled(false);
+    key_tap(ImGuiKey_Enter);
+
+    REQUIRE(call_count == 0);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: Tab skips a button without tab stop")
+{
+    AbstractButton* skipped = make_button(*this);
+    AbstractButton* target  = make_button(*this);
+    skipped->set_tab_stop(false);
+
+    int skipped_count           = 0;
+    int target_count            = 0;
+    skipped->callbacks().action = [&] { ++skipped_count; };
+    target->callbacks().action  = [&] { ++target_count; };
+
+    focus_window(*this);
+    key_tap(ImGuiKey_Tab);
+    key_tap(ImGuiKey_Enter);
+
+    REQUIRE(skipped_count == 0);
+    REQUIRE(target_count == 1);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: Tab stops at buttons in order")
+{
+    AbstractButton* first  = make_button(*this);
+    AbstractButton* second = make_button(*this);
+
+    int first_count            = 0;
+    int second_count           = 0;
+    first->callbacks().action  = [&] { ++first_count; };
+    second->callbacks().action = [&] { ++second_count; };
+
+    focus_window(*this);
+    key_tap(ImGuiKey_Tab);
+    key_tap(ImGuiKey_Enter);
+    REQUIRE(first_count == 1);
+    REQUIRE(second_count == 0);
+
+    key_tap(ImGuiKey_Tab);
+    key_tap(ImGuiKey_Enter);
+    REQUIRE(first_count == 1);
+    REQUIRE(second_count == 1);
 }

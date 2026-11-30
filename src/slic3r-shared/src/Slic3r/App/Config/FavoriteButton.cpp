@@ -8,6 +8,7 @@ namespace Slic3r::App {
 FavoriteButton::FavoriteButton() : LayoutButton(std::string(), Render::Icon::Star)
 {
     set_object_name("FavoriteButton");
+    set_tab_stop(false);
     set_min_width(16);
     set_min_height(16);
     set_content_padding(0.f);

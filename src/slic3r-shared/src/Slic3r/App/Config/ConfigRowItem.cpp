@@ -58,6 +58,7 @@ ConfigRowItem::ConfigRowItem(
     m_revert_button->set_width(20);
     m_revert_button->set_height(20);
     m_revert_button->set_flex_shrink(0.f);
+    m_revert_button->set_tab_stop(false);
     m_revert_button->callbacks().action = [this]()
     { m_cb_setter.discard_item_changes(*m_state, m_cbi_index); };
 

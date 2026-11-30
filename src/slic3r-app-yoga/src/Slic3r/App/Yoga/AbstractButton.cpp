@@ -64,7 +64,9 @@ void AbstractButton::render(const Vec2f& pos, const Vec2f& size)
     const bool was_drag_source_active = m_drag_source_active;
     bool was_rendered                 = false;
 
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, !m_tab_stop);
     bool pressed = ImGui::InvisibleButton("##btn", to_im(size.cwiseMax(10)), m_flags);
+    ImGui::PopItemFlag();
     const bool nav_pressed = pressed && GImGui->NavActivateDownId == ImGui::GetItemID();
     bool hovered = ImGui::IsItemHovered() && ImGui::IsItemVisible();
     bool held    = ImGui::IsItemActive();
@@ -386,6 +388,11 @@ bool AbstractButton::allow_overlap() const
 void AbstractButton::set_allow_overlap(bool allow_overlap)
 {
     m_allow_overlap = allow_overlap;
+}
+
+void AbstractButton::set_tab_stop(bool tab_stop)
+{
+    m_tab_stop = tab_stop;
 }
 
 void AbstractButton::checked_updated_internal() {}

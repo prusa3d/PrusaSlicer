@@ -5,6 +5,7 @@ namespace Slic3r::App {
 ConfigRowItemLabel::ConfigRowItemLabel(const std::string& label)
     : m_label_color(m_theme->color_imgui(Platform::Color::Text))
 {
+    set_tab_stop(false);
     m_text = emplace_back<Yoga::StrikethroughText>(label);
     m_text->set_wrap_mode(Yoga::Text::WrapMode::WrapElide);
     m_text->set_width_percent(100);

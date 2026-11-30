@@ -4,6 +4,7 @@
 #include <utility>
 
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 #include <imgui/backends/imgui_impl_opengl3.h>
 
 #include <Slic3r/App/Render/Context.hpp>
@@ -315,10 +316,15 @@ void AbstractRenderCanvas::emit_enqueued_events()
 {
     ZoneScoped;
 
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO& io                    = ImGui::GetIO();
+    const bool imgui_owns_tab      = io.WantTextInput || io.NavVisible;
+    GImGui->ConfigNavEnableTabbing = imgui_owns_tab;
     if (!io.WantTextInput) {
-        for (const auto& e : m_enqueued_keyboard_events)
-            emit_keyboard(e);
+        for (const auto& e : m_enqueued_keyboard_events) {
+            if (!imgui_owns_tab || e.code() != KeyCode::Tab) {
+                emit_keyboard(e);
+            }
+        }
     }
     m_enqueued_keyboard_events.clear();
 
