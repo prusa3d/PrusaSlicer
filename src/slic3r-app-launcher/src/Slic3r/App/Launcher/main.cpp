@@ -44,7 +44,8 @@ extern "C" {
     {
         return "leak:libfontconfig\n" // FontConfig looks like it leaks, but it doesn't.
                "leak:libglib-2.0.so\n"
-               "leak:TPrsStd_DriverTable::Get\n"; // OpenCASCADE singleton, not a real leak.
+               "leak:TPrsStd_DriverTable::Get\n" // OpenCASCADE singleton, not a real leak.
+               "leak:wxGLCanvasEGL::InitConfig\n"; // wxWidgets never calls eglTerminate.
     }
 }
 
