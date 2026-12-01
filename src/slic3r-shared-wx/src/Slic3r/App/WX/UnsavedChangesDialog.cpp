@@ -44,7 +44,7 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     const Biz::Preset::PresetInteractor& preset_interactor,
     bool new_printer_has_multiple_extruders,
     bool can_cancel,
-    bool allow_save
+    bool can_save
 ) :
     wxDialog(
         wxTheApp->GetTopWindow(),
@@ -63,7 +63,7 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     m_preset_interactor(preset_interactor),
     m_new_printer_has_multiple_extruders(new_printer_has_multiple_extruders),
     m_can_cancel(can_cancel),
-    m_allow_save(allow_save)
+    m_can_save(can_save)
 {
     if (!m_can_cancel) {
         // Neither Esc nor the window manager (e.g. Alt+F4) may cancel the dialog.
@@ -242,7 +242,7 @@ void UnsavedChangesDialog::add_buttons(wxBoxSizer* buttons)
     // The non-cancelable dialog is shown when the presets are already switched, so there is
     // no modified preset to save anymore: neither "Save" nor "Cancel" is offered.
     if (m_can_cancel) {
-        if (m_allow_save) {
+        if (m_can_save) {
             // "Save" button
             add_btn(
                 &m_save_btn,

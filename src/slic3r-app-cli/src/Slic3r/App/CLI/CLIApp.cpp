@@ -161,7 +161,7 @@ public:
         const PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders,
         bool can_cancel,
-        bool allow_save
+        bool can_save
     ) override
     {
         // No user to ask. With can_cancel == false, the empty result means that the unsaved

@@ -93,7 +93,7 @@ public:
         const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders = false,
         bool can_cancel                         = true,
-        bool allow_save                         = true
+        bool can_save                           = true
     ) override;
     std::string show_save_dialog(
         Domain::Preset::PresetKind kind,

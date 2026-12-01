@@ -22,15 +22,15 @@ namespace PresetSelectionCheck {
 using Preset::filter_diff_keys;
 
 /**
- * @param allow_save  False if the unsaved changes dialog doesn't offer saving of the changes,
- *                    e.g. when the selected preset is going to be removed.
+ * @param can_save  False if the unsaved changes dialog doesn't offer saving of the changes,
+ *                  e.g. when the selected preset is going to be removed.
  * @return False if the user canceled the switch.
  */
 bool can_select_printer_preset(
     PresetInteractor& preset_interactor,
     const std::string& printer_hw_config_id,
     const std::string& printer_preset_id,
-    bool allow_save = true
+    bool can_save = true
 );
 
 /**
@@ -56,11 +56,11 @@ bool can_select_external_printer_config(
     const PreferredMaterialTypes& material_types = {}
 );
 
-/** @param allow_save  The same as for can_select_printer_preset(). */
+/** @param can_save  The same as for can_select_printer_preset(). */
 bool can_select_print_preset(
     PresetInteractor& preset_interactor,
     const std::string& id,
-    bool allow_save = true
+    bool can_save = true
 );
 
 bool can_select_tool_print_preset(
@@ -69,25 +69,25 @@ bool can_select_tool_print_preset(
     const std::string& id
 );
 
-/** @param allow_save  The same as for can_select_printer_preset(). */
+/** @param can_save  The same as for can_select_printer_preset(). */
 bool can_select_material_preset(
     PresetInteractor& preset_interactor,
     size_t material_index,
     const std::string& id,
-    bool allow_save = true
+    bool can_save = true
 );
 
 /**
  * @brief Checks unsaved changes before material presets of several slots are switched at once.
  * A single unsaved changes dialog is shown for all of them.
  * @param material_ids  New material preset id per material slot index.
- * @param allow_save    The same as for can_select_printer_preset().
+ * @param can_save      The same as for can_select_printer_preset().
  * @return False if the user canceled the switch.
  */
 bool can_select_material_presets(
     PresetInteractor& preset_interactor,
     const std::map<size_t, std::string>& material_ids,
-    bool allow_save = true
+    bool can_save = true
 );
 
 /**

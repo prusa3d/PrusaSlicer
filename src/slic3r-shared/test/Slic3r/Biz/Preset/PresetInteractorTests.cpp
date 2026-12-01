@@ -56,12 +56,12 @@ public:
         const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders = false,
         bool can_cancel                         = true,
-        bool allow_save                         = true
+        bool can_save                           = true
     ) override
     {
         ++unsaved_changes_dialog_calls;
         last_dialog_can_cancel = can_cancel;
-        last_allow_save = allow_save;
+        last_dialog_can_save = can_save;
         PresetsSwitchStates ret;
         std::visit(
             Slic3r::Domain::overloaded{
@@ -169,7 +169,7 @@ public:
     Slic3r::Biz::Preset::PresetDiffOperation operation = Slic3r::Biz::Preset::PresetDiffOperation::Save;
     size_t unsaved_changes_dialog_calls{0};
     bool last_dialog_can_cancel{true};
-    bool last_allow_save{true};
+    bool last_dialog_can_save{true};
     std::string new_name{"test"};
     NamesPerKindMap new_print_tool_names = {
         {Slic3r::Domain::Preset::PresetKind::FdmPrint, {"print_test"}},
@@ -559,7 +559,7 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Removing a user print preset s
         REQUIRE(remove_user_preset(preset_interactor, PresetKind::FdmPrint, 0));
         CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 1);
         // The changes can't be saved, they would be removed together with the preset.
-        CHECK(!preset_dialog_manager.last_allow_save);
+        CHECK(!preset_dialog_manager.last_dialog_can_save);
         // The removal can still be canceled.
         CHECK(preset_dialog_manager.last_dialog_can_cancel);
     }
@@ -806,7 +806,7 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Removing a user print preset o
 
     // The unsaved changes of the print preset are resolved, not the ones of the material.
     CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == dialog_calls + 1);
-    CHECK(!preset_dialog_manager.last_allow_save);
+    CHECK(!preset_dialog_manager.last_dialog_can_save);
     CHECK(!preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
     CHECK(selected_preset.print.id == system_print_id);
     CHECK(
