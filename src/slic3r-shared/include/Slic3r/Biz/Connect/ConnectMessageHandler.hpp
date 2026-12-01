@@ -32,6 +32,12 @@ class FileDownloaderInteractor;
 
 namespace Slic3r::Biz::Connect {
 
+struct ConnectFileDownload
+{
+    std::string job_name;
+    std::string file_name;
+};
+
 class ConnectMessageHandler : public WithListeners<IConnectHandlerListener>
 {
 public:
@@ -48,10 +54,10 @@ public:
 
     /**
      * @brief Downloads the file of a REQUEST_FILE_DOWNLOAD message with the token of the account.
-     * Only a file of server_url is downloaded. Returns the file name the page gave when the
-     * download was started.
+     * Only a file of server_url is downloaded. Returns the name of the download job in the job
+     * manager and the file name the page gave when the download was started.
      */
-    std::optional<std::string> handle_file_download_message(
+    std::optional<ConnectFileDownload> handle_file_download_message(
         const std::string& message_json,
         const std::string& server_url
     );

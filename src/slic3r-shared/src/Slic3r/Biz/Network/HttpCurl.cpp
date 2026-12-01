@@ -365,6 +365,7 @@ void HttpCurl::perform_sync(const HttpRetryOpt& retry_opts)
     );
 
     ::curl_easy_setopt(m_curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
+    ::curl_easy_setopt(m_curl.get(), CURLOPT_UNRESTRICTED_AUTH, 0L);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_WRITEFUNCTION, writecb);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_WRITEDATA, static_cast<void*>(this));

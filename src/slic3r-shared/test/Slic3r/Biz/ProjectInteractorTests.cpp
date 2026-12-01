@@ -783,10 +783,11 @@ TEST_CASE_METHOD(
         }
     );
 
-    const std::optional<std::string> started = connect_message_handler().handle_file_download_message(
-        R"({"action":"REQUEST_FILE_DOWNLOAD","name":"part.bgcode","url":"https://evil.example/part.bgcode"})",
-        "https://connect.prusa3d.com"
-    );
+    const std::optional<Slic3r::Biz::Connect::ConnectFileDownload> started =
+        connect_message_handler().handle_file_download_message(
+            R"({"action":"REQUEST_FILE_DOWNLOAD","name":"part.bgcode","url":"https://evil.example/part.bgcode"})",
+            "https://connect.prusa3d.com"
+        );
     dispatcher.dispatch_enqueued();
 
     CHECK_FALSE(started.has_value());

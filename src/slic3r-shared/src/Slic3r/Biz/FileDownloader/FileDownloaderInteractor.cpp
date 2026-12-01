@@ -190,9 +190,10 @@ void FileDownloaderInteractor::
         
 }
 
-void FileDownloaderInteractor::init_multi_job(FileDownloaderMultiTicket ticket)
+std::string FileDownloaderInteractor::init_multi_job(FileDownloaderMultiTicket ticket)
 {
     size_t id = get_next_id();
+    const std::string job_name = "file_download" + std::to_string(id);
     auto peform_job_wrapper = [id, ticket](
                                   Biz::JThread::StopToken stop_token,
                                   Biz::Platform::IMainThreadDispatcher& dis,
@@ -229,7 +230,7 @@ void FileDownloaderInteractor::init_multi_job(FileDownloaderMultiTicket ticket)
 
     Platform::JobManager::JobManager& job_manager =
         Platform::PlatformServices::instance().job_manager();
-    job_manager.create_job("file_download" + std::to_string(id), peform_job_wrapper)
+    job_manager.create_job(job_name, peform_job_wrapper)
         .on_result(
             [this](MultiFileDownloaderJobData job_data)
             {
@@ -269,5 +270,6 @@ void FileDownloaderInteractor::init_multi_job(FileDownloaderMultiTicket ticket)
             }
         )
         .start();
+    return job_name;
 }
 } // namespace Slic3r::Biz::FileDownloader

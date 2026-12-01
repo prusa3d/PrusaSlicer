@@ -97,7 +97,7 @@ void ConnectMessageHandler::do_select_printer_from_connect(const std::string& uu
     m_last_printer_json = printer->json;
 }
 
-std::optional<std::string> ConnectMessageHandler::handle_file_download_message(
+std::optional<ConnectFileDownload> ConnectMessageHandler::handle_file_download_message(
     const std::string& message_json,
     const std::string& server_url
 )
@@ -138,8 +138,10 @@ std::optional<std::string> ConnectMessageHandler::handle_file_download_message(
 
     FileDownloader::FileDownloaderMultiTicket ticket;
     ticket.jobs.push_back(std::move(input));
-    m_file_downloader_interactor.init_multi_job(std::move(ticket));
-    return std::move(request->name);
+    return ConnectFileDownload{
+        .job_name  = m_file_downloader_interactor.init_multi_job(std::move(ticket)),
+        .file_name = std::move(request->name),
+    };
 }
 
 std::string ConnectMessageHandler::uuid_for_upload()

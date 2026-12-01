@@ -1713,6 +1713,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Browser/ConnectPageAuthTests.cpp
             test/Slic3r/App/Browser/ConnectNavigationLockTests.cpp
             test/Slic3r/App/Browser/WebNotificationTests.cpp
+            test/Slic3r/App/Browser/ConnectDownloadNotificationTests.cpp
             test/Slic3r/App/OpenFiles/OpenFilesDialogModelTests.cpp
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp

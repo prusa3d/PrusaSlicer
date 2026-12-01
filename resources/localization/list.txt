@@ -32,6 +32,7 @@ src/slic3r-shared/src/Slic3r/App/AboutDialog.cpp
 src/slic3r-shared/src/Slic3r/App/AccountServiceSwitcher.cpp
 src/slic3r-shared/src/Slic3r/App/AddPrinterPanel.cpp
 src/slic3r-shared/src/Slic3r/App/AppConfig.cpp
+src/slic3r-shared/src/Slic3r/App/Browser/AbstractConnectPageLogic.cpp
 src/slic3r-shared/src/Slic3r/App/Browser/BrowserLogicConnectLocalLogIn.cpp
 src/slic3r-shared/src/Slic3r/App/Browser/BrowserLogicConnectLocalPage.cpp
 src/slic3r-shared/src/Slic3r/App/Browser/BrowserLogicConnectPage.cpp
@@ -183,6 +184,7 @@ src/slic3r-shared/src/Slic3r/App/WelcomeDialog.cpp
 src/slic3r-shared/src/Slic3r/App/WipeTowerSettings.cpp
 src/slic3r-shared/src/Slic3r/Biz/Config/BedShape.cpp
 src/slic3r-shared/src/Slic3r/Biz/Config/Legacy/3mf_legacy.cpp
+src/slic3r-shared/src/Slic3r/Biz/Connect/ConnectMessageHandler.cpp
 src/slic3r-shared/src/Slic3r/Biz/Emboss/Emboss.cpp
 src/slic3r-shared/src/Slic3r/Biz/Emboss/TextPresetManager.cpp
 src/slic3r-shared/src/Slic3r/Biz/FileLoadingLogic.cpp
