@@ -27,10 +27,16 @@ else ()
     set(_wx_secretstore "-DwxUSE_SECRETSTORE=ON")
 endif ()
 
+# The patch only touches sources under src/osx, which are compiled on macOS only.
+set(_wx_patch "")
+if (APPLE)
+    set(_wx_patch PATCH_COMMAND COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/wx-osx-fixes.patch)
+endif ()
+
 add_cmake_project(wxWidgets
     URL https://github.com/prusa3d/wxWidgets/archive/5462e7d7cfac645926188443e842171e107b312c.zip
     URL_HASH SHA256=3EBB971DDB45CEEA6D9B965C3D0266F44EDAE71F2A7DAA5D48DB34BD95AA878B
-    PATCH_COMMAND COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/wx-fixes.patch
+    ${_wx_patch}
     CMAKE_ARGS
         "-DCMAKE_DEBUG_POSTFIX:STRING="
         -DwxBUILD_PRECOMP=ON
