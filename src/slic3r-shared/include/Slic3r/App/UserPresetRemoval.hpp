@@ -18,7 +18,7 @@ class Navigator;
  * (Biz::Preset::PresetSelectionCheck::can_remove_user_preset()), it is removed by
  * Biz::Preset::PresetInteractor::remove_user_preset().
  * If the file of the preset contains other presets too, the user is only informed that it
- * can't be removed.
+ * can't be removed. An error is shown if the removal fails.
  */
 void remove_user_preset_with_confirmation(
     Navigator& navigator,

@@ -492,6 +492,8 @@ std::vector<std::string> save_preset(
     }
 
     auto path = IO::preset_path(paths, t.kind, t.name, vendor_id, repo_id);
+    // The preset gets its own file, whichever file the preset it was saved from is stored in.
+    t.user_file = path.string();
     auto node = IO::transform_for_saving(t, system, item_names_to_omit);
     IO::save_transformed_preset_as_user(node, path.string());
 
@@ -1195,11 +1197,11 @@ std::string PresetInteractor::preset_id_after_user_preset_removal(
     return id;
 }
 
-void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index)
+bool PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index)
 {
     if (!is_user_preset_selected(kind, slot_index)) {
         ASSERT(false, "Only a selected user printer, print or material preset can be removed");
-        return;
+        return false;
     }
 
     auto& selected_preset = mutable_selected_printer_preset();
@@ -1216,7 +1218,7 @@ void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
             "Preset \"{}\" is not removed, its file contains other presets too",
             removed.name
         );
-        return;
+        return false;
     }
 
     const std::string id_to_select = preset_id_after_user_preset_removal(kind, slot_index);
@@ -1225,8 +1227,41 @@ void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
             "Preset \"{}\" is not removed, there is no other preset to select",
             removed.name
         );
-        return;
+        return false;
     }
+
+    auto& nodes =
+        m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(removed.kind);
+    const auto root_it = std::ranges::find_if(
+        nodes,
+        [&](const auto& node) { return node.id == removed.root_id; }
+    );
+    ASSERT(root_it != nodes.end(), removed.root_id);
+    if (root_it == nodes.end()) {
+        return false;
+    }
+
+    // The file is removed first: if it fails, nothing is changed and the preset stays selected.
+    // Otherwise the preset would be loaded from the file again at the next start.
+    const boost::filesystem::path path = root_it->user_file.has_value() ?
+        boost::filesystem::path(*root_it->user_file) :
+        IO::preset_path(m_bundle_paths, removed.kind, removed.name, vendor_id, repo_id);
+    boost::system::error_code ec;
+    // A missing file is not an error, there is just nothing to remove.
+    boost::filesystem::remove(path, ec);
+    if (ec) {
+        SPDLOG_ERROR(
+            "Preset \"{}\" is not removed, removing of its file {} failed: {}",
+            removed.name,
+            path.string(),
+            ec.message()
+        );
+        // The unsaved changes were resolved for a switch which doesn't happen.
+        set_unsaved_changes({});
+        return false;
+    }
+    // The evaluated presets aren't changed here, reload_vendor_presets() below re-creates them.
+    nodes.erase(root_it);
 
     const Domain::PrinterTechnology technology = selected_preset.technology();
     const bool is_printer = removed.kind == Domain::Preset::printer_kind(technology);
@@ -1263,33 +1298,8 @@ void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
         }
     }
 
-    // Remove the preset from the bundle and its file. The evaluated presets aren't changed here,
-    // reload_vendor_presets() below re-creates them (the original config boxes cached by
-    // the selection above point into them till then).
-    auto& nodes =
-        m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(removed.kind);
-    const auto root_it = std::ranges::find_if(
-        nodes,
-        [&](const auto& node) { return node.id == removed.root_id; }
-    );
-    ASSERT(root_it != nodes.end(), removed.root_id);
-    if (root_it != nodes.end()) {
-        const boost::filesystem::path path = root_it->user_file.has_value() ?
-            boost::filesystem::path(*root_it->user_file) :
-            IO::preset_path(m_bundle_paths, removed.kind, removed.name, vendor_id, repo_id);
-        nodes.erase(root_it);
-
-        boost::system::error_code ec;
-        if (!boost::filesystem::remove(path, ec) || ec) {
-            SPDLOG_WARN(
-                "Failed to remove file {} of preset \"{}\": {}",
-                path.string(),
-                removed.name,
-                ec.message()
-            );
-        }
-    }
-
+    // The original config boxes cached by the selection above point into the evaluated presets
+    // till they are re-created.
     bag.add(
         [this, is_printer, is_print, vendor_id]
         {
@@ -1316,6 +1326,7 @@ void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
     bag.add([this] { invoke_slicing_input_changed(); });
 
     m_backup_store.invalidate_backup(m_selected_project_id);
+    return true;
 }
 
 void PresetInteractor::reload_vendor_presets(const std::string& vendor_id)
@@ -4257,6 +4268,17 @@ void PresetInteractor::detach_to_runtime_presets(
         preset.origin = PresetOrigin::Runtime;
         return preset;
     };
+    // The presets of a hw config which is stored in the project only (e.g. loaded from a 3mf)
+    // are stored in the runtime presets with their original origin, so they are found there
+    // as runtime ones. Such a preset is not copied, it is marked to be kept by the reload.
+    const auto mark_as_runtime = [](auto& presets, const std::string& id)
+    {
+        const auto it =
+            std::ranges::find_if(presets, [&id](const auto& preset) { return preset.id == id; });
+        if (it != presets.end()) {
+            it->origin = PresetOrigin::Runtime;
+        }
+    };
 
     // The presets below a detached printer (print) preset are evaluated under it in the bundle,
     // so they are removed together with it and have to be detached too.
@@ -4268,22 +4290,22 @@ void PresetInteractor::detach_to_runtime_presets(
     if (detach_printer) {
         const auto [printer, is_runtime] =
             get_printer_preset(project_id, hw_config_id, printer_id);
-        if (!is_runtime
-            && runtime_presets.find_printer_preset_by_id(hw_config_id, printer_id) == nullptr)
-        {
+        if (is_runtime) {
+            mark_as_runtime(runtime_presets.printer.at(hw_config_id), printer_id);
+        } else if (runtime_presets.find_printer_preset_by_id(hw_config_id, printer_id) == nullptr) {
             runtime_presets.printer[hw_config_id].push_back(as_runtime(printer.get()));
         }
         selected_preset.printer.origin = PresetOrigin::Runtime;
     }
 
     if (detach_print) {
+        const RuntimePresets::HwConfigPrinterKey printer_key{hw_config_id, printer_id};
         const auto [print, is_runtime] =
             get_print_preset(project_id, hw_config_id, printer_id, print_id);
-        if (!is_runtime
-            && runtime_presets.find_print_preset_by_id({hw_config_id, printer_id}, print_id)
-                == nullptr)
-        {
-            runtime_presets.print[{hw_config_id, printer_id}].push_back(as_runtime(print.get()));
+        if (is_runtime) {
+            mark_as_runtime(runtime_presets.print.at(printer_key), print_id);
+        } else if (runtime_presets.find_print_preset_by_id(printer_key, print_id) == nullptr) {
+            runtime_presets.print[printer_key].push_back(as_runtime(print.get()));
         }
         selected_preset.print.origin = PresetOrigin::Runtime;
     }
@@ -4306,12 +4328,16 @@ void PresetInteractor::detach_to_runtime_presets(
                 tool_index,
                 tool_print.id
             );
-            if (!is_runtime
-                && runtime_presets.find_tool_print_preset_by_id(
-                       print_key,
-                       tool_index,
-                       tool_print.id
-                   ) == nullptr)
+            if (is_runtime) {
+                mark_as_runtime(
+                    runtime_presets.tool_print.at(print_key).at(tool_index),
+                    tool_print.id
+                );
+            } else if (runtime_presets.find_tool_print_preset_by_id(
+                           print_key,
+                           tool_index,
+                           tool_print.id
+                       ) == nullptr)
             {
                 runtime_presets
                     .add_tool_print(print_key, hw_config, tool_index, as_runtime(preset.get()));
@@ -4337,9 +4363,10 @@ void PresetInteractor::detach_to_runtime_presets(
             slot_index,
             material.id
         );
-        if (!is_runtime
-            && runtime_presets.find_material_preset_by_id(print_key, slot_index, material.id)
-                == nullptr)
+        if (is_runtime) {
+            mark_as_runtime(runtime_presets.material.at(print_key).at(slot_index), material.id);
+        } else if (runtime_presets.find_material_preset_by_id(print_key, slot_index, material.id)
+                   == nullptr)
         {
             runtime_presets
                 .add_material(print_key, hw_config, slot_index, as_runtime(preset.get()));

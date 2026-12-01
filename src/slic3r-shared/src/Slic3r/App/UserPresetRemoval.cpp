@@ -1,5 +1,7 @@
 #include "Slic3r/App/UserPresetRemoval.hpp"
 
+#include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
@@ -43,15 +45,22 @@ void remove_user_preset_with_confirmation(
         Biz::_u8L("Remove preset"),
         Slic3r::format(Biz::_u8L("Do you want to remove the preset \"%1%\"?"), preset_name)
             + "\n\n" + Biz::_u8L("This action is not reversible."),
-        [&preset_interactor, kind, slot_index]
+        [&preset_interactor, kind, slot_index, preset_name]
         {
-            if (Biz::Preset::PresetSelectionCheck::can_remove_user_preset(
+            if (!Biz::Preset::PresetSelectionCheck::can_remove_user_preset(
                     preset_interactor,
                     kind,
                     slot_index
                 ))
             {
-                preset_interactor.remove_user_preset(kind, slot_index);
+                return;
+            }
+            if (!preset_interactor.remove_user_preset(kind, slot_index)) {
+                // This message box is still open, so the error is shown by a standalone dialog.
+                AppServices::instance().dialog_manager().show_error_dialog(Slic3r::format(
+                    Biz::_u8L("The preset \"%1%\" wasn't removed, its file can't be deleted."),
+                    preset_name
+                ));
             }
         },
         [] {},

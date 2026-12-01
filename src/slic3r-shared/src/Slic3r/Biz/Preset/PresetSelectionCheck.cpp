@@ -534,8 +534,9 @@ bool can_remove_user_preset(
     // together with it.
     constexpr bool allow_save   = false;
     const auto& selected_preset = preset_interactor.selected_printer_preset();
-    const Domain::PrinterTechnology technology = selected_preset.technology();
-    if (kind == Domain::Preset::printer_kind(technology)) {
+    // The kind is not compared with the kind of the selected technology: the callers pass
+    // the FDM kinds for SLA printers too.
+    if (Domain::Preset::is_printer(kind)) {
         return can_select_printer_preset(
             preset_interactor,
             selected_preset.hw_config.id,
@@ -543,7 +544,7 @@ bool can_remove_user_preset(
             allow_save
         );
     }
-    if (kind == Domain::Preset::print_kind(technology))
+    if (Domain::Preset::is_print(kind))
         return can_select_print_preset(preset_interactor, id_to_select, allow_save);
 
     // The removed material is switched in all the slots it is selected in.

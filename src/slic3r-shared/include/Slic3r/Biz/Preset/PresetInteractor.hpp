@@ -163,8 +163,10 @@ public:
      * @note The caller is responsible for asking the user to confirm the removal and for
      * resolving the unsaved changes by PresetSelectionCheck::can_remove_user_preset() first.
      * Nothing is removed if is_user_preset_file_shared().
+     * @return False if the preset wasn't removed, e.g. its file couldn't be removed. Nothing is
+     * changed then, the preset stays selected.
      */
-    void remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index);
+    bool remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index);
 
     const PresetInteractorConfigContainerContext& config_container_context(
         Domain::SelectionId project_id,
