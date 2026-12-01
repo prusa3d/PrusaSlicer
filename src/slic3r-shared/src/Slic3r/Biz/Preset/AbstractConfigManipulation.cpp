@@ -372,14 +372,17 @@ void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* co
     bool have_avoid_crossing_perimeters = config->opt_bool("avoid_crossing_perimeters");
     toggle_field("avoid_crossing_perimeters_max_detour", have_avoid_crossing_perimeters);
 
-    bool have_arachne = config->opt_enum<PerimeterGeneratorType>("perimeter_generator") == PerimeterGeneratorType::Arachne;
-    toggle_field("wall_transition_length", have_arachne);
-    toggle_field("wall_transition_filter_deviation", have_arachne);
-    toggle_field("wall_transition_angle", have_arachne);
+    const PerimeterGeneratorType perim_gen = config->opt_enum<PerimeterGeneratorType>("perimeter_generator");
+    const bool have_arachne  = perim_gen == PerimeterGeneratorType::Arachne;
+    const bool have_athena   = perim_gen == PerimeterGeneratorType::Athena;
+    const bool have_skeletal = have_arachne || have_athena;
+    toggle_field("wall_transition_length", have_skeletal);
+    toggle_field("wall_transition_filter_deviation", have_skeletal);
+    toggle_field("wall_transition_angle", have_skeletal);
     toggle_field("wall_distribution_count", have_arachne);
-    toggle_field("min_feature_size", have_arachne);
+    toggle_field("min_feature_size", have_skeletal);
     toggle_field("min_bead_width", have_arachne);
-    toggle_field("thin_walls", !have_arachne);
+    toggle_field("thin_walls", perim_gen == PerimeterGeneratorType::Classic);
 }
 
 void AbstractConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)

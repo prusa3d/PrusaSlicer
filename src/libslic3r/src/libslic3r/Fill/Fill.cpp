@@ -539,7 +539,8 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
         params.anchor_length              = surface_fill.params.anchor_length;
         params.anchor_length_max          = surface_fill.params.anchor_length_max;
         params.resolution                 = resolution;
-        params.use_arachne                = (perimeter_generator == Domain::PerimeterGeneratorType::Arachne && surface_fill.params.pattern == Domain::InfillPattern::ipConcentric) || surface_fill.params.pattern == Domain::InfillPattern::ipEnsuring;
+        params.use_athena                 = perimeter_generator == Domain::PerimeterGeneratorType::Athena && surface_fill.params.pattern == Domain::InfillPattern::ipConcentric;
+        params.use_arachne                = ((perimeter_generator == Domain::PerimeterGeneratorType::Arachne || perimeter_generator == Domain::PerimeterGeneratorType::Athena) && surface_fill.params.pattern == Domain::InfillPattern::ipConcentric) || surface_fill.params.pattern == Domain::InfillPattern::ipEnsuring;
         params.layer_height               = layerm.layer()->height;
         params.prefer_clockwise_movements = this->object()->print()->config().get<bool>("prefer_clockwise_movements");
         FlowRole flow_role{

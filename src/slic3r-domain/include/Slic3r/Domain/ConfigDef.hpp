@@ -253,8 +253,9 @@ struct ConfigItemDef
         Print_PrecisionSlicing_DimensionalAccuracy       = 1001,
         Print_PrecisionSlicing_PerimeterGenerator        = 1002,
         Print_PrecisionSlicing_ArachnePerimeterGenerator = 1003,
-        Print_PrecisionSlicing_ResolutionGCodeData       = 1004,
-        Print_PrecisionSlicing_ScriptSubstitutions       = 1005,
+        Print_PrecisionSlicing_AthenaPerimeterGenerator  = 1004,
+        Print_PrecisionSlicing_ResolutionGCodeData       = 1005,
+        Print_PrecisionSlicing_ScriptSubstitutions       = 1006,
 
         Print_Pad_Pad = 1100,
 

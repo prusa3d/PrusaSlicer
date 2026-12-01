@@ -3,6 +3,8 @@
 #include "libslic3r/Algorithm/LineSegmentation/LineSegmentation.hpp"
 #include "libslic3r/Arachne/utils/ExtrusionJunction.hpp"
 #include "libslic3r/Arachne/utils/ExtrusionLine.hpp"
+#include "libslic3r/Athena/utils/ExtrusionJunction.hpp"
+#include "libslic3r/Athena/utils/ExtrusionLine.hpp"
 #include "libslic3r/PerimeterGenerator.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
@@ -226,6 +228,29 @@ Arachne::ExtrusionLine apply_fuzzy_skin(const Arachne::ExtrusionLine &extrusion,
     assert(!fuzzified_extrusion.empty());
 
     return fuzzified_extrusion;
+}
+
+Athena::ExtrusionLine apply_fuzzy_skin(const Athena::ExtrusionLine &extrusion, const PrintRegionConfigView &base_config, const PerimeterRegions &perimeter_regions, const size_t layer_idx, const size_t perimeter_idx, const bool is_contour)
+{
+    if (perimeter_regions.empty() && !should_fuzzify(base_config, layer_idx, perimeter_idx, is_contour)) {
+        return extrusion;
+    }
+
+    Arachne::ExtrusionLine arachne_extrusion(extrusion.inset_idx, extrusion.is_odd, extrusion.is_closed);
+    arachne_extrusion.junctions.reserve(extrusion.junctions.size());
+    for (const Athena::ExtrusionJunction &j : extrusion.junctions) {
+        arachne_extrusion.junctions.emplace_back(j.p, j.w, j.perimeter_index);
+    }
+
+    Arachne::ExtrusionLine fuzzified = apply_fuzzy_skin(arachne_extrusion, base_config, perimeter_regions, layer_idx, perimeter_idx, is_contour);
+
+    Athena::ExtrusionLine out(fuzzified.inset_idx, fuzzified.is_odd, fuzzified.is_closed);
+    out.source_poly_id = extrusion.source_poly_id;
+    out.junctions.reserve(fuzzified.junctions.size());
+    for (const Arachne::ExtrusionJunction &j : fuzzified.junctions) {
+        out.junctions.emplace_back(j.p, j.w, j.perimeter_index);
+    }
+    return out;
 }
 
 } // namespace Slic3r::Feature::FuzzySkin

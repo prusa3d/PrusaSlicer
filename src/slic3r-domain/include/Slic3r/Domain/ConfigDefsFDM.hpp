@@ -85,8 +85,25 @@ enum class SupportMaterialStyle {
 enum class PerimeterGeneratorType
 {
     Classic, // Classic perimeter generator using Clipper offsets with constant extrusion width.
-    Arachne  // Perimeter generator with variable extrusion width based on the paper  "A framework for
+    Arachne, // Perimeter generator with variable extrusion width based on the paper  "A framework for
              // "adaptive width control of dense contour-parallel toolpaths in fused deposition modeling" ported from Cura.
+    Athena   // Fixed-width skeletal perimeter generator with independent overlap control ported from preFlight.
+};
+
+enum class PerimeterCompression
+{
+    Minimal,
+    Moderate,
+    Aggressive
+};
+
+enum class ThinWallPrecision
+{
+    Twp0001,
+    Twp0005,
+    Twp001,
+    Twp005,
+    Twp01
 };
 enum class SupportMode
 {

@@ -4,6 +4,7 @@
 #include "Slic3r/Domain/Types.hpp"
 #include "LocalesUtils.hpp"
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -331,16 +332,30 @@ void copy(const std::string& name, const ConfigValue& value, Config& config)
             config.set(name, enum_values);
         } else if constexpr (std::is_same_v<ValueType, Domain::FloatOrPercentage>)
         {
-            ASSERT(!item_value.is_percentage());
-            config.set(name, item_value.float_value());
+            if (item_value.is_percentage()) {
+                config.set(name, item_value.percentage());
+            } else {
+                config.set(name, item_value.float_value());
+            }
         } else if constexpr (std::is_same_v<ValueType, std::vector<Domain::FloatOrPercentage>>)
         {
-            std::vector<double> values;
-            for (const Domain::FloatOrPercentage& value : item_value) {
-                ASSERT(!value.is_percentage());
-                values.push_back(value.float_value());
+            const bool all_percentage = !item_value.empty() && std::ranges::all_of(
+                item_value, [](const Domain::FloatOrPercentage& v) { return v.is_percentage(); });
+            if (all_percentage) {
+                std::vector<Percentage> values;
+                values.reserve(item_value.size());
+                for (const Domain::FloatOrPercentage& value : item_value) {
+                    values.push_back(value.percentage());
+                }
+                config.set(name, values);
+            } else {
+                std::vector<double> values;
+                values.reserve(item_value.size());
+                for (const Domain::FloatOrPercentage& value : item_value) {
+                    values.push_back(value.is_percentage() ? value.percentage().value : value.float_value());
+                }
+                config.set(name, values);
             }
-            config.set(name, values);
         } else {
             config.set(name, item_value);
         }

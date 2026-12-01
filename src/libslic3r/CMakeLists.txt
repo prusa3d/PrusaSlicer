@@ -81,6 +81,51 @@ set(SLIC3R_SOURCES
     src/libslic3r/Arachne/utils/SquareGrid.hpp
     src/libslic3r/Arachne/WallToolPaths.cpp
     src/libslic3r/Arachne/WallToolPaths.hpp
+    src/libslic3r/Athena/BeadingStrategy/BeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/BeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/BeadingStrategyFactory.cpp
+    src/libslic3r/Athena/BeadingStrategy/BeadingStrategyFactory.hpp
+    src/libslic3r/Athena/BeadingStrategy/CenterAbsorbBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/CenterAbsorbBeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/DistributedBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/DistributedBeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/LimitedBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/LimitedBeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/RedistributeBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/RedistributeBeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/SplitPromotionBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/SplitPromotionBeadingStrategy.hpp
+    src/libslic3r/Athena/BeadingStrategy/WideningBeadingStrategy.cpp
+    src/libslic3r/Athena/BeadingStrategy/WideningBeadingStrategy.hpp
+    src/libslic3r/Athena/MinWallLength.hpp
+    src/libslic3r/Athena/PerimeterOrder.cpp
+    src/libslic3r/Athena/PerimeterOrder.hpp
+    src/libslic3r/Athena/PreciseWalls.cpp
+    src/libslic3r/Athena/PreciseWalls.hpp
+    src/libslic3r/Athena/SkeletalTrapezoidation.cpp
+    src/libslic3r/Athena/SkeletalTrapezoidation.hpp
+    src/libslic3r/Athena/SkeletalTrapezoidationEdge.hpp
+    src/libslic3r/Athena/SkeletalTrapezoidationGraph.cpp
+    src/libslic3r/Athena/SkeletalTrapezoidationGraph.hpp
+    src/libslic3r/Athena/SkeletalTrapezoidationJoint.hpp
+    src/libslic3r/Athena/VaseWall.cpp
+    src/libslic3r/Athena/VaseWall.hpp
+    src/libslic3r/Athena/WallToolPaths.cpp
+    src/libslic3r/Athena/WallToolPaths.hpp
+    src/libslic3r/Athena/utils/ExtrusionJunction.hpp
+    src/libslic3r/Athena/utils/ExtrusionLine.cpp
+    src/libslic3r/Athena/utils/ExtrusionLine.hpp
+    src/libslic3r/Athena/utils/HalfEdge.hpp
+    src/libslic3r/Athena/utils/HalfEdgeGraph.hpp
+    src/libslic3r/Athena/utils/HalfEdgeNode.hpp
+    src/libslic3r/Athena/utils/PolylineStitcher.cpp
+    src/libslic3r/Athena/utils/PolylineStitcher.hpp
+    src/libslic3r/Athena/utils/SparseGrid.hpp
+    src/libslic3r/Athena/utils/SparseLineGrid.hpp
+    src/libslic3r/Athena/utils/SparsePointGrid.hpp
+    src/libslic3r/Athena/utils/SquareGrid.cpp
+    src/libslic3r/Athena/utils/SquareGrid.hpp
+    src/libslic3r/Athena/utils/linearAlg2D.hpp
 #    src/libslic3r/ArrangeHelper.cpp
 #    src/libslic3r/ArrangeHelper.hpp
     src/libslic3r/AStar.hpp

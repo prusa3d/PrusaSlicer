@@ -177,7 +177,9 @@ enum class PerimeterGeneratorType
     Classic,
     // Perimeter generator with variable extrusion width based on the paper
     // "A framework for adaptive width control of dense contour-parallel toolpaths in fused deposition modeling" ported from Cura.
-    Arachne
+    Arachne,
+    // Fixed-width skeletal perimeter generator with independent overlap control ported from preFlight.
+    Athena
 };
 
 enum class TopOnePerimeterType

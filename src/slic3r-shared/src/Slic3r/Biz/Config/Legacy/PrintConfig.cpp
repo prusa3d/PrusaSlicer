@@ -271,7 +271,8 @@ CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(ForwardCompatibilitySubstitutionRule)
 
 static t_config_enum_values s_keys_map_PerimeterGeneratorType {
     { "classic", int(PerimeterGeneratorType::Classic) },
-    { "arachne", int(PerimeterGeneratorType::Arachne) }
+    { "arachne", int(PerimeterGeneratorType::Arachne) },
+    { "athena",  int(PerimeterGeneratorType::Athena) }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(PerimeterGeneratorType)
 
@@ -4004,7 +4005,8 @@ void PrintConfigDef::init_fff_params()
                       "This setting also affects the Concentric infill.");
     def->set_enum<PerimeterGeneratorType>({
         { std::make_pair("classic", L("Classic")) },
-        { std::make_pair("arachne", L("Arachne")) }
+        { std::make_pair("arachne", L("Arachne")) },
+        { std::make_pair("athena",  L("Athena")) }
     });
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<PerimeterGeneratorType>(PerimeterGeneratorType::Arachne));

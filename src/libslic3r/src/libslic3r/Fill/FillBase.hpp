@@ -71,8 +71,9 @@ struct FillParams
     // in this case we don't try to make more continuous paths
     bool        complete 		{ false };
 
-    // For Concentric infill, to switch between Classic and Arachne.
+    // For Concentric infill, to switch between Classic and Arachne/Athena.
     bool        use_arachne     { false };
+    bool        use_athena      { false };
     // Layer height for Concentric infill with Arachne.
     double    layer_height    { 0.f };
 

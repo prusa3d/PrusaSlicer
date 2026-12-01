@@ -206,6 +206,8 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Perimeter generator");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_ArachnePerimeterGenerator:
         return L("Arachne perimeter generator");
+    case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator:
+        return L("Athena perimeter generator");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_ResolutionGCodeData:
         return L("Resolution & G-code data");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_ScriptSubstitutions:

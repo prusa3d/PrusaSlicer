@@ -5,6 +5,10 @@ namespace Slic3r::Arachne {
 struct ExtrusionLine;
 } // namespace Slic3r::Arachne
 
+namespace Slic3r::Athena {
+struct ExtrusionLine;
+} // namespace Slic3r::Athena
+
 namespace Slic3r::PerimeterGenerator {
 struct Parameters;
 } // namespace Slic3r::PerimeterGenerator
@@ -20,6 +24,8 @@ bool should_fuzzify(const PrintRegionConfigView &config, size_t layer_idx, size_
 Polygon apply_fuzzy_skin(const Polygon &polygon, const PrintRegionConfigView &base_config, const PerimeterRegions &perimeter_regions, size_t layer_idx, size_t perimeter_idx, bool is_contour);
 
 Arachne::ExtrusionLine apply_fuzzy_skin(const Arachne::ExtrusionLine &extrusion, const PrintRegionConfigView &base_config, const PerimeterRegions &perimeter_regions, size_t layer_idx, size_t perimeter_idx, bool is_contour);
+
+Athena::ExtrusionLine apply_fuzzy_skin(const Athena::ExtrusionLine &extrusion, const PrintRegionConfigView &base_config, const PerimeterRegions &perimeter_regions, size_t layer_idx, size_t perimeter_idx, bool is_contour);
 
 } // namespace Slic3r::Feature::FuzzySkin
 

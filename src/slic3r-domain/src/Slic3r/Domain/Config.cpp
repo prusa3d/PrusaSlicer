@@ -884,7 +884,7 @@ static void resolve_float_or_percentages(
 {
     for (auto& [key, value] : values) {
         const ConfigItemDef* def{find_def(key, printer_technology)};
-        if (!def) {
+        if (!def || def->ratio_over.empty() || def->ratio_over == "none") {
             continue;
         }
 

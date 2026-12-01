@@ -137,7 +137,20 @@ void LayerRegion::make_perimeters(
         auto perimeters_begin      = uint32_t(m_perimeters.size());
         auto gap_fills_begin       = uint32_t(m_thin_fills.size());
         auto fill_expolygons_begin = uint32_t(fill_expolygons.size());
-        if (this->layer()->object()->config().get<Domain::PerimeterGeneratorType>("perimeter_generator") == Domain::PerimeterGeneratorType::Arachne && !spiral_vase)
+        const auto perim_gen = this->layer()->object()->config().get<Domain::PerimeterGeneratorType>("perimeter_generator");
+        if (perim_gen == Domain::PerimeterGeneratorType::Athena)
+            PerimeterGenerator::process_athena(
+                // input:
+                params,
+                surface,
+                lower_slices,
+                upper_slices,
+                lower_layer_polygons_cache,
+                // output:
+                m_perimeters,
+                m_thin_fills,
+                fill_expolygons);
+        else if (perim_gen == Domain::PerimeterGeneratorType::Arachne && !spiral_vase)
             PerimeterGenerator::process_arachne(
                 // input:
                 params,

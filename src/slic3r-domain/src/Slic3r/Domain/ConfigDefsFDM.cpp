@@ -5044,12 +5044,15 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->tooltip = L("Classic perimeter generator produces perimeters with constant extrusion width and for "
                       "very thin areas is used gap-fill. "
                       "Arachne engine produces perimeters with variable extrusion width. "
+                      "Athena engine produces skeletal perimeters with exact fixed extrusion widths and "
+                      "independent perimeter overlap control. "
                       "This setting also affects the Concentric infill.");
 
     def->init_fn = init_with(
         PerimeterGeneratorType::Arachne,
         {{int(PerimeterGeneratorType::Classic), "classic", L("Classic")},
-         {int(PerimeterGeneratorType::Arachne), "arachne", L("Arachne")}}
+         {int(PerimeterGeneratorType::Arachne), "arachne", L("Arachne")},
+         {int(PerimeterGeneratorType::Athena),  "athena",  L("Athena")}}
     );
 
     def = defs.add("wall_transition_length", typeid(FloatOrPercentage));
@@ -5151,6 +5154,108 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage(Percentage{85.}));
     def->ratio_over = "nozzle_diameter";
+
+    def = defs.add("external_perimeter_overlap", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("External/internal perimeter overlap");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 0;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("Controls overlap between the external perimeter and the first inner perimeter in Athena. "
+                     "The default 10.73% corresponds to optimal semicircular bead bonding. "
+                     "Negative values introduce intentional micro-gaps between perimeters (useful for flexible filaments). "
+                     "Requires at least 2 perimeters.");
+    def->units = {L("mm"), L("%")};
+    def->min = -300.;
+    def->max = 80.;
+    def->init_fn = init_with(FloatOrPercentage(Percentage{10.73}));
+    def->ratio_over = "none"; // Resolved per-layer in Athena::PreciseWalls against actual layer height.
+
+    def = defs.add("perimeter_perimeter_overlap", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Internal perimeter overlap");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 1;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("Controls overlap between adjacent internal perimeters in Athena. "
+                     "The default 10.73% corresponds to optimal semicircular bead bonding. "
+                     "Negative values introduce intentional micro-gaps between perimeters. "
+                     "Requires at least 3 perimeters. Maximum 80%.");
+    def->units = {L("mm"), L("%")};
+    def->min = -300.;
+    def->max = 80.;
+    def->init_fn = init_with(FloatOrPercentage(Percentage{10.73}));
+    def->ratio_over = "none"; // Resolved per-layer in Athena::PreciseWalls against actual layer height.
+
+    def = defs.add("perimeter_compression", typeid(EnumWrapper));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Perimeter compression");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 2;
+    def->gui_type = ConfigItemDef::GUIType::combobox;
+    def->tooltip = L("Controls how narrow a center perimeter bead can become when Athena fills tight wall sections. "
+                     "Minimal allows narrowing to 75% of perimeter width, Moderate to 50%, and Aggressive to 25% "
+                     "(subject to a floor of 33% of nozzle diameter for printability).");
+    def->init_fn = init_with(
+        PerimeterCompression::Aggressive,
+        {{int(PerimeterCompression::Minimal),    "minimal",    L("Minimal")},
+         {int(PerimeterCompression::Moderate),   "moderate",   L("Moderate")},
+         {int(PerimeterCompression::Aggressive), "aggressive", L("Aggressive")}}
+    );
+
+    def = defs.add("max_perimeter_width", typeid(Percentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Maximum perimeter width");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 3;
+    def->gui_type = ConfigItemDef::GUIType::textfield;
+    def->tooltip = L("Bead width ceiling for Athena-generated walls and Concentric fills, as a percentage of nozzle diameter. "
+                     "When a wall is too wide for one bead, Athena stretches a single bead up to this limit and splits into two beads beyond it.");
+    def->units = {L("%")};
+    def->min = 100.;
+    def->init_fn = init_with(Percentage{150.});
+
+    def = defs.add("thin_wall_precision", typeid(EnumWrapper));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Thin wall width precision");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 4;
+    def->gui_type = ConfigItemDef::GUIType::combobox;
+    def->tooltip = L("Controls the rounding grid precision for thin-wall extrusion widths in Athena.");
+    def->init_fn = init_with(
+        ThinWallPrecision::Twp001,
+        {{int(ThinWallPrecision::Twp0001), "0.001", L("0.001 mm")},
+         {int(ThinWallPrecision::Twp0005), "0.005", L("0.005 mm")},
+         {int(ThinWallPrecision::Twp001),  "0.01",  L("0.01 mm")},
+         {int(ThinWallPrecision::Twp005),  "0.05",  L("0.05 mm")},
+         {int(ThinWallPrecision::Twp01),   "0.1",   L("0.1 mm")}}
+    );
+
+    def = defs.add("min_wall_length", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Minimum wall length");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_AthenaPerimeterGenerator;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 5;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("Single unpaired center walls shorter than this threshold are dropped in Athena. "
+                     "If expressed as a percentage, it is measured relative to that wall's own width (default 50%). "
+                     "First and topmost layers keep the 50% engine floor so skins do not open gaps.");
+    def->units = {L("mm"), L("%")};
+    def->min = 0.;
+    def->init_fn = init_with(FloatOrPercentage(Percentage{50.}));
+    def->ratio_over = "none"; // Resolved per-bead in Athena::MinWallLength against each wall's own width.
 
     def = defs.add("idle_temperature", typeid(std::optional<int>));
     def->location = Filament;
