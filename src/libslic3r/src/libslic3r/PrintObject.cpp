@@ -1664,7 +1664,14 @@ void PrintObject::discover_vertical_shells()
                     // Trim the shells region by the internal & internal void surfaces.
                     const Polygons    polygonsInternal = to_polygons(layerm->fill_surfaces().filter_by_types({ stInternal, stInternalVoid, stInternalSolid }));
                     shell = intersection(shell, polygonsInternal, ApplySafetyOffset::Yes);
-                    Slic3r::append(shell, diff(polygonsInternal, holes));
+                    // When interlocking perimeters are active, they fill the perimeter-to-sparse gap;
+                    // skip generating vertical shell rings unless this layer carries bridges that need anchoring.
+                    const bool layer_has_bridges = !layerm->fill_surfaces().filter_by_types({ stBottomBridge, stInternalBridge }).empty();
+                    const bool skip_vertical_ring = layerm->region().extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter)
+                        && layerm->num_interlocking_shells() > 0
+                        && !layer_has_bridges;
+                    if (!skip_vertical_ring)
+                        Slic3r::append(shell, diff(polygonsInternal, holes));
                     if (shell.empty())
                         continue;
 
@@ -1793,6 +1800,35 @@ template<typename T> void debug_draw(std::string name, const T& a, const T& b, c
     svg.Close();
 }
 #endif
+
+// True when the region's perimeters carry interlocking shells on this layer.
+static bool has_interlocking_perimeters(const ExtrusionEntityCollection &perimeters)
+{
+    for (const ExtrusionEntity *entity : perimeters.entities) {
+        if (entity == nullptr)
+            continue;
+        if (entity->is_collection()) {
+            if (has_interlocking_perimeters(*static_cast<const ExtrusionEntityCollection *>(entity)))
+                return true;
+        } else if (entity->role() == ExtrusionRole::InterlockingPerimeter) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Centerlines of the region's interlocking shells on this layer.
+static void collect_interlocking_polylines(const ExtrusionEntityCollection &perimeters, Polylines &out)
+{
+    for (const ExtrusionEntity *entity : perimeters.entities) {
+        if (entity == nullptr)
+            continue;
+        if (entity->is_collection())
+            collect_interlocking_polylines(*static_cast<const ExtrusionEntityCollection *>(entity), out);
+        else if (entity->role() == ExtrusionRole::InterlockingPerimeter)
+            entity->collect_polylines(out);
+    }
+}
 
 // This method applies bridge flow to the first internal solid layer above sparse infill.
 void PrintObject::bridge_over_infill()
@@ -2551,7 +2587,25 @@ void PrintObject::bridge_over_infill()
 
     SPDLOG_INFO("Bridge over infill - Directions and expanded surfaces computed {}", log_memory_info());
 
-    tbb::parallel_for(tbb::blocked_range<size_t>(0, this->layers().size()), [po = this, &surfaces_by_layer](tbb::blocked_range<size_t> r) {
+    // Snapshot stInternalSolid surfaces per layer before parallel modification so interlocking
+    // bridge matching can safely read the layer above without racing.
+    std::map<size_t, ExPolygons> solid_surfaces_by_layer;
+    for (size_t lidx = 0; lidx < this->layers().size(); ++lidx) {
+        if (surfaces_by_layer.find(lidx) == surfaces_by_layer.end())
+            continue;
+        const Layer *layer = this->get_layer(lidx);
+        if (layer->upper_layer) {
+            ExPolygons solids;
+            for (const LayerRegion *layerm : layer->upper_layer->regions()) {
+                ExPolygons region_solids = to_expolygons(layerm->fill_surfaces().filter_by_type(stInternalSolid));
+                solids.insert(solids.end(), region_solids.begin(), region_solids.end());
+            }
+            if (!solids.empty())
+                solid_surfaces_by_layer[lidx] = std::move(solids);
+        }
+    }
+
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, this->layers().size()), [po = this, &surfaces_by_layer, &solid_surfaces_by_layer](tbb::blocked_range<size_t> r) {
         PRINT_OBJECT_TIME_LIMIT_MILLIS(PRINT_OBJECT_TIME_LIMIT_DEFAULT);
         for (size_t lidx = r.begin(); lidx < r.end(); lidx++) {
             if (surfaces_by_layer.find(lidx) == surfaces_by_layer.end() && surfaces_by_layer.find(lidx + 1) == surfaces_by_layer.end())
@@ -2565,12 +2619,24 @@ void PrintObject::bridge_over_infill()
                 }
             }
 
+            // Split anchor rings by whether interlocking shells run along the bridge's own outline.
             Polygons additional_ensuring_areas{};
+            Polygons additional_ensuring_areas_under_shelled_bridges{};
             if (surfaces_by_layer.find(lidx + 1) != surfaces_by_layer.end()) {
                 for (const auto &surface : surfaces_by_layer.at(lidx + 1)) {
                     auto additional_area = diff(surface.new_polys,
                                                 shrink(surface.new_polys, surface.region->flow(frSolidInfill).scaled_spacing()));
-                    additional_ensuring_areas.insert(additional_ensuring_areas.end(), additional_area.begin(), additional_area.end());
+                    bool bridge_shelled = has_interlocking_perimeters(surface.region->perimeters());
+                    if (bridge_shelled) {
+                        Polylines shells;
+                        collect_interlocking_polylines(surface.region->perimeters(), shells);
+                        const float reach = 1.5f * float(surface.region->flow(frPerimeter).scaled_width());
+                        if (intersection_pl(shells, expand(surface.new_polys, reach)).empty())
+                            bridge_shelled = false;
+                    }
+                    Polygons &target = bridge_shelled ? additional_ensuring_areas_under_shelled_bridges
+                                                      : additional_ensuring_areas;
+                    target.insert(target.end(), additional_area.begin(), additional_area.end());
                 }
             }
 
@@ -2579,7 +2645,12 @@ void PrintObject::bridge_over_infill()
 
                 Polygons near_perimeters = Algorithms::ExPolygon::to_polygons(union_safety_offset_ex(to_polygons(region->fill_surfaces().surfaces)));
                 near_perimeters          = diff(near_perimeters, shrink(near_perimeters, region->flow(frSolidInfill).scaled_spacing()));
-                ExPolygons additional_ensuring = intersection_ex(additional_ensuring_areas, near_perimeters);
+                ExPolygons additional_ensuring = intersection_ex(additional_ensuring_areas_under_shelled_bridges, near_perimeters);
+                if (!has_interlocking_perimeters(region->perimeters()))
+                    Slic3r::append(additional_ensuring, intersection_ex(additional_ensuring_areas, near_perimeters));
+
+                ExPolygons old_bridge_shapes;
+                ExPolygons new_bridge_shapes;
 
                 SurfacesPtr internal_infills = region->m_fill_surfaces.filter_by_type(stInternal);
                 ExPolygons new_internal_infills = diff_ex(internal_infills, cut_from_infill);
@@ -2590,13 +2661,30 @@ void PrintObject::bridge_over_infill()
 
                 SurfacesPtr internal_solids = region->m_fill_surfaces.filter_by_type(stInternalSolid);
                 if (surfaces_by_layer.find(lidx) != surfaces_by_layer.end()) {
+                    ExPolygons solid_above_for_matching;
+                    if (region->region().extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter)
+                        && region->num_interlocking_shells() > 0) {
+                        if (auto it = solid_surfaces_by_layer.find(lidx); it != solid_surfaces_by_layer.end())
+                            solid_above_for_matching = it->second;
+                    }
+
                     for (const CandidateSurface &cs : surfaces_by_layer.at(lidx)) {
                         for (const Surface *surface : internal_solids) {
                             if (cs.original_surface == surface) {
                                 Surface tmp{*surface, {}};
                                 tmp.surface_type = stInternalBridge;
                                 tmp.bridge_angle = cs.bridge_angle;
-                                for (const ExPolygon &ep : union_ex(cs.new_polys)) {
+                                ExPolygons bridge_polys_original = union_ex(cs.new_polys);
+                                ExPolygons bridge_polys          = bridge_polys_original;
+                                if (!solid_above_for_matching.empty()) {
+                                    ExPolygons matched_bridge = intersection_ex(bridge_polys, solid_above_for_matching);
+                                    if (!matched_bridge.empty()) {
+                                        Slic3r::append(old_bridge_shapes, bridge_polys_original);
+                                        Slic3r::append(new_bridge_shapes, matched_bridge);
+                                        bridge_polys = std::move(matched_bridge);
+                                    }
+                                }
+                                for (const ExPolygon &ep : bridge_polys) {
                                     new_surfaces.emplace_back(tmp, ep);
                                 }
                                 break;
@@ -2604,6 +2692,31 @@ void PrintObject::bridge_over_infill()
                         }
                     }
                 }
+
+                // Update stInternal holes when bridge shapes were trimmed to match solid above.
+                if (!old_bridge_shapes.empty() && !new_bridge_shapes.empty()) {
+                    Surfaces updated_internal_surfaces;
+                    for (Surface &surf : new_surfaces) {
+                        if (surf.surface_type == stInternal) {
+                            try {
+                                ExPolygons surf_as_expolygons{surf.expolygon};
+                                ExPolygons updated_internal = union_ex(surf_as_expolygons, old_bridge_shapes);
+                                updated_internal            = diff_ex(updated_internal, new_bridge_shapes);
+                                for (const ExPolygon &ep : updated_internal)
+                                    updated_internal_surfaces.emplace_back(stInternal, ep);
+                            } catch (const std::bad_alloc &) {
+                                throw;
+                            } catch (...) {
+                                updated_internal_surfaces.push_back(surf);
+                            }
+                        } else {
+                            updated_internal_surfaces.push_back(surf);
+                        }
+                    }
+                    if (!updated_internal_surfaces.empty())
+                        new_surfaces = std::move(updated_internal_surfaces);
+                }
+
                 ExPolygons new_internal_solids = to_expolygons(internal_solids);
                 new_internal_solids.insert(new_internal_solids.end(), additional_ensuring.begin(), additional_ensuring.end());
                 new_internal_solids = diff_ex(new_internal_solids, cut_from_infill);

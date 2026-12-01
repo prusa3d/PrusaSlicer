@@ -3166,6 +3166,7 @@ std::string GCodeGenerator::change_layer(
 
     // forget last wiping path as wiping after raising Z is pointless
     m_wipe.reset_path();
+    m_last_interlocking_flow_multiplier = -1.0;
 
     return gcode;
 }
@@ -3277,10 +3278,17 @@ std::string GCodeGenerator::extrude_perimeters(
 
     const Biz::Slicing::ExtrudeConfig config{region.config()};
 
+    const bool pwi_single_wall =
+        region.extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter) &&
+        region.extruder_config_value<int>("interlock_regular_perimeters", FlowRole::frPerimeter) == 1;
+
     for (const GCode::ExtrusionOrder::Perimeter &perimeter : perimeters) {
         double speed{-1};
-        // Apply the small perimeter speed.
-        if (perimeter.extrusion_entity->length() <= SMALL_PERIMETER_LENGTH)
+        const bool is_interlocking =
+            !perimeter.smooth_path.empty() && !perimeter.smooth_path.front().path.empty() &&
+            perimeter.smooth_path.front().path_attributes.role == ExtrusionRole::InterlockingPerimeter;
+        // Apply the small perimeter speed (skip for interlocking perimeters so _extrude() scales speed dynamically by flow).
+        if (!is_interlocking && perimeter.extrusion_entity->length() <= SMALL_PERIMETER_LENGTH)
             speed = region
                         .extruder_config_value<Domain::FloatOrPercentage>(
                             "small_perimeter_speed",
@@ -3310,6 +3318,7 @@ std::string GCodeGenerator::extrude_perimeters(
 
         if (
             !m_wipe.enabled()
+            && !pwi_single_wall
             && perimeter.extrusion_entity->role().is_external_perimeter()
             && m_layer != nullptr
             && region.extruder_config_value<int>("perimeters", FlowRole::frPerimeter) > 1
@@ -3576,6 +3585,189 @@ std::string GCodeGenerator::_extrude(
         // gcfNoExtrusion
         e_per_mm = 0;
 
+    // Interlocking perimeters: dynamic dual-layer zone-gated flow, visual width/height, and
+    // constant-volumetric-rate feedrate modulation (ported from preFlight, AGPL-3.0-or-later).
+    struct BoundaryCrossing
+    {
+        double fraction;          // 0-1 along segment
+        bool   over_interlocking; // state AFTER this crossing
+    };
+    std::vector<double>                        segment_flow_multipliers;
+    std::vector<double>                        segment_width_scales;
+    std::vector<double>                        segment_height_scales;
+    std::vector<std::vector<BoundaryCrossing>> segment_boundary_crossings;
+
+    const float base_width                     = path_attr.width;
+    const float base_height                    = path_attr.height;
+    float       current_width                  = base_width;
+    float       current_height                 = base_height;
+    double      base_over_extrusion_multiplier = 1.0;
+
+    if (path_attr.role == ExtrusionRole::InterlockingPerimeter && m_layer != nullptr && !path.empty()) {
+        constexpr double base_flow       = 1.0;
+        constexpr double outer_flow_rate = (3.0 + 2.0 * 1.41421356) / 4.0; // ~1.4571
+        constexpr double main_flow_rate  = 2.0;
+
+        const bool     is_odd_layer          = (m_layer->id() % 2) == 1;
+        const uint16_t shell_index           = path_attr.perimeter_index.value_or(0);
+        const int      total_interlock_count = config.interlock_perimeter_count.at(extruder_id);
+        const uint16_t innermost_index       = (total_interlock_count > 0) ? uint16_t(total_interlock_count - 1) : uint16_t(0);
+
+        base_over_extrusion_multiplier = main_flow_rate;
+        if (shell_index == 0) {
+            base_over_extrusion_multiplier = is_odd_layer ? base_flow : outer_flow_rate;
+        } else if (shell_index == innermost_index && is_odd_layer) {
+            base_over_extrusion_multiplier = outer_flow_rate;
+        } else if (shell_index == innermost_index && !is_odd_layer) {
+            base_over_extrusion_multiplier = base_flow;
+        }
+
+        const double scale_factor = std::sqrt(base_over_extrusion_multiplier);
+
+        if (path.size() >= 2) {
+            segment_flow_multipliers.assign(path.size(), base_over_extrusion_multiplier);
+            segment_width_scales.assign(path.size(), scale_factor);
+            segment_height_scales.assign(path.size(), scale_factor);
+
+            const Layer::RoleIndex *index_below =
+                m_layer->lower_layer ? &m_layer->get_role_index_for_layer(m_layer->lower_layer) : nullptr;
+            const Layer::RoleIndex *index_above =
+                m_layer->upper_layer ? &m_layer->get_role_index_for_layer(m_layer->upper_layer) : nullptr;
+
+            if (index_below) {
+                std::fill(segment_flow_multipliers.begin(), segment_flow_multipliers.end(), 1.0);
+                std::fill(segment_width_scales.begin(), segment_width_scales.end(), 1.0);
+                std::fill(segment_height_scales.begin(), segment_height_scales.end(), 1.0);
+                segment_boundary_crossings.resize(path.size());
+
+                const bool has_zone_below = index_below->has_interlocking_zone();
+                const bool has_zone_above = index_above && index_above->has_interlocking_zone();
+
+                auto is_elevated = [&](const Point &pt) -> bool {
+                    if (!has_zone_below || !index_below->in_interlocking_zone(pt))
+                        return false;
+                    if (!has_zone_above || !index_above->in_interlocking_zone(pt))
+                        return false;
+                    return true;
+                };
+
+                double sample_interval_mm = 2.0;
+                switch (config.interlock_flow_detection.at(extruder_id)) {
+                case Domain::InterlockFlowDetection::Precise:
+                    sample_interval_mm = 1.0;
+                    break;
+                case Domain::InterlockFlowDetection::Standard:
+                    sample_interval_mm = 2.0;
+                    break;
+                case Domain::InterlockFlowDetection::Relaxed:
+                    sample_interval_mm = 4.0;
+                    break;
+                case Domain::InterlockFlowDetection::Minimal:
+                    sample_interval_mm = 8.0;
+                    break;
+                }
+
+                auto find_interlocking_boundary = [&is_elevated](const Point &p1, const Point &p2) -> Point {
+                    Point elevated_pt = p1;
+                    Point normal_pt   = p2;
+                    if (!is_elevated(p1))
+                        std::swap(elevated_pt, normal_pt);
+
+                    const coord_t min_precision = scaled<coord_t>(0.1);
+                    coord_t       distance      = coord_t((normal_pt - elevated_pt).cast<double>().norm());
+                    while (distance > min_precision) {
+                        const Point mid((elevated_pt.x() + normal_pt.x()) / 2, (elevated_pt.y() + normal_pt.y()) / 2);
+                        if (is_elevated(mid))
+                            elevated_pt = mid;
+                        else
+                            normal_pt = mid;
+                        distance = coord_t((normal_pt - elevated_pt).cast<double>().norm());
+                    }
+                    return Point((elevated_pt.x() + normal_pt.x()) / 2, (elevated_pt.y() + normal_pt.y()) / 2);
+                };
+
+                Point current_point             = path.front().point;
+                bool  current_over_interlocking = is_elevated(current_point);
+
+                for (size_t i = 0; i < path.size(); ++i) {
+                    const Point end_point    = path[i].point;
+                    const bool  end_elevated = is_elevated(end_point);
+
+                    if (end_elevated) {
+                        segment_flow_multipliers[i] = base_over_extrusion_multiplier;
+                        segment_width_scales[i]     = scale_factor;
+                        segment_height_scales[i]    = scale_factor;
+                    }
+
+                    const bool end_over_interlocking = end_elevated;
+
+                    if (has_zone_below && has_zone_above && i > 0) {
+                        const Vec2d  seg_dir(double(end_point.x() - current_point.x()),
+                                             double(end_point.y() - current_point.y()));
+                        const double seg_length_sq = seg_dir.squaredNorm();
+                        const double seg_len       = std::sqrt(seg_length_sq);
+
+                        auto point_to_fraction = [&current_point, &seg_dir, seg_length_sq](const Point &pt) -> double {
+                            if (seg_length_sq < 1.0)
+                                return 0.0;
+                            const Vec2d to_pt(double(pt.x() - current_point.x()), double(pt.y() - current_point.y()));
+                            return std::clamp(to_pt.dot(seg_dir) / seg_length_sq, 0.0, 1.0);
+                        };
+
+                        std::vector<std::pair<double, bool>> crossings;
+                        if (current_over_interlocking != end_over_interlocking) {
+                            const Point boundary = find_interlocking_boundary(current_point, end_point);
+                            crossings.emplace_back(point_to_fraction(boundary), end_over_interlocking);
+                        }
+
+                        const double seg_len_mm = unscale<double>(seg_len);
+                        if (seg_len_mm > sample_interval_mm) {
+                            const int num_samples = std::max(1, int(seg_len_mm / sample_interval_mm));
+                            Point     last_known_state_pt = current_point;
+                            bool      last_known_state    = current_over_interlocking;
+                            crossings.clear();
+
+                            for (int s = 1; s <= num_samples; ++s) {
+                                const double frac = double(s) / double(num_samples + 1);
+                                const Point  sample_pt(
+                                    current_point.x() + coord_t(frac * (end_point.x() - current_point.x())),
+                                    current_point.y() + coord_t(frac * (end_point.y() - current_point.y())));
+                                const bool sample_elevated = is_elevated(sample_pt);
+
+                                if (sample_elevated != last_known_state) {
+                                    const Point boundary = find_interlocking_boundary(last_known_state_pt, sample_pt);
+                                    crossings.emplace_back(point_to_fraction(boundary), sample_elevated);
+                                }
+                                last_known_state_pt = sample_pt;
+                                last_known_state    = sample_elevated;
+                            }
+
+                            if (end_over_interlocking != last_known_state) {
+                                const Point boundary = find_interlocking_boundary(last_known_state_pt, end_point);
+                                crossings.emplace_back(point_to_fraction(boundary), end_over_interlocking);
+                            }
+                        }
+
+                        if (!crossings.empty()) {
+                            std::sort(crossings.begin(), crossings.end(),
+                                      [](const auto &a, const auto &b) { return a.first < b.first; });
+                            for (const auto &[frac, entering] : crossings)
+                                segment_boundary_crossings[i].push_back(BoundaryCrossing{frac, entering});
+                        }
+                    }
+
+                    current_point             = end_point;
+                    current_over_interlocking = end_over_interlocking;
+                }
+            }
+
+            if (segment_width_scales.size() > 1 && segment_height_scales.size() > 1) {
+                current_width  = base_width * float(segment_width_scales[1]);
+                current_height = base_height * float(segment_height_scales[1]);
+            }
+        }
+    }
+
     using Domain::FloatOrPercentage;
     const auto perimeter_speed = config.perimeter_speed.at(extruder_id);
     const auto infill_speed = config.infill_speed.at(extruder_id);
@@ -3584,7 +3776,7 @@ std::string GCodeGenerator::_extrude(
                                         .get_abs_value(infill_speed);
     // set speed
     if (speed == -1) {
-        if (path_attr.role == ExtrusionRole::Perimeter) {
+        if (path_attr.role == ExtrusionRole::Perimeter || path_attr.role == ExtrusionRole::InterlockingPerimeter) {
             speed = perimeter_speed;
         } else if (path_attr.role == ExtrusionRole::ExternalPerimeter) {
             speed = config.external_perimeter_speed.at(extruder_id).get_abs_value(perimeter_speed);
@@ -3614,7 +3806,7 @@ std::string GCodeGenerator::_extrude(
             speed = config.first_layer_solid_infill_speed.at(extruder_id).float_value();
         } else if (path_attr.role == ExtrusionRole::TopSolidInfill) {
             speed = config.first_layer_top_solid_infill_speed.at(extruder_id).float_value();
-        } else if (path_attr.role == ExtrusionRole::Perimeter) {
+        } else if (path_attr.role == ExtrusionRole::Perimeter || path_attr.role == ExtrusionRole::InterlockingPerimeter) {
             speed = config.first_layer_perimeter_speed.at(extruder_id).float_value();
         } else if (path_attr.role == ExtrusionRole::ExternalPerimeter) {
             speed = config.first_layer_external_perimeter_speed.at(extruder_id).float_value();
@@ -3633,7 +3825,7 @@ std::string GCodeGenerator::_extrude(
         speed = config.first_layer_speed_over_raft.at(extruder_id).get_abs_value(speed);
 
     ExtrusionProcessor::OverhangSpeeds dynamic_print_and_fan_speeds = {-1.f, -1.f};
-    if (path_attr.overhang_attributes.has_value()) {
+    if (path_attr.overhang_attributes.has_value() && path_attr.role != ExtrusionRole::InterlockingPerimeter) {
         double external_perimeter_reference_speed =
             config.external_perimeter_speed
                 .at(extruder_id)
@@ -3666,8 +3858,10 @@ std::string GCodeGenerator::_extrude(
         }
     }
 
-    // cap speed with max_volumetric_speed anyway (even if user is not using autospeed)
-    speed = cap_speed(speed, config, m_writer.extruder()->id(), path_attr);
+    // Cap speed with max_volumetric_speed. For interlocking perimeters, cap per-segment below
+    // using each segment's actual scaled flow.
+    if (path_attr.role != ExtrusionRole::InterlockingPerimeter)
+        speed = cap_speed(speed, config, m_writer.extruder()->id(), path_attr);
 
     double F = speed * 60;  // convert mm/sec to mm/min
 
@@ -3697,14 +3891,14 @@ std::string GCodeGenerator::_extrude(
         gcode += buf;
     }
 
-    if (last_was_wipe_tower || m_last_width != path_attr.width) {
-        m_last_width = path_attr.width;
+    if (last_was_wipe_tower || std::abs(m_last_width - current_width) > EPSILON) {
+        m_last_width = current_width;
         gcode += std::string(";") + std::string(reserved_tag(Tags::Width))
                + float_to_string_decimal_point(m_last_width) + "\n";
     }
 
-    if (last_was_wipe_tower || std::abs(m_last_height - path_attr.height) > EPSILON) {
-        m_last_height = path_attr.height;
+    if (last_was_wipe_tower || std::abs(m_last_height - current_height) > EPSILON) {
+        m_last_height = current_height;
         gcode += std::string(";") + std::string(reserved_tag(Tags::Height)) + float_to_string_decimal_point(m_last_height) + "\n";
     }
 
@@ -3718,7 +3912,7 @@ std::string GCodeGenerator::_extrude(
 
         if (path_attr.role.is_external_perimeter()) {
             cooling_marker_setspeed_comments += ";_EXTERNAL_PERIMETER";
-        } else if (path_attr.role.is_perimeter()) {
+        } else if (path_attr.role.is_perimeter() && !path_attr.role.has(ExtrusionRoleModifier::Interlocking)) {
             assert(path_attr.perimeter_index.has_value());
             if (path_attr.perimeter_index.has_value()) {
                 cooling_marker_setspeed_comments += ";_INTERNAL_PERIMETER" + std::to_string(*path_attr.perimeter_index);
@@ -3727,6 +3921,15 @@ std::string GCodeGenerator::_extrude(
     }
 
     // F is mm per minute.
+    if (path_attr.role == ExtrusionRole::InterlockingPerimeter && segment_flow_multipliers.size() > 1) {
+        const double        initial_flow = segment_flow_multipliers[1];
+        ExtrusionAttributes initial_attr = path_attr;
+        initial_attr.width               = current_width;
+        initial_attr.height              = current_height;
+        initial_attr.mm3_per_mm          = path_attr.mm3_per_mm * initial_flow;
+        const double initial_speed       = cap_speed(speed / initial_flow, config, m_writer.extruder()->id(), initial_attr);
+        F                                = std::round(initial_speed * 60.0);
+    }
     gcode += m_writer.set_speed(F, "", cooling_marker_setspeed_comments);
 
     if (dynamic_print_and_fan_speeds.fan_speed >= 0) {
@@ -3745,15 +3948,67 @@ std::string GCodeGenerator::_extrude(
         comment = description;
         comment += description_bridge;
     }
-    Vec2d prev_exact = this->point_to_gcode(path.front().point);
-    Vec2d prev = GCodeFormatter::quantize(prev_exact);
-    auto  it   = path.begin();
-    auto  end  = path.end();
-    for (++ it; it != end; ++ it) {
+    Vec2d  prev_exact    = this->point_to_gcode(path.front().point);
+    Vec2d  prev          = GCodeFormatter::quantize(prev_exact);
+    auto   it            = path.begin();
+    auto   end           = path.end();
+    size_t segment_index = 0;
+    for (++ it; it != end; ++ it, ++ segment_index) {
         Vec2d p_exact = this->point_to_gcode(it->point);
         Vec2d p = GCodeFormatter::quantize(p_exact);
         //assert(p != prev);
         if (p != prev) {
+            double       segment_e_per_mm = e_per_mm;
+            const size_t dest_index       = segment_index + 1;
+            const bool   has_crossings_here =
+                !segment_boundary_crossings.empty() &&
+                path_attr.role == ExtrusionRole::InterlockingPerimeter &&
+                dest_index < segment_boundary_crossings.size() &&
+                !segment_boundary_crossings[dest_index].empty();
+
+            if (!segment_flow_multipliers.empty() && dest_index < segment_flow_multipliers.size()) {
+                const double flow_multiplier = segment_flow_multipliers[dest_index];
+                segment_e_per_mm *= flow_multiplier;
+
+                if (!has_crossings_here && dest_index < segment_width_scales.size() && dest_index < segment_height_scales.size()) {
+                    const float new_width  = base_width * float(segment_width_scales[dest_index]);
+                    const float new_height = base_height * float(segment_height_scales[dest_index]);
+
+                    if (std::abs(m_last_width - new_width) > EPSILON) {
+                        m_last_width = new_width;
+                        gcode += std::string(";") + std::string(reserved_tag(Tags::Width))
+                               + float_to_string_decimal_point(m_last_width) + "\n";
+                    }
+                    if (std::abs(m_last_height - new_height) > EPSILON) {
+                        m_last_height = new_height;
+                        gcode += std::string(";") + std::string(reserved_tag(Tags::Height))
+                               + float_to_string_decimal_point(m_last_height) + "\n";
+                    }
+
+                    if (path_attr.role == ExtrusionRole::InterlockingPerimeter) {
+                        if (std::abs(m_last_interlocking_flow_multiplier - flow_multiplier) > 0.001) {
+                            m_last_interlocking_flow_multiplier = flow_multiplier;
+                            char buf[128];
+                            sprintf(buf, ";Interlocking: E%.0f%% F%.1f%%\n",
+                                    flow_multiplier * 100.0, 100.0 / flow_multiplier);
+                            gcode += buf;
+                        }
+
+                        ExtrusionAttributes segment_attr = path_attr;
+                        segment_attr.width               = new_width;
+                        segment_attr.height              = new_height;
+                        segment_attr.mm3_per_mm          = path_attr.mm3_per_mm * flow_multiplier;
+                        const double segment_speed =
+                            cap_speed(speed / flow_multiplier, config, m_writer.extruder()->id(), segment_attr);
+                        const double segment_F = std::round(segment_speed * 60.0);
+                        if (std::abs(F - segment_F) > 0.1) {
+                            gcode += m_writer.set_speed(segment_F, "", "");
+                            F = segment_F;
+                        }
+                    }
+                }
+            }
+
             // Center of the radius to be emitted into the G-code: Either by radius or by center offset.
             double radius = 0;
             Vec2d  ij;
@@ -3774,19 +4029,79 @@ std::string GCodeGenerator::_extrude(
             if (radius == 0) {
                 // Extrude line segment.
                 if (const double line_length = (p - prev).norm(); line_length > 0) {
-                    double extrusion_amount{e_per_mm * line_length * it->e_fraction};
-                    if (it->height_fraction < 1.0 || std::prev(it)->height_fraction < 1.0) {
-                        const Vec3d destination{to_3d(p, this->m_last_layer_z + (it->height_fraction - 1) * m_last_height)};
-                        gcode += m_writer.extrude_to_xyz(destination, extrusion_amount);
+                    if (has_crossings_here) {
+                        const auto &crossings                = segment_boundary_crossings[dest_index];
+                        bool        current_over_interlocking = !crossings[0].over_interlocking;
+                        Vec2d       segment_start             = prev;
+
+                        auto emit_subsegment = [&](Vec2d from, Vec2d to, bool over_interlocking, const std::string &subseg_comment) {
+                            const double subseg_length = (to - from).norm();
+                            if (subseg_length <= 0.0)
+                                return;
+
+                            const double flow            = over_interlocking ? base_over_extrusion_multiplier : 1.0;
+                            const double scale           = over_interlocking ? std::sqrt(flow) : 1.0;
+                            const float  width           = base_width * float(scale);
+                            const float  height          = base_height * float(scale);
+                            const double subseg_e_per_mm = e_per_mm * flow;
+
+                            if (std::abs(m_last_width - width) > EPSILON) {
+                                m_last_width = width;
+                                gcode += std::string(";") + std::string(reserved_tag(Tags::Width))
+                                       + float_to_string_decimal_point(m_last_width) + "\n";
+                            }
+                            if (std::abs(m_last_height - height) > EPSILON) {
+                                m_last_height = height;
+                                gcode += std::string(";") + std::string(reserved_tag(Tags::Height))
+                                       + float_to_string_decimal_point(m_last_height) + "\n";
+                            }
+                            if (std::abs(m_last_interlocking_flow_multiplier - flow) > 0.001) {
+                                m_last_interlocking_flow_multiplier = flow;
+                                char buf[128];
+                                sprintf(buf, ";Interlocking: E%.0f%% F%.1f%%\n",
+                                        flow * 100.0, 100.0 / flow);
+                                gcode += buf;
+                            }
+
+                            ExtrusionAttributes subseg_attr = path_attr;
+                            subseg_attr.width               = width;
+                            subseg_attr.height              = height;
+                            subseg_attr.mm3_per_mm          = path_attr.mm3_per_mm * flow;
+                            const double subseg_speed =
+                                cap_speed(speed / flow, config, m_writer.extruder()->id(), subseg_attr);
+                            const double subseg_F = std::round(subseg_speed * 60.0);
+                            if (std::abs(F - subseg_F) > 0.1) {
+                                gcode += m_writer.set_speed(subseg_F, "", "");
+                                F = subseg_F;
+                            }
+
+                            const Vec2d  to_quantized = GCodeFormatter::quantize(to);
+                            const double extrusion    = subseg_e_per_mm * subseg_length * it->e_fraction;
+                            gcode += m_writer.extrude_to_xy(to_quantized, extrusion, subseg_comment);
+                        };
+
+                        for (const BoundaryCrossing &crossing : crossings) {
+                            const Vec2d crossing_pt = prev + crossing.fraction * (p - prev);
+                            emit_subsegment(segment_start, crossing_pt, current_over_interlocking, config.gcode_comments ? "to boundary" : "");
+                            segment_start             = crossing_pt;
+                            current_over_interlocking = crossing.over_interlocking;
+                        }
+                        emit_subsegment(segment_start, p, current_over_interlocking, comment);
                     } else {
-                        gcode += m_writer.extrude_to_xy(p, extrusion_amount, comment);
+                        double extrusion_amount{segment_e_per_mm * line_length * it->e_fraction};
+                        if (it->height_fraction < 1.0 || std::prev(it)->height_fraction < 1.0) {
+                            const Vec3d destination{to_3d(p, this->m_last_layer_z + (it->height_fraction - 1) * m_last_height)};
+                            gcode += m_writer.extrude_to_xyz(destination, extrusion_amount);
+                        } else {
+                            gcode += m_writer.extrude_to_xy(p, extrusion_amount, comment);
+                        }
                     }
                 }
             } else {
                 double angle = Geometry::ArcWelder::arc_angle(prev.cast<double>(), p.cast<double>(), double(radius));
                 assert(angle > 0);
                 const double line_length = angle * std::abs(radius);
-                const double dE          = e_per_mm * line_length;
+                const double dE          = segment_e_per_mm * line_length;
                 assert(dE > 0);
                 gcode += m_writer.extrude_to_xy_G2G3IJ(p, ij, it->ccw(), dE, comment);
             }

@@ -44,6 +44,7 @@ struct Settings
 				true, // Perimeter
 				true, // ExternalPerimeter
 				true, // OverhangPerimeter
+				true, // InterlockingPerimeter
 				true, // InternalInfill
         true, // SolidInfill
 				true, // TopSolidInfill

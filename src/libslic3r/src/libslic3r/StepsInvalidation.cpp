@@ -344,10 +344,18 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
     {"infill_speed", steps({propagate(psWipeTower), propagate(psGCodeExport)})},
     {"inherits_cummulative", steps({})},
     {"interface_shells", steps({propagate(posPrepareInfill)})},
+    {"interlock_flow_detection", steps({propagate(psGCodeExport)})},
+    {"interlock_perimeter_count", steps({propagate(posPerimeters)})},
+    {"interlock_perimeter_overlap", steps({propagate(posPerimeters)})},
+    {"interlock_perimeters_enabled", steps({propagate(posPerimeters)})},
+    {"interlock_regular_perimeters", steps({propagate(posPerimeters)})},
+    {"interlock_solid_layers_bottom", steps({propagate(posPerimeters)})},
+    {"interlock_solid_layers_top", steps({propagate(posPerimeters)})},
     {"interlocking_beam", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_beam_layer_count", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_beam_width", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_boundary_avoidance", all_steps()}, // TODO: Probably too harsh.
+    {"interlocking_perimeter_extruder", steps({propagate(posPerimeters)})},
     {"interlocking_depth", all_steps()}, // TODO: Probably too harsh.
     {"interlocking_orientation", all_steps()}, // TODO: Probably too harsh.
     {"ironing", all_steps()}, // TODO: Probably too harsh.

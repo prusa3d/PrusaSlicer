@@ -283,7 +283,8 @@ boost::variant<Point, Scarf::Scarf> finalize_seam_position(
     using Perimeters::PointOnPerimeter;
 
     const Polygon loop_polygon{Geometry::to_polygon(loop)};
-    const bool do_staggering{staggered_inner_seams && loop.role() == ExtrusionRole::Perimeter};
+    const bool is_inner_perimeter{loop.role() == ExtrusionRole::Perimeter || loop.role() == ExtrusionRole::InterlockingPerimeter};
+    const bool do_staggering{staggered_inner_seams && is_inner_perimeter};
     const double loop_width{loop.paths.empty() ? 0.0 : loop.paths.front().width()};
 
     const ExPolygon perimeter_polygon{Geometry::scaled(perimeter.positions)};
@@ -384,7 +385,7 @@ boost::variant<Point, Scarf::Scarf> finalize_seam_position(
             return scaled(loop_point);
         }
 
-        if (loop.role() != ExtrusionRole::Perimeter) { // Outter perimeter
+        if (!is_inner_perimeter) { // Outter perimeter
             const Vec2d start_point_candidate{project_to_extrusion_loop(
                 *outter_scarf_start_point,
                 perimeter,

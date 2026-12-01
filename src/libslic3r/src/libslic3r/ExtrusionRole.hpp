@@ -28,6 +28,7 @@ enum class ExtrusionRoleModifier : uint16_t
     Solid,
     Ironing,
     Bridge,
+    Interlocking,
     // 3) Special types
     // Indicator that the extrusion role was mixed from multiple differing extrusion roles,
     // for example from Support and SupportInterface.
@@ -60,6 +61,8 @@ struct ExtrusionRole : public ExtrusionRoleModifiers
     static constexpr const ExtrusionRoleModifiers ExternalPerimeter{ Domain::ExtrusionRoleModifier::Perimeter | Domain::ExtrusionRoleModifier::External };
     // Perimeter, bridging. To be or'ed with ExtrusionRoleModifier::External for external bridging perimeter.
     static constexpr const ExtrusionRoleModifiers OverhangPerimeter{ ExtrusionRoleModifier::Perimeter | ExtrusionRoleModifier::Bridge };
+    // Interlocking perimeter shell (Athena alternating staggered internal wall).
+    static constexpr const ExtrusionRoleModifiers InterlockingPerimeter{ ExtrusionRoleModifier::Perimeter | ExtrusionRoleModifier::Interlocking };
     // Sparse internal infill.
     static constexpr const ExtrusionRoleModifiers InternalInfill{ ExtrusionRoleModifier::Infill };
     // Solid internal infill.

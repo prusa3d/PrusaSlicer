@@ -148,6 +148,10 @@ public:
     // Is there any valid extrusion assigned to this LayerRegion?
     bool    has_extrusions() const { return ! this->perimeters().empty() || ! this->fills().empty(); }
 
+    // Number of interlocking perimeter shells configured for this layer region (0 if disabled).
+    int     num_interlocking_shells() const { return m_num_interlocking_shells; }
+    void    set_num_interlocking_shells(int n) { m_num_interlocking_shells = n; }
+
 protected:
     friend class Layer;
     friend class PrintObject;
@@ -214,6 +218,8 @@ private:
      */
     ExtrusionEntityCollection m_perimeters_without_speed_limits;
     ExtrusionEntityCollection m_fills_without_speed_limits;
+
+    int                       m_num_interlocking_shells{ 0 };
 
     // collection of expolygons representing the bridged areas (thus not
     // needing support material)

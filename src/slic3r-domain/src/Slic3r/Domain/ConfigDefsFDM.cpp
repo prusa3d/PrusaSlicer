@@ -5257,6 +5257,117 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->init_fn = init_with(FloatOrPercentage(Percentage{50.}));
     def->ratio_over = "none"; // Resolved per-bead in Athena::MinWallLength against each wall's own width.
 
+    def = defs.add("interlock_perimeters_enabled", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Enable interlocking perimeters");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 0;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Creates interlocking layers by varying spacing of innermost perimeters across layers in Athena. "
+                     "When combined with over-extrusion, material compresses into gaps for enhanced layer bonding.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("interlock_perimeter_count", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Interlocking perimeter count");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 1;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->tooltip = L("Number of interlocking perimeter shells at sparse infill boundaries. "
+                     "These shells alternate overlap patterns between layers so each layer fills the gaps left by the previous layer.");
+    def->units = {L("perimeters")};
+    def->min = 3;
+    def->init_fn = init_with(5);
+
+    def = defs.add("interlock_regular_perimeters", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Perimeters while interlocking");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 2;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->tooltip = L("Overrides the number of regular perimeters on layers where interlocking is active. "
+                     "0 uses the normal Perimeters setting; >0 uses this many regular perimeters on buried interlocking layers.");
+    def->min = 0;
+    def->max = 100;
+    def->init_fn = init_with(0);
+
+    def = defs.add("interlock_solid_layers_top", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Above");
+    def->full_label = L("Solid layers above interlocking");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 3;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->tooltip = L("Number of solid layers between interlocking perimeters and a top surface so interlocking stays hidden inside the object.");
+    def->min = 0;
+    def->init_fn = init_with(3);
+
+    def = defs.add("interlock_solid_layers_bottom", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Below");
+    def->full_label = L("Solid layers below interlocking");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 4;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->tooltip = L("Number of solid layers between interlocking perimeters and a bottom surface so interlocking stays hidden inside the object.");
+    def->min = 0;
+    def->init_fn = init_with(3);
+
+    def = defs.add("interlock_perimeter_overlap", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Interlocking overlap");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 5;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("Controls the gap width between interlocking shells. Higher values narrow channels and compress more material into the interlocking pattern. Default 10.73%.");
+    def->units = {L("mm"), L("%")};
+    def->min = -50.;
+    def->max = 100.;
+    def->init_fn = init_with(FloatOrPercentage(Percentage{10.73}));
+    def->ratio_over = "none"; // Resolved per-layer in Athena::PreciseWalls against actual layer height.
+
+    def = defs.add("interlock_flow_detection", typeid(EnumWrapper));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Interlocking flow detection");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_InterlockingPerimeters;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 6;
+    def->gui_type = ConfigItemDef::GUIType::combobox;
+    def->tooltip = L("Controls how precisely interlocking flow boundaries are sampled during G-code export: "
+                     "Precise (1 mm), Standard (2 mm), Relaxed (4 mm), Minimal (8 mm).");
+    def->init_fn = init_with(
+        InterlockFlowDetection::Standard,
+        {{int(InterlockFlowDetection::Precise),  "precise",  L("Precise")},
+         {int(InterlockFlowDetection::Standard), "standard", L("Standard")},
+         {int(InterlockFlowDetection::Relaxed),  "relaxed",  L("Relaxed")},
+         {int(InterlockFlowDetection::Minimal),  "minimal",  L("Minimal")}}
+    );
+
+    def = defs.add("interlocking_perimeter_extruder", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Object, Volume, MacroOverrides };
+    def->label = L("Interlocking perimeter extruder");
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_ExtruderAssignment;
+    def->category = ConfigItemDef::Category::Print_MultiMaterial;
+    def->order = 7;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->tooltip = L("The extruder to use when printing interlocking perimeters. First extruder is 1.");
+    def->min = 1;
+    def->init_fn = init_with(1);
+
     def = defs.add("idle_temperature", typeid(std::optional<int>));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };

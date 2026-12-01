@@ -383,6 +383,19 @@ void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* co
     toggle_field("min_feature_size", have_skeletal);
     toggle_field("min_bead_width", have_arachne);
     toggle_field("thin_walls", perim_gen == PerimeterGeneratorType::Classic);
+
+    const bool has_spiral_vase = config->opt_bool("spiral_vase");
+    const auto *il_enabled_opt = config->option<ConfigOptionBool>("interlock_perimeters_enabled");
+    const bool have_interlock  = have_athena && !has_spiral_vase && il_enabled_opt && il_enabled_opt->value;
+    toggle_field("interlock_perimeters_enabled", have_athena && !has_spiral_vase);
+    for (auto el :
+         {"interlock_perimeter_count",
+          "interlock_regular_perimeters",
+          "interlock_solid_layers_top",
+          "interlock_solid_layers_bottom",
+          "interlock_perimeter_overlap",
+          "interlock_flow_detection"})
+        toggle_field(el, have_interlock);
 }
 
 void AbstractConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)

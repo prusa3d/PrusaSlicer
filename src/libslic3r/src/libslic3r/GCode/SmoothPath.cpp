@@ -133,7 +133,11 @@ void SmoothPathCache::interpolate_add(const ExtrusionPath &path, const Interpola
         // Brim is currently marked as skirt.
         // Use 4x lower resolution than the object fine detail for skirt & brim.
         tolerance *= 4.;
-    m_cache[&path.polyline] = Slic3r::Geometry::ArcWelder::fit_path(path.polyline.points, tolerance, params.fit_circle_tolerance);
+    // Interlocking perimeters modulate flow and split segments at zone boundaries during
+    // G-code export; keep them as linear segments rather than fitting G2/G3 arcs.
+    const double arc_tolerance =
+        (path.role() == ExtrusionRole::InterlockingPerimeter) ? 0.0 : params.fit_circle_tolerance;
+    m_cache[&path.polyline] = Slic3r::Geometry::ArcWelder::fit_path(path.polyline.points, tolerance, arc_tolerance);
 }
 
 void SmoothPathCache::interpolate_add(const ExtrusionMultiPath &multi_path, const InterpolationParameters &params)

@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -208,6 +210,59 @@ public:
         for (const LayerRegion *layerm : m_regions) if (layerm->slices().any_bottom_contains(item)) return true;
         return false;
     }
+    // Spatial index of this layer's interlocking perimeter extrusions, built lazily under a mutex
+    // and invalidated when perimeters or fills are regenerated. Used during G-code export to query
+    // whether neighboring layers carry interlocking zones.
+    struct RoleIndex
+    {
+        ExPolygons interlocking_zone;
+        bool has_interlocking_zone() const { return !interlocking_zone.empty(); }
+
+        struct ZonePolygon
+        {
+            BoundingBox bbox;
+            ExPolygon   expolygon;
+        };
+
+        struct ZoneIndex
+        {
+            enum CellState : uint8_t
+            {
+                Crossed = 0,
+                Outside = 1,
+                Inside  = 2,
+                Unknown = 3
+            };
+            std::vector<ZonePolygon> polygons;
+            BoundingBox              bbox;
+            coord_t                  cell_size = 0;
+            size_t                   cols      = 0;
+            size_t                   rows      = 0;
+            std::vector<uint8_t>     cells;
+
+            bool empty() const { return polygons.empty(); }
+            void clear();
+            void build(const ExPolygons &zone);
+            bool contains(const Point &pt) const;
+
+        private:
+            bool polygons_contain(const Point &pt) const;
+            void mark_edge(const Point &a, const Point &b);
+            void mark_cells(size_t col0, size_t col1, size_t row0, size_t row1);
+        };
+
+        ZoneIndex interlocking_zone_index;
+        bool in_interlocking_zone(const Point &pt) const { return interlocking_zone_index.contains(pt); }
+
+        void build_from_layer(const Layer *layer);
+        using WidthBatches = std::vector<std::pair<float, Polylines>>;
+        static void collect_interlocking_paths(const ExtrusionEntity *entity, WidthBatches &batches);
+        static void add_interlocking_path(const ExtrusionPath &path, WidthBatches &batches);
+    };
+
+    const RoleIndex &role_index() const;
+    const RoleIndex &get_role_index_for_layer(const Layer *layer) const;
+
     void                    make_perimeters();
     void                    make_fills(FillAdaptive::Octree     *adaptive_fill_octree,
                                        FillAdaptive::Octree     *support_fill_octree,
@@ -265,6 +320,10 @@ private:
     size_t              m_id;
     PrintObject        *m_object;
     LayerRegionPtrs     m_regions;
+
+    mutable std::unique_ptr<RoleIndex> m_role_index;
+    mutable std::mutex                 m_role_index_mutex;
+    void                               invalidate_role_index();
 };
 
 class SupportLayer : public Layer 

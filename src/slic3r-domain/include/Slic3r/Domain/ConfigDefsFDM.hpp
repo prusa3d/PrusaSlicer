@@ -105,6 +105,14 @@ enum class ThinWallPrecision
     Twp005,
     Twp01
 };
+
+enum class InterlockFlowDetection : uint8_t
+{
+    Precise,
+    Standard,
+    Relaxed,
+    Minimal
+};
 enum class SupportMode
 {
     None,

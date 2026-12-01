@@ -109,7 +109,9 @@ ExtrudeConfig::ExtrudeConfig(const Domain::ConfigView& config) :
         config.get<bool>("only_retract_when_crossing_perimeters")
     },
     avoid_crossing_perimeters{config.get<bool>("avoid_crossing_perimeters")},
-    avoid_crossing_curled_overhangs{config.get<bool>("avoid_crossing_curled_overhangs")}
+    avoid_crossing_curled_overhangs{config.get<bool>("avoid_crossing_curled_overhangs")},
+    interlock_perimeter_count{config.get<std::vector<int>>("interlock_perimeter_count")},
+    interlock_flow_detection{config.get<std::vector<Domain::InterlockFlowDetection>>("interlock_flow_detection")}
 {}
 
 } // namespace Slic3r::Biz::Slicing

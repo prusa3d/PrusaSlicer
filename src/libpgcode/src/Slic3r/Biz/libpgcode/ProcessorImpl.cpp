@@ -116,7 +116,13 @@ ProcessorResult ProcessorImpl::finalize()
                 || option_type == OptionType::Wipes
                 || curr.type == MoveType::MovingUnretract)
             {
-                if (mod_moves.empty() || prev.type != curr.type || prev.extrusion_role != curr.extrusion_role) {
+                const bool dim_changed =
+                    (curr.extrusion_role == GCodeExtrusionRole::InterlockingPerimeter
+                     || prev.extrusion_role == GCodeExtrusionRole::InterlockingPerimeter)
+                    && prev.width > 0.0f && prev.height > 0.0f
+                    && (std::abs(curr.width - prev.width) / prev.width > 0.05f
+                        || std::abs(curr.height - prev.height) / prev.height > 0.05f);
+                if (mod_moves.empty() || prev.type != curr.type || prev.extrusion_role != curr.extrusion_role || dim_changed) {
                     // This move shall be preceded by its (almost) copy.
                     mod_moves.emplace_back(i);
                 }
@@ -1858,6 +1864,8 @@ GCodeExtrusionRole string_to_gcode_extrusion_role(const std::string_view role)
         return GCodeExtrusionRole::ExternalPerimeter;
     else if (role == "Overhang perimeter")
         return GCodeExtrusionRole::OverhangPerimeter;
+    else if (role == "Interlocking perimeter")
+        return GCodeExtrusionRole::InterlockingPerimeter;
     else if (role == "Internal infill")
         return GCodeExtrusionRole::InternalInfill;
     else if (role == "Solid infill")

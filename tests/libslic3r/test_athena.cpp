@@ -8,6 +8,7 @@
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Domain/ConfigDefsFDM.hpp"
 #include "Slic3r/Domain/FullConfigFDM.hpp"
+#include "Slic3r/Domain/MacroOverrides.hpp"
 #include "Slic3r/TestUtils/HwConfigUtils.hpp"
 #include "libslic3r/Athena/MinWallLength.hpp"
 #include "libslic3r/Athena/PerimeterOrder.hpp"
@@ -17,9 +18,11 @@
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/ExtrusionEntity.hpp"
 #include "libslic3r/ExtrusionEntityCollection.hpp"
+#include "libslic3r/ExtrusionRole.hpp"
 #include "libslic3r/Fill/FillBase.hpp"
 #include "libslic3r/Fill/FillConcentric.hpp"
 #include "libslic3r/Flow.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/PerimeterGenerator.hpp"
 #include "libslic3r/SlicingInput.hpp"
 #include "libslic3r/StepsInvalidation.hpp"
@@ -535,5 +538,133 @@ TEST_CASE("Athena - Concentric Infill and Config Invalidation", "[Athena]")
         CHECK(obj_steps.contains(posPerimeters));
         CHECK(obj_steps.contains(posInfill));
         (void)full_custom;
+    }
+}
+
+TEST_CASE("Athena - Interlocking Perimeters Config, Role Mapping, and ZoneIndex", "[Athena][Interlocking]")
+{
+    SECTION("Interlocking config defaults, overlap percentage preservation, vase-mode override, and invalidation") {
+        const auto hw = Test::create_dummy_hw_config(2, 0.4);
+        Domain::ConfigPackFDM pack{2};
+        pack.print.items.opt("perimeter_generator").set(PerimeterGeneratorType::Athena);
+        pack.print.items.opt("interlock_perimeters_enabled").set(true);
+        pack.print.items.opt("interlock_perimeter_count").set(5);
+        pack.print.items.opt("interlock_regular_perimeters").set(1);
+        pack.print.items.opt("interlock_solid_layers_top").set(3);
+        pack.print.items.opt("interlock_solid_layers_bottom").set(3);
+        pack.print.items.opt("interlock_perimeter_overlap").set(FloatOrPercentage{Percentage{10.73}});
+        pack.print.items.opt("interlock_flow_detection").set(Domain::InterlockFlowDetection::Precise);
+        pack.print.items.opt("interlocking_perimeter_extruder").set(2);
+
+        const auto full_enabled = *prepare_slicing_input(pack, {}, hw);
+        CHECK(full_enabled->get<std::vector<bool>>("interlock_perimeters_enabled").at(0) == true);
+        CHECK(full_enabled->get<std::vector<int>>("interlock_perimeter_count").at(0) == 5);
+        CHECK(full_enabled->get<std::vector<int>>("interlock_regular_perimeters").at(0) == 1);
+        CHECK(full_enabled->get<std::vector<int>>("interlock_solid_layers_top").at(0) == 3);
+        CHECK(full_enabled->get<std::vector<int>>("interlock_solid_layers_bottom").at(0) == 3);
+        CHECK(full_enabled->get<std::vector<Domain::InterlockFlowDetection>>("interlock_flow_detection").at(0) == Domain::InterlockFlowDetection::Precise);
+        CHECK(full_enabled->get<int>("interlocking_perimeter_extruder") == 2);
+
+        // interlock_perimeter_overlap must preserve % mode through PrintRegionConfigView::finalize().
+        const ObjectSettings default_obj{};
+        const VolumeSettings default_vol{};
+        PrintRegionConfigView view_a{
+            full_enabled,
+            Domain::PartialConfig{{default_obj}, hw},
+            {Domain::PartialConfig{{default_vol}, hw}}};
+        view_a.finalize();
+        const auto il_ov = view_a.get<std::vector<FloatOrPercentage>>("interlock_perimeter_overlap").at(0);
+        CHECK(il_ov.is_percentage());
+        CHECK(il_ov.percentage().value == Approx(10.73));
+
+        // Spiral vase macro override must force interlock_perimeters_enabled to false.
+        Domain::ConfigPackFDM vase_pack{1};
+        vase_pack.print.items.opt("perimeter_generator").set(PerimeterGeneratorType::Athena);
+        vase_pack.print.items.opt("interlock_perimeters_enabled").set(true);
+        vase_pack.macro_overrides[Domain::vase_mode_layer_id()] = Domain::make_vase_mode_layer(1);
+        const auto full_vase = *prepare_slicing_input(vase_pack, {}, Test::create_dummy_hw_config(1, 0.4));
+        CHECK(full_vase->get<bool>("spiral_vase") == true);
+        CHECK(full_vase->get<std::vector<bool>>("interlock_perimeters_enabled").at(0) == false);
+
+        // StepsInvalidation: interlock_flow_detection invalidates G-code export only, while count invalidates perimeters.
+        ObjectSettings flow_obj;
+        flow_obj.overrides.set("interlock_flow_detection", Domain::InterlockFlowDetection::Minimal);
+        PrintRegionConfigView view_flow{
+            full_enabled,
+            Domain::PartialConfig{{flow_obj}, hw},
+            {Domain::PartialConfig{{default_vol}, hw}}};
+        view_flow.finalize();
+
+        ObjectSettings count_obj;
+        count_obj.overrides.set("interlock_perimeter_count", 7);
+        PrintRegionConfigView view_count{
+            full_enabled,
+            Domain::PartialConfig{{count_obj}, hw},
+            {Domain::PartialConfig{{default_vol}, hw}}};
+        view_count.finalize();
+
+        auto make_regions = [&](PrintRegion &pr) {
+            PrintObjectRegions regions;
+            regions.layer_ranges.push_back(PrintObjectRegions::LayerRangeRegions{
+                .layer_height_range = {0.0, 10.0},
+                .config             = Domain::PartialConfig{{}, hw},
+                .volumes            = {},
+                .volume_regions     = {{.model_volume = nullptr, .parent = -1, .region = &pr, .bbox = nullptr, .prev_same_region = nullptr}},
+                .painted_regions    = {},
+                .fuzzy_skin_painted_regions = {},
+            });
+            return regions;
+        };
+
+        PrintRegion pr_base{view_a, 0, 1};
+        PrintRegion pr_flow{view_flow, 0, 1};
+        PrintRegion pr_count{view_count, 0, 1};
+
+        const auto inv_flow = SlicingSync::get_invalidated_steps(make_regions(pr_base), make_regions(pr_flow));
+        REQUIRE(std::holds_alternative<FDMPrintSteps>(inv_flow.first));
+        CHECK(std::get<FDMPrintSteps>(inv_flow.first).contains(psGCodeExport));
+        if (std::holds_alternative<FDMPrintObjectSteps>(inv_flow.second))
+            CHECK(!std::get<FDMPrintObjectSteps>(inv_flow.second).contains(posPerimeters));
+
+        const auto inv_count = SlicingSync::get_invalidated_steps(make_regions(pr_base), make_regions(pr_count));
+        REQUIRE(std::holds_alternative<FDMPrintObjectSteps>(inv_count.second));
+        CHECK(std::get<FDMPrintObjectSteps>(inv_count.second).contains(posPerimeters));
+    }
+
+    SECTION("ExtrusionRole::InterlockingPerimeter maps cleanly to GCodeExtrusionRole and string") {
+        const ExtrusionRole role = ExtrusionRole::InterlockingPerimeter;
+        CHECK(role.is_perimeter());
+        CHECK(!role.is_external_perimeter());
+        CHECK(role.has(ExtrusionRoleModifier::Interlocking));
+
+        const Domain::GCodeExtrusionRole gcode_role = extrusion_role_to_gcode_extrusion_role(role);
+        CHECK(gcode_role == Domain::GCodeExtrusionRole::InterlockingPerimeter);
+        CHECK(gcode_extrusion_role_to_string(gcode_role) == "Interlocking perimeter");
+    }
+
+    SECTION("Layer::RoleIndex::ZoneIndex classifies points inside, outside, and in holes accurately") {
+        ExPolygon ring = make_rect(0.0, 0.0, 10.0, 10.0);
+        Polygon   hole = {
+            Point{scaled<coord_t>(3.0), scaled<coord_t>(3.0)},
+            Point{scaled<coord_t>(3.0), scaled<coord_t>(7.0)},
+            Point{scaled<coord_t>(7.0), scaled<coord_t>(7.0)},
+            Point{scaled<coord_t>(7.0), scaled<coord_t>(3.0)},
+        };
+        ring.holes.push_back(std::move(hole));
+
+        Layer::RoleIndex::ZoneIndex idx;
+        idx.build({ring});
+        REQUIRE(!idx.empty());
+
+        // Inside the outer ring band
+        CHECK(idx.contains(Point{scaled<coord_t>(1.5), scaled<coord_t>(5.0)}));
+        CHECK(idx.contains(Point{scaled<coord_t>(8.5), scaled<coord_t>(8.5)}));
+        // On outer boundary
+        CHECK(idx.contains(Point{scaled<coord_t>(0.0), scaled<coord_t>(5.0)}));
+        // Inside the center hole
+        CHECK(!idx.contains(Point{scaled<coord_t>(5.0), scaled<coord_t>(5.0)}));
+        // Outside the bounding box
+        CHECK(!idx.contains(Point{scaled<coord_t>(-1.0), scaled<coord_t>(5.0)}));
+        CHECK(!idx.contains(Point{scaled<coord_t>(12.0), scaled<coord_t>(5.0)}));
     }
 }

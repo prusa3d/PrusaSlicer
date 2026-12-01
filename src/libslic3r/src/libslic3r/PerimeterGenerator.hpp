@@ -16,6 +16,7 @@
 
 namespace Slic3r {
 class ExtrusionEntityCollection;
+class Layer;
 class LayerRegion;
 class Surface;
 class PrintRegion;
@@ -52,7 +53,8 @@ struct Parameters {
         Flow                        solid_infill_flow,
         const PrintRegionConfigView    &config,
         const PerimeterRegions     &perimeter_regions,
-        const bool                  spiral_vase) :   
+        const bool                  spiral_vase,
+        const Layer                *layer = nullptr) :
             layer_height(layer_height),
             layer_id(layer_id),
             perimeter_flow(perimeter_flow), 
@@ -61,6 +63,7 @@ struct Parameters {
             solid_infill_flow(solid_infill_flow),
             config(config), 
             perimeter_regions(perimeter_regions),
+            layer(layer),
             spiral_vase(spiral_vase),
             scaled_resolution(scaled<double>(config.get<double>("gcode_resolution"))),
             ext_mm3_per_mm(ext_perimeter_flow.mm3_per_mm()),
@@ -78,6 +81,7 @@ struct Parameters {
     Flow                         solid_infill_flow;
     const PrintRegionConfigView     &config;
     const PerimeterRegions      &perimeter_regions;
+    const Layer                 *layer;
 
     // Derived parameters
     bool                         spiral_vase;

@@ -1051,6 +1051,7 @@ static void clamp_extruders_to_single_slot(SquashResult& squashed_boxes)
 {
     for (const std::string& key :
          {"perimeter_extruder",
+          "interlocking_perimeter_extruder",
           "infill_extruder",
           "solid_infill_extruder",
           "support_material_extruder",

@@ -169,6 +169,12 @@ void PrintRegion::collect_object_printing_extruders(
         return config.get<std::vector<int>>("perimeters").at(slot) > 0 || has_brim;
     });
 
+    const int interlocking_perimeter_extruder{config.get<int>("interlocking_perimeter_extruder")};
+    ASSERT(interlocking_perimeter_extruder > 0);
+    emplace_extruder(interlocking_perimeter_extruder, [&](std::size_t slot) {
+        return config.get<std::vector<bool>>("interlock_perimeters_enabled").at(slot);
+    });
+
     const int infill_extruder{config.get<int>("infill_extruder")};
     ASSERT(infill_extruder > 0);
     emplace_extruder(infill_extruder, [&](std::size_t slot) {
@@ -198,6 +204,7 @@ void PrintRegion::collect_object_printing_extruders(const Print &print, std::vec
             || Biz::Algorithms::VirtualExtruder::is_virtual_extruder(static_cast<unsigned int>(id), print.virtual_extruders());
     };
     ASSERT(valid_extruder(this->config().get<int>("perimeter_extruder")));
+    ASSERT(valid_extruder(this->config().get<int>("interlocking_perimeter_extruder")));
     ASSERT(valid_extruder(this->config().get<int>("infill_extruder")));
     ASSERT(valid_extruder(this->config().get<int>("solid_infill_extruder")));
     collect_object_printing_extruders(this->config(), print.has_brim(), object_extruders, print.virtual_extruders());

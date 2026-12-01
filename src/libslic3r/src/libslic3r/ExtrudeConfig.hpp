@@ -89,6 +89,9 @@ struct ExtrudeConfig
     bool only_retract_when_crossing_perimeters{};
     bool avoid_crossing_perimeters{};
     bool avoid_crossing_curled_overhangs{};
+
+    std::vector<int> interlock_perimeter_count{};
+    std::vector<Domain::InterlockFlowDetection> interlock_flow_detection{};
 };
 
 } // namespace Slic3r::Biz::Slicing

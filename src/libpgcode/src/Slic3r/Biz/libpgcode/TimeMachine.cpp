@@ -161,6 +161,10 @@ void TimeMachine::calculate_time(ProcessorResult& result, TimeMode mode, size_t 
                 curr_move.type == MoveType::Wipe) {
                 MoveVertex& prev_move = result.moves()[block.move_id - 1];
                 const bool interpolate = (prev_move.type == curr_move.type);
+                const bool interlock_transition =
+                    (prev_move.extrusion_role == Domain::GCodeExtrusionRole::InterlockingPerimeter
+                     || curr_move.extrusion_role == Domain::GCodeExtrusionRole::InterlockingPerimeter);
+                const bool interpolate_dims = interpolate && !interlock_transition;
                 if (!interpolate &&
                     prev_move.type != MoveType::Extrude &&
                     prev_move.type != MoveType::Travel &&
@@ -179,9 +183,9 @@ void TimeMachine::calculate_time(ProcessorResult& result, TimeMode mode, size_t 
                         move.position        = position;
                         move.delta_extruder  = interpolate ? lerp(prev_move.delta_extruder, curr_move.delta_extruder, t) : curr_move.delta_extruder;
                         move.feedrate        = interpolate ? lerp(prev_move.feedrate, curr_move.feedrate, t) : curr_move.feedrate;
-                        move.width           = interpolate ? lerp(prev_move.width, curr_move.width, t) : curr_move.width;
-                        move.height          = interpolate ? lerp(prev_move.height, curr_move.height, t) : curr_move.height;
-                        move.mm3_per_mm      = interpolate ? lerp(prev_move.mm3_per_mm, curr_move.mm3_per_mm, t) : curr_move.mm3_per_mm;
+                        move.width           = interpolate_dims ? lerp(prev_move.width, curr_move.width, t) : curr_move.width;
+                        move.height          = interpolate_dims ? lerp(prev_move.height, curr_move.height, t) : curr_move.height;
+                        move.mm3_per_mm      = interpolate_dims ? lerp(prev_move.mm3_per_mm, curr_move.mm3_per_mm, t) : curr_move.mm3_per_mm;
                         move.fan_speed       = interpolate ? lerp(prev_move.fan_speed, curr_move.fan_speed, t) : curr_move.fan_speed;
                         move.temperature     = interpolate ? lerp(prev_move.temperature, curr_move.temperature, t) : curr_move.temperature;
 
@@ -201,9 +205,9 @@ void TimeMachine::calculate_time(ProcessorResult& result, TimeMode mode, size_t 
                         move.position        = position;
                         move.delta_extruder  = interpolate ? lerp(prev_move.delta_extruder, curr_move.delta_extruder, t) : curr_move.delta_extruder;
                         move.feedrate        = interpolate ? lerp(prev_move.feedrate, curr_move.feedrate, t) : curr_move.feedrate;
-                        move.width           = interpolate ? lerp(prev_move.width, curr_move.width, t) : curr_move.width;
-                        move.height          = interpolate ? lerp(prev_move.height, curr_move.height, t) : curr_move.height;
-                        move.mm3_per_mm      = interpolate ? lerp(prev_move.mm3_per_mm, curr_move.mm3_per_mm, t) : curr_move.mm3_per_mm;
+                        move.width           = interpolate_dims ? lerp(prev_move.width, curr_move.width, t) : curr_move.width;
+                        move.height          = interpolate_dims ? lerp(prev_move.height, curr_move.height, t) : curr_move.height;
+                        move.mm3_per_mm      = interpolate_dims ? lerp(prev_move.mm3_per_mm, curr_move.mm3_per_mm, t) : curr_move.mm3_per_mm;
                         move.fan_speed       = interpolate ? lerp(prev_move.fan_speed, curr_move.fan_speed, t) : curr_move.fan_speed;
                         move.temperature     = interpolate ? lerp(prev_move.temperature, curr_move.temperature, t) : curr_move.temperature;
 

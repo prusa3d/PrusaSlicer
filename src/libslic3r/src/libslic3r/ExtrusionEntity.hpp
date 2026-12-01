@@ -180,6 +180,8 @@ struct ExtrusionAttributes : ExtrusionFlow
     std::optional<OverhangAttributes> overhang_attributes;
     // Set only for external and internal perimeters. The external perimeter has value 0, the first internal perimeter has 1, and so on.
     std::optional<uint16_t> perimeter_index;
+    // Feature group ID (1-based) linking interlocking shells to their parent perimeter contour/hole.
+    std::optional<uint16_t> feature_id;
     // Set for parts of extrusions printed over specific areas, see split_extrusions_by_speed_limit_region().
     ExtrusionSpeedLimits speed_limits;
 };
@@ -229,6 +231,7 @@ public:
     // Minimum volumetric velocity of this extrusion entity. Used by the constant nozzle pressure algorithm.
     double                      min_mm3_per_mm() const override { return m_attributes.mm3_per_mm; }
     std::optional<OverhangAttributes>& overhang_attributes_mutable() { return m_attributes.overhang_attributes; }
+    void                               set_feature_id(uint16_t id) { m_attributes.feature_id = id; }
 
     // Produce a list of 2D polygons covered by the extruded paths, offsetted by the extrusion width.
     // Increase the offset by scaled_epsilon to achieve an overlap, so a union will produce no gaps.

@@ -454,6 +454,7 @@ private:
     float                               m_last_layer_z{ 0.0f };
     float                               m_max_layer_z{ 0.0f };
     float                               m_last_width{ 0.0f };
+    double                              m_last_interlocking_flow_multiplier{ -1.0 };
 
     bool m_window_collapsed{false};
 

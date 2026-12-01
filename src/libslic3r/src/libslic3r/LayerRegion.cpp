@@ -124,7 +124,8 @@ void LayerRegion::make_perimeters(
         this->flow(frSolidInfill),
         region_config,
         perimeter_regions,
-        spiral_vase
+        spiral_vase,
+        this->layer()
     );
 
     // Cummulative sum of polygons over all the regions.
@@ -179,6 +180,13 @@ void LayerRegion::make_perimeters(
             ExtrusionRange{ gap_fills_begin,  uint32_t(m_thin_fills.size()) });
         fill_expolygons_ranges.emplace_back(ExtrusionRange{ fill_expolygons_begin, uint32_t(fill_expolygons.size()) });
     }
+
+    const auto perim_gen = this->layer()->object()->config().get<Domain::PerimeterGeneratorType>("perimeter_generator");
+    const bool interlocking_active = perim_gen == Domain::PerimeterGeneratorType::Athena
+        && !spiral_vase
+        && region.extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter);
+    this->set_num_interlocking_shells(
+        interlocking_active ? region.extruder_config_value<int>("interlock_perimeter_count", FlowRole::frPerimeter) : 0);
 }
 
 #if 1
@@ -901,8 +909,14 @@ void LayerRegion::prepare_fill_surfaces()
 
     // turn too small internal regions into solid regions according to the user setting
     if (! spiral_vase && this->region().extruder_config_value<Domain::Percentage>("fill_density", FlowRole::frInfill) > Domain::Percentage{0}) {
+        // When interlocking perimeters are active, keep sparse regions as stInternal rather than
+        // converting small islands via solid_infill_below_area.
+        const bool has_interlocking =
+            this->region().extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter)
+            && this->num_interlocking_shells() > 0;
+        const double threshold_area = has_interlocking ? 0.0 : this->region().config().get<double>("solid_infill_below_area");
         // scaling an area requires two calls!
-        double min_area = scale_(scale_(this->region().config().get<double>("solid_infill_below_area")));
+        double min_area = scale_(scale_(threshold_area));
         for (Surface &surface : m_fill_surfaces)
             if (surface.surface_type == stInternal && surface.area() <= min_area)
                 surface.surface_type = stInternalSolid;

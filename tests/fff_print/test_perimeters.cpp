@@ -11,6 +11,7 @@
 #include "libslic3r/libslic3r.h"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
+#include "Slic3r/Biz/libpgcode/Processor.hpp"
 
 #include "test_data.hpp"
 
@@ -635,5 +636,130 @@ SCENARIO("Seam alignment", "[Perimeters]")
     }
     GIVEN("small_dorito") {
         test(Slic3r::Test::TestMesh::small_dorito);
+    }
+}
+
+SCENARIO("Athena Interlocking Perimeters end-to-end slicing and G-code export", "[Athena][Interlocking]")
+{
+    auto make_interlocking_config = []() {
+        TestConfig config;
+        config.print.items.opt("perimeter_generator").set(Domain::PerimeterGeneratorType::Athena);
+        config.print.items.opt("interlock_perimeters_enabled").set(true);
+        config.print.items.opt("interlock_perimeter_count").set(5);
+        config.print.items.opt("interlock_regular_perimeters").set(0);
+        config.print.items.opt("interlock_solid_layers_top").set(3);
+        config.print.items.opt("interlock_solid_layers_bottom").set(3);
+        config.print.items.opt("perimeters").set(2);
+        config.print.items.opt("layer_height").set(0.2);
+        config.print.items.opt("first_layer_height").set(FloatOrPercentage{0.2});
+        config.print.items.opt("top_solid_layers").set(3);
+        config.print.items.opt("bottom_solid_layers").set(3);
+        config.print.items.opt("fill_density").set(Percentage{15.0});
+        config.print.items.opt("skirts").set(0);
+        config.print.items.opt("arc_fitting").set(Domain::ArcFittingType::EmitCenter);
+        return config;
+    };
+
+    GIVEN("20x20x20 cube sliced with Athena Interlocking Perimeters") {
+        TestConfig  config = make_interlocking_config();
+        std::string gcode  = Slic3r::Test::slice({Slic3r::Test::TestMesh::cube_20x20x20}, config);
+
+        THEN("G-code emits Interlocking perimeter role, modulated flow tags, and no G2/G3 arcs inside interlocking") {
+            REQUIRE(!gcode.empty());
+            CHECK(gcode.find(";TYPE:Interlocking perimeter\n") != std::string::npos);
+            CHECK(gcode.find(";Interlocking: E100% F100.0%\n") != std::string::npos);
+            CHECK(gcode.find(";Interlocking: E146% F68.6%\n") != std::string::npos);
+            CHECK(gcode.find(";Interlocking: E200% F50.0%\n") != std::string::npos);
+
+            // Verify no G2/G3 arc moves are emitted while printing Interlocking perimeter,
+            // and verify libpgcode parses Interlocking perimeter with distinct width bands
+            // only on buried interior layers (not on top/bottom solid buffer layers).
+            std::istringstream iss(gcode);
+            std::string        line;
+            bool               in_interlocking = false;
+            size_t             il_moves        = 0;
+            size_t             il_arcs         = 0;
+            while (std::getline(iss, line)) {
+                if (line.rfind(";TYPE:", 0) == 0) {
+                    in_interlocking = (line == ";TYPE:Interlocking perimeter");
+                } else if (in_interlocking) {
+                    if (line.rfind("G1 ", 0) == 0 && line.find(" E") != std::string::npos)
+                        ++il_moves;
+                    else if (line.rfind("G2 ", 0) == 0 || line.rfind("G3 ", 0) == 0)
+                        ++il_arcs;
+                }
+            }
+            CHECK(il_moves > 100);
+            CHECK(il_arcs == 0);
+
+            Biz::libpgcode::ProcessorConfig proc_cfg;
+            proc_cfg.producer = Biz::libpgcode::GCodeProducer::PrusaSlicer;
+            Biz::libpgcode::Processor proc(std::move(proc_cfg));
+            proc.process_buffer(std::string(gcode));
+            Biz::libpgcode::ProcessorResult parsed = proc.finalize();
+
+            size_t            parsed_il_moves = 0;
+            float             min_il_w        = 1e9f;
+            float             max_il_w        = 0.0f;
+            float             min_il_z        = 1e9f;
+            float             max_il_z        = 0.0f;
+            float             min_x           = 1e9f;
+            float             max_x           = -1e9f;
+            std::map<int, float> min_il_x_by_layer;
+            for (const Biz::libpgcode::MoveVertex &mv : parsed.moves()) {
+                if (mv.type != Biz::libpgcode::MoveType::Extrude)
+                    continue;
+                min_x = std::min(min_x, mv.position.x());
+                max_x = std::max(max_x, mv.position.x());
+                if (mv.extrusion_role == Domain::GCodeExtrusionRole::InterlockingPerimeter) {
+                    ++parsed_il_moves;
+                    min_il_w = std::min(min_il_w, mv.width);
+                    max_il_w = std::max(max_il_w, mv.width);
+                    min_il_z = std::min(min_il_z, mv.position.z());
+                    max_il_z = std::max(max_il_z, mv.position.z());
+                    const int layer_idx = int(std::lround(mv.position.z() / 0.2f)) - 1;
+                    auto [it, inserted] = min_il_x_by_layer.emplace(layer_idx, mv.position.x());
+                    if (!inserted)
+                        it->second = std::min(it->second, mv.position.x());
+                }
+            }
+            CHECK(parsed_il_moves > 100);
+            // Visual width scales by sqrt(flow): 100% (~0.45mm) up to 200% (~0.63mm).
+            CHECK(max_il_w > min_il_w * 1.3f);
+            // Bottom 3 layers (z <= 0.6) and top 3 layers (z >= 19.6) must stay free of interlocking.
+            CHECK(min_il_z > 0.65f);
+            CHECK(max_il_z < 19.55f);
+            // Cube outer X span stays ~20 mm.
+            CHECK((max_x - min_x) > 19.0f);
+            CHECK((max_x - min_x) < 20.5f);
+            // Adjacent odd/even buried layers stagger their outermost interlocking shell X position.
+            REQUIRE(min_il_x_by_layer.count(10) == 1);
+            REQUIRE(min_il_x_by_layer.count(11) == 1);
+            CHECK(std::abs(min_il_x_by_layer[10] - min_il_x_by_layer[11]) > 0.02f);
+        }
+    }
+
+    GIVEN("20x20x20 cube with Perimeters While Interlocking (PWI) and spiral vase mode") {
+        TestConfig pwi_cfg = make_interlocking_config();
+        pwi_cfg.print.items.opt("perimeters").set(3);
+        pwi_cfg.print.items.opt("interlock_regular_perimeters").set(1);
+        std::string pwi_gcode = Slic3r::Test::slice({Slic3r::Test::TestMesh::cube_20x20x20}, pwi_cfg);
+        THEN("PWI mode succeeds and emits interlocking perimeters") {
+            REQUIRE(!pwi_gcode.empty());
+            CHECK(pwi_gcode.find(";TYPE:Interlocking perimeter\n") != std::string::npos);
+            CHECK(pwi_gcode.find(";Interlocking: E200% F50.0%\n") != std::string::npos);
+        }
+
+        TestConfig vase_cfg = make_interlocking_config();
+        vase_cfg.print.items.opt("spiral_vase").set(true);
+        vase_cfg.print.items.opt("perimeters").set(1);
+        vase_cfg.print.items.opt("top_solid_layers").set(0);
+        vase_cfg.print.items.opt("bottom_solid_layers").set(1);
+        vase_cfg.print.items.opt("fill_density").set(Percentage{0.0});
+        std::string vase_gcode = Slic3r::Test::slice({Slic3r::Test::TestMesh::cube_20x20x20}, vase_cfg);
+        THEN("Spiral vase mode disables interlocking perimeters") {
+            REQUIRE(!vase_gcode.empty());
+            CHECK(vase_gcode.find(";TYPE:Interlocking perimeter") == std::string::npos);
+        }
     }
 }

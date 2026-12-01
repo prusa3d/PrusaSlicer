@@ -150,7 +150,21 @@ std::set<unsigned> get_volume_extruder_candidates(
         volume_default_extruder_item ? std::optional{volume_default_extruder_item->get<int>()} :
                                        std::nullopt
     };
-    for (const std::string key : {"perimeter_extruder", "infill_extruder", "solid_infill_extruder"})
+    auto is_interlocking_enabled = [&]() -> bool {
+        if (const std::optional<Domain::ConfigItem> m{macro_override(macro_overrides, "interlock_perimeters_enabled")})
+            return m->get<bool>();
+        if (const std::optional<Domain::ConfigItem> v{volume_settings.overrides.get("interlock_perimeters_enabled")})
+            return v->get<bool>();
+        if (const std::optional<Domain::ConfigItem> o{object_settings.overrides.get("interlock_perimeters_enabled")})
+            return o->get<bool>();
+        return print_settings.items.opt("interlock_perimeters_enabled").get<bool>();
+    };
+
+    std::vector<std::string> extruder_keys{"perimeter_extruder", "infill_extruder", "solid_infill_extruder"};
+    if (is_interlocking_enabled())
+        extruder_keys.emplace_back("interlocking_perimeter_extruder");
+
+    for (const std::string& key : extruder_keys)
     {
         const std::optional<Domain::ConfigItem> macro_extruder{macro_override(macro_overrides, key)};
         if (macro_extruder && macro_extruder->get<int>() > 0) {

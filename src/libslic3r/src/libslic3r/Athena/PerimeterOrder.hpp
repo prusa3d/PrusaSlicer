@@ -32,6 +32,7 @@ struct PerimeterExtrusion
     std::vector<PerimeterExtrusion *>  adjacent_perimeter_extrusions;
     size_t                             depth                      = std::numeric_limits<size_t>::max();
     PerimeterExtrusion                *nearest_external_perimeter = nullptr;
+    uint16_t                           group_id                   = 0; // 1-based group ID (0 = unset)
 
     bool is_contour() const { return extrusion.is_contour(); }
     bool is_closed() const { return extrusion.is_closed; }

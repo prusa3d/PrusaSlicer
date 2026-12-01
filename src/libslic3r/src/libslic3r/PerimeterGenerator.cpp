@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -43,6 +44,7 @@
 #include "libslic3r/Athena/utils/ExtrusionLine.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Flow.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/LayerRegion.hpp"
 #include "libslic3r/Line.hpp"
 #include "libslic3r/Print.hpp"
@@ -748,6 +750,10 @@ static ExtrusionEntityCollection traverse_extrusions_athena(const PerimeterGener
         }
 
         if (!paths.empty()) {
+            if (pg_extrusion.group_id > 0) {
+                for (ExtrusionPath &p : paths)
+                    p.set_feature_id(pg_extrusion.group_id);
+            }
             if (extrusion.is_closed) {
                 ExtrusionLoop extrusion_loop(std::move(paths));
                 if (pg_extrusion.is_contour() == extrusion_loop.is_clockwise())
@@ -1416,6 +1422,46 @@ void PerimeterGenerator::process_arachne(
     append(out_fill_expolygons, std::move(infill_areas));
 }
 
+// Portions of `probe` that lose coverage within m_top layers above or m_bot layers below
+// (i.e. are visible from outside the solid range).
+// Ported from preFlight (Copyright (c) preFlight 2025+ oozeBot, LLC, AGPL-3.0-or-later).
+static ExPolygons visible_within_solid_range(const Layer *layer, const ExPolygons &probe, int m_top, int m_bot,
+                                             float min_exposure = 0.f)
+{
+    if (layer == nullptr || layer->object() == nullptr)
+        return {};
+    const auto &all_layers = layer->object()->layers();
+    if (all_layers.empty())
+        return {};
+
+    auto significant = [min_exposure](ExPolygons &&exposed) -> ExPolygons {
+        return min_exposure > 0.f ? opening_ex(exposed, min_exposure) : std::move(exposed);
+    };
+
+    ExPolygons   vis;
+    const size_t raft    = all_layers.front()->id();
+    const size_t cur_idx = layer->id() >= raft ? layer->id() - raft : 0;
+    if (m_top > 0) {
+        ExPolygons covered = probe;
+        for (int k = 1; k <= m_top && !covered.empty() && (cur_idx + k) < all_layers.size(); ++k) {
+            append(vis, significant(diff_ex(covered, all_layers[cur_idx + k]->lslices)));
+            covered = intersection_ex(covered, all_layers[cur_idx + k]->lslices);
+        }
+        if (!covered.empty() && (cur_idx + m_top) >= all_layers.size())
+            append(vis, significant(std::move(covered)));
+    }
+    if (m_bot > 0) {
+        ExPolygons covered = probe;
+        for (int k = 1; k <= m_bot && !covered.empty() && cur_idx >= static_cast<size_t>(k); ++k) {
+            append(vis, significant(diff_ex(covered, all_layers[cur_idx - k]->lslices)));
+            covered = intersection_ex(covered, all_layers[cur_idx - k]->lslices);
+        }
+        if (!covered.empty() && cur_idx < static_cast<size_t>(m_bot))
+            append(vis, significant(std::move(covered)));
+    }
+    return vis;
+}
+
 void PerimeterGenerator::process_athena(
     // Inputs:
     const Parameters           &params,
@@ -1439,8 +1485,34 @@ void PerimeterGenerator::process_athena(
     const int extruder_id{params.config.get<int>("perimeter_extruder") - 1};
     ASSERT(extruder_id >= 0);
 
-    const int configured_perims = params.config.get<std::vector<int>>("perimeters").at(extruder_id);
-    const int effective_perims  = params.spiral_vase ? 1 : configured_perims;
+    const int  configured_perims = params.config.get<std::vector<int>>("perimeters").at(extruder_id);
+    const bool il_enabled        = params.config.get<std::vector<bool>>("interlock_perimeters_enabled").at(extruder_id);
+    const int  il_count          = params.config.get<std::vector<int>>("interlock_perimeter_count").at(extruder_id);
+    const int  il_regular_override = params.config.get<std::vector<int>>("interlock_regular_perimeters").at(extruder_id);
+    const int  il_solid_top      = params.config.get<std::vector<int>>("interlock_solid_layers_top").at(extruder_id);
+    const int  il_solid_bottom   = params.config.get<std::vector<int>>("interlock_solid_layers_bottom").at(extruder_id);
+    const auto il_overlap_opt    = params.config.get<std::vector<Domain::FloatOrPercentage>>("interlock_perimeter_overlap").at(extruder_id);
+
+    // "Perimeters while Interlocking" (per-region, additive): generate the reduced wall count
+    // up front on buried islands so spacing/overlap match plain perimeters=<reduced>, then add
+    // back the extra (full - reduced) walls only in suppressed sub-regions.
+    const bool il_feature_active = il_regular_override > 0 && il_regular_override < configured_perims &&
+                                   il_enabled && !params.spiral_vase && params.layer != nullptr;
+    bool il_reduce_walls = false;
+    if (il_feature_active) {
+        const ExPolygons probe{surface.expolygon};
+        const ExPolygons vis = visible_within_solid_range(params.layer, probe, il_solid_top, il_solid_bottom);
+        bool has_il = vis.empty();
+        if (!has_il) {
+            double remaining = 0.0;
+            for (const ExPolygon &ep : diff_ex(probe, union_ex(vis)))
+                remaining += std::abs(Algorithms::ExPolygon::area(ep));
+            has_il = remaining > double(perimeter_width) * double(perimeter_width);
+        }
+        il_reduce_walls = has_il;
+    }
+
+    const int effective_perims = params.spiral_vase ? 1 : (il_reduce_walls ? il_regular_override : configured_perims);
 
     const auto perim_overlap_opt = params.config.get<std::vector<Domain::FloatOrPercentage>>("perimeter_perimeter_overlap").at(extruder_id);
     const auto ext_overlap_opt   = params.config.get<std::vector<Domain::FloatOrPercentage>>("external_perimeter_overlap").at(extruder_id);
@@ -1463,7 +1535,7 @@ void PerimeterGenerator::process_athena(
         lower_slices_polygons_cache = offset(*lower_slices, float(scale_(+nozzle_diameter / 2)));
     }
 
-    int loop_number = configured_perims + surface.extra_perimeters - 1; // 0-indexed loops
+    int loop_number = (il_reduce_walls ? il_regular_override : configured_perims) + (il_reduce_walls ? 0 : surface.extra_perimeters) - 1; // 0-indexed loops
     if (params.spiral_vase) {
         loop_number = 0;
     } else if (loop_number > 0 && ((params.config.get<std::vector<Domain::TopOnePerimeterType>>("top_one_perimeter_type").at(extruder_id) == Domain::TopOnePerimeterType::TopmostOnly && upper_slices == nullptr)
@@ -1661,6 +1733,252 @@ void PerimeterGenerator::process_athena(
         return true;
     }());
 
+    // ===== Per-region "Perimeters while Interlocking": footprint + additive suppressed-region walls =====
+    // Ported from preFlight (Copyright (c) preFlight 2025+ oozeBot, LLC, AGPL-3.0-or-later).
+    ExPolygons il_regions, non_il_regions, bridge_anchor_zone, il_suppressed_core, il_wall_footprint;
+    ExPolygons il_suppressed_nowall, il_flow_through;
+    ExPolygons il_reduced_inner;
+    bool       il_have_region = false;
+
+    auto il_compute_footprint = [&](const ExPolygons &contour, bool pwi_active) {
+        il_regions.clear();
+        non_il_regions.clear();
+        bridge_anchor_zone.clear();
+        il_suppressed_nowall.clear();
+        il_flow_through.clear();
+
+        ExPolygons visibility_zone = visible_within_solid_range(
+            params.layer, contour, il_solid_top, il_solid_bottom, float(perimeter_width) / 4.f);
+        if (!visibility_zone.empty()) {
+            visibility_zone = union_ex(visibility_zone);
+            il_regions      = diff_ex(contour, visibility_zone);
+            non_il_regions  = intersection_ex(contour, visibility_zone);
+        } else {
+            il_regions = contour;
+        }
+
+        if (lower_slices != nullptr && !il_regions.empty()) {
+            ExPolygons overhang = diff_ex(contour, *lower_slices);
+            if (!overhang.empty()) {
+                const coord_t anchor_depth =
+                    (il_regular_override > 0 ? coord_t(il_regular_override) * perimeter_width
+                                             : coord_t(loop_number + 1) * perimeter_width) +
+                    ext_perimeter_width / 2;
+                ExPolygons overhang_grown  = offset_ex(overhang, float(anchor_depth));
+                ExPolygons lower_in_infill = intersection_ex(contour, *lower_slices);
+                bridge_anchor_zone         = intersection_ex(overhang_grown, lower_in_infill);
+                if (!bridge_anchor_zone.empty()) {
+                    il_regions = diff_ex(il_regions, bridge_anchor_zone);
+                    if (pwi_active) {
+                        append(non_il_regions, bridge_anchor_zone);
+                        non_il_regions = union_ex(non_il_regions);
+                    }
+                }
+            }
+        }
+
+        ExPolygons    opening_removed;
+        const coord_t opening_radius = coord_t(perimeter_width * 4.47) / 2;
+        if (opening_radius > 0 && !il_regions.empty()) {
+            const ExPolygons before_open = il_regions;
+            il_regions      = offset_ex(offset_ex(il_regions, -float(opening_radius)), float(opening_radius));
+            opening_removed = diff_ex(before_open, il_regions);
+        }
+
+        if (pwi_active && !opening_removed.empty()) {
+            ExPolygons fold = opening_removed;
+            ExPolygons flow;
+            if (!il_regions.empty()) {
+                if (!non_il_regions.empty()) {
+                    const float clip_shadow = 3.f * float(perimeter_width);
+                    fold = intersection_ex(opening_removed, offset_ex(non_il_regions, clip_shadow));
+                } else {
+                    fold.clear();
+                }
+                flow = fold.empty() ? opening_removed : diff_ex(opening_removed, fold);
+            }
+            append(il_flow_through, std::move(flow));
+            if (!fold.empty()) {
+                append(non_il_regions, fold);
+                non_il_regions = union_ex(non_il_regions);
+            }
+        }
+
+        if (pwi_active && !non_il_regions.empty()) {
+            const double tiny_area = double(perimeter_width) * double(perimeter_width);
+            const float  half_bead = float(perimeter_width) / 2.f;
+            auto loop_capable_subregion = [&](const ExPolygons &region) -> ExPolygons {
+                ExPolygons core = offset_ex(region, -half_bead);
+                ExPolygons real_cores;
+                for (ExPolygon &c : core) {
+                    if (std::abs(Algorithms::ExPolygon::area(c)) >= tiny_area)
+                        real_cores.push_back(std::move(c));
+                }
+                if (real_cores.empty())
+                    return {};
+                return intersection_ex(offset_ex(real_cores, half_bead), region);
+            };
+
+            ExPolygons kept_faces;
+            for (ExPolygon &face : non_il_regions) {
+                if (std::abs(Algorithms::ExPolygon::area(face)) >= tiny_area)
+                    kept_faces.push_back(std::move(face));
+            }
+            ExPolygons walls, nowall;
+            for (const ExPolygon &face : kept_faces) {
+                ExPolygons wall_part = loop_capable_subregion(ExPolygons{face});
+                ExPolygons fill_part = wall_part.empty() ? ExPolygons{face} : diff_ex(ExPolygons{face}, wall_part);
+                append(walls, std::move(wall_part));
+                append(nowall, std::move(fill_part));
+            }
+            non_il_regions       = union_ex(walls);
+            il_suppressed_nowall = union_ex(nowall);
+
+            if (!il_suppressed_nowall.empty() && !il_regions.empty()) {
+                ExPolygons nowall_fill = loop_capable_subregion(il_suppressed_nowall);
+                ExPolygons nowall_flow = nowall_fill.empty() ? std::move(il_suppressed_nowall)
+                                                             : diff_ex(il_suppressed_nowall, nowall_fill);
+                il_suppressed_nowall = std::move(nowall_fill);
+                append(il_flow_through, std::move(nowall_flow));
+                il_flow_through = union_ex(il_flow_through);
+            }
+        }
+    };
+
+    if (il_reduce_walls && !perimeters.empty() && !infill_contour.empty()) {
+        const size_t reduced_count = size_t(il_regular_override);
+        const size_t full_count    = size_t(configured_perims);
+        il_reduced_inner           = infill_contour;
+
+        il_compute_footprint(il_reduced_inner, /*pwi_active=*/true);
+        if (full_count > reduced_count) {
+            if (!non_il_regions.empty() || !il_suppressed_nowall.empty()) {
+                ExPolygons wall_outline = intersection_ex(il_reduced_inner, non_il_regions);
+                ExPolygons wall_unsupported;
+                if (lower_slices != nullptr) {
+                    const ExPolygons over_void = diff_ex(wall_outline, *lower_slices);
+                    if (!over_void.empty()) {
+                        wall_unsupported = intersection_ex(offset_ex(over_void, 4.f * float(perimeter_width)), wall_outline);
+                        wall_outline     = diff_ex(wall_outline, wall_unsupported);
+
+                        const double min_wall_frag = 4.0 * double(perimeter_width) * double(perimeter_width);
+                        ExPolygons   walls;
+                        bool         moved_speck = false;
+                        for (ExPolygon &comp : wall_outline) {
+                            if (std::abs(Algorithms::ExPolygon::area(comp)) < min_wall_frag) {
+                                wall_unsupported.push_back(std::move(comp));
+                                moved_speck = true;
+                            } else {
+                                walls.push_back(std::move(comp));
+                            }
+                        }
+                        wall_outline = std::move(walls);
+                        if (moved_speck)
+                            wall_unsupported = union_ex(wall_unsupported);
+                    }
+                }
+                const ExPolygons extra_outline_ex = wall_outline;
+                int              extra_dropped    = 0;
+                ExPolygons       extra_inner, kept_footprint;
+                if (!extra_outline_ex.empty()) {
+                    const Polygons        extra_outline = Algorithms::ExPolygon::to_polygons(extra_outline_ex);
+                    Athena::WallToolPaths extra_wall_tool_paths(
+                        extra_outline, perimeter_spacing, perimeter_spacing, size_t(full_count - reduced_count), 0,
+                        params.layer_height, params.config, unsigned(extruder_id), perimeter_width, perimeter_width,
+                        0, perimeter_spacing, 0, params.layer_id, min_bead_width_factor, tw_snap, max_perimeter_width);
+                    extra_wall_tool_paths.set_min_wall_length(min_wall_length);
+                    Athena::Perimeters extra_perimeters = extra_wall_tool_paths.getToolPaths();
+                    Athena::PreciseWalls::enforce_exact_widths(extra_perimeters, ext_perimeter_width, perimeter_width, tw_snap);
+                    extra_inner = union_ex(extra_wall_tool_paths.getInnerContour());
+
+                    const float merge_r = float(perimeter_spacing) * 0.75f;
+                    auto centerline = [](const Athena::ExtrusionLine &ln) {
+                        Polyline pl;
+                        pl.points.reserve(ln.junctions.size());
+                        for (const Athena::ExtrusionJunction &j : ln.junctions)
+                            pl.points.push_back(j.p);
+                        return pl;
+                    };
+                    Polylines base_cl;
+                    for (const Athena::VariableWidthLines &lvl : perimeters)
+                        for (const Athena::ExtrusionLine &ln : lvl)
+                            if (ln.junctions.size() >= 2)
+                                base_cl.push_back(centerline(ln));
+                    Polylines all_cl = base_cl;
+                    for (Athena::VariableWidthLines &lvl : extra_perimeters)
+                        for (Athena::ExtrusionLine &ln : lvl) {
+                            ln.inset_idx += reduced_count;
+                            if (ln.junctions.size() >= 2)
+                                all_cl.push_back(centerline(ln));
+                        }
+                    const ExPolygons full_band = base_cl.empty() ? ExPolygons{} : union_ex(offset(all_cl, merge_r));
+                    const ExPolygons base_fp   = base_cl.empty() ? ExPolygons{} : union_ex(offset(base_cl, merge_r));
+                    ExPolygons       anchored_band;
+                    for (const ExPolygon &comp : full_band)
+                        if (!intersection_ex(ExPolygons{comp}, base_fp).empty())
+                            anchored_band.push_back(comp);
+                    auto pt_anchored = [&anchored_band](const Point &p) {
+                        for (const ExPolygon &ep : anchored_band)
+                            if (Algorithms::ExPolygon::contains(ep, p))
+                                return true;
+                        return false;
+                    };
+                    for (Athena::VariableWidthLines &level : extra_perimeters) {
+                        Athena::VariableWidthLines kept;
+                        for (Athena::ExtrusionLine &line : level) {
+                            if (line.junctions.empty())
+                                continue;
+                            size_t n_in = 0;
+                            for (const Athena::ExtrusionJunction &j : line.junctions)
+                                if (pt_anchored(j.p))
+                                    ++n_in;
+                            const bool anchored = n_in * 2 >= line.junctions.size();
+                            if (!anchored) {
+                                ++extra_dropped;
+                                continue;
+                            }
+                            kept.push_back(std::move(line));
+                        }
+                        level = std::move(kept);
+                    }
+                    Athena::WallToolPaths::removeEmptyToolPaths(extra_perimeters);
+
+                    Polylines kept_centerlines;
+                    for (const Athena::VariableWidthLines &level : extra_perimeters)
+                        for (const Athena::ExtrusionLine &line : level) {
+                            if (line.junctions.size() < 2)
+                                continue;
+                            kept_centerlines.push_back(centerline(line));
+                        }
+                    if (!kept_centerlines.empty())
+                        kept_footprint = union_ex(offset(kept_centerlines, float(perimeter_width) / 2.f));
+
+                    perimeters.insert(perimeters.end(), extra_perimeters.begin(), extra_perimeters.end());
+                    loop_number = int(perimeters.size()) - 1;
+                }
+
+                {
+                    ExPolygons supp_src = non_il_regions;
+                    append(supp_src, il_suppressed_nowall);
+                    const ExPolygons supp = intersection_ex(il_reduced_inner, union_ex(supp_src));
+                    if (extra_outline_ex.empty()) {
+                        il_suppressed_core = supp;
+                    } else if (extra_dropped > 0) {
+                        il_suppressed_core = kept_footprint.empty() ? supp : diff_ex(supp, kept_footprint);
+                        il_wall_footprint  = kept_footprint;
+                    } else {
+                        il_suppressed_core = intersection_ex(extra_inner, non_il_regions);
+                        append(il_suppressed_core, wall_unsupported);
+                        append(il_suppressed_core, intersection_ex(il_suppressed_nowall, il_reduced_inner));
+                        il_suppressed_core = union_ex(il_suppressed_core);
+                        il_wall_footprint  = diff_ex(supp, il_suppressed_core);
+                    }
+                }
+            }
+            il_have_region = true;
+        }
+    }
+
     if (params.spiral_vase) {
         const Flow   &vase_flow      = params.ext_perimeter_flow;
         const coord_t min_pass_width = scaled<coord_t>(std::max(vase_flow.height() * 0.2146f, vase_flow.nozzle_diameter() / 3.0f)) + scaled<coord_t>(0.001);
@@ -1685,6 +2003,557 @@ void PerimeterGenerator::process_athena(
     const coord_t spacing = (perimeters.size() == 1) ? ext_perimeter_spacing2 : perimeter_spacing;
     if (offset_ex(infill_contour, -float(spacing / 2.)).empty())
         infill_contour.clear();
+
+    // ===================== INTERLOCKING PERIMETERS =====================
+    // Ported from preFlight (Copyright (c) preFlight 2025+ oozeBot, LLC, AGPL-3.0-or-later).
+    if (il_enabled && !infill_contour.empty() && params.layer != nullptr) {
+        const int num_interlocking_shells = il_count;
+        if (num_interlocking_shells > 0) {
+            if (!il_have_region)
+                il_compute_footprint(infill_contour, /*pwi_active=*/false);
+
+            if (il_regions.empty()) {
+                if (il_have_region)
+                    infill_contour = il_suppressed_core;
+                goto skip_interlocking;
+            }
+
+            {
+                const bool is_odd_layer = (params.layer_id % 2 == 1);
+
+                // Flow-scaled bead widths for interlocking pattern
+                const coord_t    base_w         = perimeter_width;
+                const coord_t    main_w         = coord_t(perimeter_width * std::sqrt(2.0));
+                constexpr double BOUNDARY_FLOW  = (3.0 + 2.0 * 1.41421356) / 4.0;
+                const coord_t    boundary_w     = coord_t(perimeter_width * std::sqrt(BOUNDARY_FLOW));
+                const coord_t    boundary_shift = (boundary_w - base_w) / 2;
+
+                // Interlocking overlap
+                const coord_t overlap_reduction =
+                    Athena::PreciseWalls::calculate_perimeter_spacing(params.perimeter_flow, il_overlap_opt);
+                const coord_t overlap_amount = perimeter_width - overlap_reduction;
+
+                // Shell spacings
+                const coord_t il_adjacent  = (base_w + main_w) / 2 - overlap_amount;
+                const coord_t il_gapped    = 2 * il_adjacent;
+                const coord_t il_external  = is_odd_layer ? il_adjacent : (il_gapped - boundary_shift);
+                const coord_t il_internal  = il_gapped;
+                const coord_t il_innermost = is_odd_layer ? (il_gapped - boundary_shift) : il_adjacent;
+
+                // Reduce shell count if space is too narrow
+                const BoundingBox zone_bbox = Algorithms::ExPolygon::get_extents(infill_contour);
+                const auto        zone_size = BB::sizes(zone_bbox);
+                const coord_t     min_dim   = std::min(zone_size.x(), zone_size.y());
+                int               actual_shells = num_interlocking_shells;
+                if (min_dim < num_interlocking_shells * perimeter_width * 2) {
+                    actual_shells = int(min_dim / (perimeter_width * 2));
+                    if (actual_shells <= 0) {
+                        if (il_have_region)
+                            infill_contour = il_suppressed_core;
+                        goto skip_interlocking;
+                    }
+                }
+
+                const size_t  current_coll_idx   = out_loops.entities.empty() ? 0 : out_loops.entities.size() - 1;
+                const coord_t il_bead_width_0    = is_odd_layer ? base_w : boundary_w;
+                const coord_t perim_to_il_overlap = perimeter_width - perimeter_spacing;
+                const bool    prefer_cw          =
+                    (params.layer->object() != nullptr && params.layer->object()->print() != nullptr)
+                        ? params.layer->object()->print()->config().get<bool>("prefer_clockwise_movements")
+                        : false;
+
+                ExPolygons non_il_opened;
+                if (il_have_region) {
+                    non_il_opened = non_il_regions;
+                    append(non_il_opened, il_suppressed_nowall);
+                    non_il_opened = union_ex(non_il_opened);
+                } else {
+                    for (const ExPolygon &face : non_il_regions) {
+                        const double blen = Algorithms::Polygon::total_length(Algorithms::ExPolygon::to_polygons(face));
+                        if (blen > 0.0 && 2.0 * std::abs(Algorithms::ExPolygon::area(face)) / blen >= double(perimeter_width))
+                            non_il_opened.push_back(face);
+                    }
+                    if (!bridge_anchor_zone.empty()) {
+                        append(non_il_opened, bridge_anchor_zone);
+                        non_il_opened = union_ex(non_il_opened);
+                    }
+                }
+                const bool need_visibility_clip = !non_il_opened.empty();
+
+                Polylines  il_emitted_cl;
+                const bool track_emitted = il_have_region;
+
+                auto make_il_loop = [&](ExtrusionEntityCollection &coll, const Polygon &poly, size_t shell_idx) {
+                    if (track_emitted) {
+                        Polyline cl;
+                        cl.points = poly.points;
+                        cl.points.push_back(poly.points.front());
+                        il_emitted_cl.push_back(std::move(cl));
+                    }
+                    ExtrusionFlow       sf(params.perimeter_flow.mm3_per_mm(), params.perimeter_flow.width(), params.perimeter_flow.height());
+                    ExtrusionAttributes attribs(ExtrusionRole::InterlockingPerimeter, sf, static_cast<uint16_t>(shell_idx));
+                    ExtrusionPath       p(attribs);
+                    p.polyline.points = poly.points;
+                    if (p.polyline.points.front() != p.polyline.points.back())
+                        p.polyline.points.push_back(p.polyline.points.front());
+                    ExtrusionPaths paths;
+                    paths.push_back(std::move(p));
+                    ExtrusionLoop loop(std::move(paths));
+                    if (prefer_cw ? !loop.is_clockwise() : loop.is_clockwise())
+                        loop.reverse_loop();
+                    coll.append(std::move(loop));
+                };
+
+                auto collect_shells = [&](ExtrusionEntityCollection &coll,
+                                          const std::vector<Athena::VariableWidthLines> &il_paths, int shells) {
+                    for (size_t inset_idx = 0; inset_idx < il_paths.size() && inset_idx < size_t(shells); ++inset_idx) {
+                        for (const Athena::ExtrusionLine &line : il_paths[inset_idx]) {
+                            if (line.empty() || line.size() < 2 || line.is_odd || !line.is_closed)
+                                continue;
+                            Polygon poly;
+                            poly.points.reserve(line.junctions.size());
+                            for (const Athena::ExtrusionJunction &j : line.junctions)
+                                poly.points.push_back(j.p);
+                            if (poly.points.size() < 3)
+                                continue;
+
+                            if (need_visibility_clip) {
+                                Polyline shell_pl;
+                                shell_pl.points = poly.points;
+                                shell_pl.points.push_back(poly.points.front());
+
+                                Polylines clipped = diff_pl(shell_pl, non_il_opened);
+                                if (clipped.empty())
+                                    continue;
+
+                                if (clipped.size() >= 2) {
+                                    const Point &seam   = poly.points.front();
+                                    const double eps_sq = double(SCALED_EPSILON) * double(SCALED_EPSILON);
+                                    bool         did_join;
+                                    do {
+                                        did_join = false;
+                                        for (size_t a = 0; a < clipped.size() && !did_join; ++a)
+                                            for (size_t b = a + 1; b < clipped.size() && !did_join; ++b) {
+                                                const bool a_end   = (clipped[a].points.back() - seam).cast<double>().squaredNorm() < eps_sq;
+                                                const bool b_start = (clipped[b].points.front() - seam).cast<double>().squaredNorm() < eps_sq;
+                                                if (a_end && b_start) {
+                                                    for (size_t pi = 1; pi < clipped[b].points.size(); ++pi)
+                                                        clipped[a].points.push_back(clipped[b].points[pi]);
+                                                    clipped.erase(clipped.begin() + b);
+                                                    did_join = true;
+                                                    break;
+                                                }
+                                                const bool b_end   = (clipped[b].points.back() - seam).cast<double>().squaredNorm() < eps_sq;
+                                                const bool a_start = (clipped[a].points.front() - seam).cast<double>().squaredNorm() < eps_sq;
+                                                if (b_end && a_start) {
+                                                    for (size_t pi = 1; pi < clipped[a].points.size(); ++pi)
+                                                        clipped[b].points.push_back(clipped[a].points[pi]);
+                                                    clipped.erase(clipped.begin() + a);
+                                                    did_join = true;
+                                                    break;
+                                                }
+                                            }
+                                    } while (did_join && clipped.size() >= 2);
+                                }
+
+                                if (clipped.size() == 1 && clipped.front().points.size() >= 4 &&
+                                    clipped.front().points.front() == clipped.front().points.back()) {
+                                    Polygon     clipped_poly;
+                                    const auto &pts = clipped.front().points;
+                                    clipped_poly.points.assign(pts.begin(), pts.end() - 1);
+                                    make_il_loop(coll, clipped_poly, inset_idx);
+                                } else {
+                                    const double min_segment_len = perimeter_width * 3.0;
+                                    for (const Polyline &seg : clipped) {
+                                        if (seg.points.size() < 2 || Algorithms::Polyline::length(seg.points) < min_segment_len)
+                                            continue;
+                                        if (track_emitted)
+                                            il_emitted_cl.push_back(seg);
+                                        ExtrusionFlow       sf(params.perimeter_flow.mm3_per_mm(), params.perimeter_flow.width(), params.perimeter_flow.height());
+                                        ExtrusionAttributes attribs(ExtrusionRole::InterlockingPerimeter, sf, static_cast<uint16_t>(inset_idx));
+                                        ExtrusionPath       ep(attribs);
+                                        ep.polyline = seg;
+                                        coll.append(std::move(ep));
+                                    }
+                                }
+                            } else {
+                                make_il_loop(coll, poly, inset_idx);
+                            }
+                        }
+                    }
+                };
+
+                bool any_il_generated = false;
+                struct ExPolyIL
+                {
+                    ExPolygon                 expoly;
+                    ExtrusionEntityCollection entities;
+                };
+                std::vector<ExPolyIL> per_expoly_il;
+
+                // Phase 1: unified Athena for inner contour (odd-layer parameters for stationary contour).
+                const coord_t ic_bead_width_0 = base_w;
+                const coord_t ic_external     = il_adjacent;
+                const coord_t ic_innermost    = il_gapped - boundary_shift;
+
+                Polygons il_outline = Algorithms::ExPolygon::to_polygons(infill_contour);
+                if (perim_to_il_overlap > 0)
+                    il_outline = offset(il_outline, float(perim_to_il_overlap));
+
+                Athena::WallToolPaths il_walls(
+                    il_outline, ic_bead_width_0, il_internal, size_t(actual_shells), 0,
+                    params.layer_height, params.config, unsigned(extruder_id),
+                    ic_bead_width_0, perimeter_width, ic_external, il_internal, ic_innermost,
+                    params.layer_id, 1.0, 10000);
+                il_walls.generate();
+
+                // Phase 2: alternating odd/even shell entities.
+                const bool phase2_is_phase1 =
+                    il_bead_width_0 == ic_bead_width_0 && il_external == ic_external && il_innermost == ic_innermost;
+                if (infill_contour.size() <= 1) {
+                    std::unique_ptr<Athena::WallToolPaths>          il_entity_walls;
+                    const std::vector<Athena::VariableWidthLines>  *il_paths_ptr = nullptr;
+                    if (phase2_is_phase1) {
+                        il_paths_ptr = &il_walls.getToolPaths();
+                    } else {
+                        il_entity_walls = std::make_unique<Athena::WallToolPaths>(
+                            il_outline, il_bead_width_0, il_internal, size_t(actual_shells), 0,
+                            params.layer_height, params.config, unsigned(extruder_id),
+                            il_bead_width_0, perimeter_width, il_external, il_internal, il_innermost,
+                            params.layer_id, 1.0, 10000);
+                        il_paths_ptr = &il_entity_walls->generate();
+                    }
+                    ExPolyIL ep_il;
+                    collect_shells(ep_il.entities, *il_paths_ptr, actual_shells);
+                    if (!ep_il.entities.empty())
+                        any_il_generated = true;
+                    per_expoly_il.push_back(std::move(ep_il));
+                } else {
+                    for (const ExPolygon &expoly : infill_contour) {
+                        Polygons ep_outline = Algorithms::ExPolygon::to_polygons(expoly);
+                        if (ep_outline.empty())
+                            continue;
+                        if (perim_to_il_overlap > 0)
+                            ep_outline = offset(ep_outline, float(perim_to_il_overlap));
+
+                        Athena::WallToolPaths ep_walls(
+                            ep_outline, il_bead_width_0, il_internal, size_t(actual_shells), 0,
+                            params.layer_height, params.config, unsigned(extruder_id),
+                            il_bead_width_0, perimeter_width, il_external, il_internal, il_innermost,
+                            params.layer_id, 1.0, 10000);
+                        const auto &ep_paths = ep_walls.generate();
+                        ExPolyIL    ep_il;
+                        ep_il.expoly = expoly;
+                        collect_shells(ep_il.entities, ep_paths, actual_shells);
+                        if (!ep_il.entities.empty())
+                            any_il_generated = true;
+                        per_expoly_il.push_back(std::move(ep_il));
+                    }
+                }
+
+                ExPolygons il_pattern_cover;
+                ExPolygons il_wall_lanes;
+                if (!il_emitted_cl.empty())
+                    il_pattern_cover = offset_ex(
+                        union_ex(offset(il_emitted_cl, float(il_internal), ClipperLib::jtSquare, 0., ClipperLib::etOpenRound)),
+                        -float(il_internal) / 2.f);
+
+                if (!il_flow_through.empty()) {
+                    ExPolygons flow_uncovered =
+                        il_pattern_cover.empty() ? il_flow_through : diff_ex(il_flow_through, il_pattern_cover);
+                    if (!flow_uncovered.empty()) {
+                        const double dust_area = double(perimeter_width) * double(perimeter_width);
+                        const float  touch_eps = float(SCALED_EPSILON) * 10.f;
+                        ExPolygons   folded;
+                        for (ExPolygon &e : flow_uncovered) {
+                            if (std::abs(Algorithms::ExPolygon::area(e)) < dust_area)
+                                continue;
+                            const ExPolygons grown = offset_ex(ExPolygons{e}, touch_eps);
+                            const bool fill_adjacent =
+                                !il_suppressed_core.empty() && !intersection_ex(grown, il_suppressed_core).empty();
+                            const bool pattern_adjacent =
+                                !il_pattern_cover.empty() && !intersection_ex(grown, il_pattern_cover).empty();
+                            const bool wall_lane =
+                                !diff_ex(grown, il_reduced_inner).empty() &&
+                                !offset_ex(ExPolygons{e}, -float(perimeter_width) / 2.f).empty();
+                            if (wall_lane) {
+                                il_wall_lanes.push_back(std::move(e));
+                                continue;
+                            }
+                            if (!fill_adjacent && pattern_adjacent)
+                                continue;
+                            folded.push_back(std::move(e));
+                        }
+                        if (!folded.empty()) {
+                            append(il_suppressed_core, std::move(folded));
+                            il_suppressed_core = union_ex(il_suppressed_core);
+                        }
+                    }
+                }
+
+                if (!il_wall_lanes.empty()) {
+                    il_wall_lanes = union_ex(il_wall_lanes);
+                    Athena::WallToolPaths lane_walls(
+                        Algorithms::ExPolygon::to_polygons(il_wall_lanes), perimeter_spacing, perimeter_spacing,
+                        size_t(5), 0, params.layer_height, params.config, unsigned(extruder_id),
+                        perimeter_width, perimeter_width, 0, perimeter_spacing, 0,
+                        params.layer_id, min_bead_width_factor, tw_snap, max_perimeter_width);
+                    Athena::Perimeters lane_paths = lane_walls.getToolPaths();
+                    ExPolyIL           lane_il;
+                    for (Athena::VariableWidthLines &lvl : lane_paths)
+                        for (Athena::ExtrusionLine &ln : lvl) {
+                            if (ln.junctions.size() < 2)
+                                continue;
+                            ThickPolyline      tp = Athena::to_thick_polyline(ln);
+                            ExtrusionMultiPath mp = thick_polyline_to_multi_path(
+                                tp, ExtrusionRole::InterlockingPerimeter, params.perimeter_flow,
+                                scaled<float>(0.05), float(SCALED_EPSILON));
+                            if (mp.empty())
+                                continue;
+                            if (track_emitted) {
+                                Polyline cl;
+                                cl.points.reserve(ln.junctions.size());
+                                for (const Athena::ExtrusionJunction &j : ln.junctions)
+                                    cl.points.push_back(j.p);
+                                il_emitted_cl.push_back(std::move(cl));
+                            }
+                            lane_il.entities.append(mp);
+                        }
+                    if (!lane_il.entities.empty()) {
+                        any_il_generated = true;
+                        per_expoly_il.push_back(std::move(lane_il));
+                    }
+                }
+
+                // Interleave interlocking shells per feature group right after each feature's perimeters.
+                if (any_il_generated && !out_loops.entities.empty()) {
+                    auto get_fid = [](const ExtrusionEntity *ee) -> uint16_t {
+                        if (auto *loop = dynamic_cast<const ExtrusionLoop *>(ee))
+                            if (!loop->paths.empty() && loop->paths.front().attributes().feature_id)
+                                return *loop->paths.front().attributes().feature_id;
+                        if (auto *path = dynamic_cast<const ExtrusionPath *>(ee))
+                            if (path->attributes().feature_id)
+                                return *path->attributes().feature_id;
+                        if (auto *mp = dynamic_cast<const ExtrusionMultiPath *>(ee))
+                            if (!mp->paths.empty() && mp->paths.front().attributes().feature_id)
+                                return *mp->paths.front().attributes().feature_id;
+                        return uint16_t(0);
+                    };
+
+                    auto get_inset = [](const ExtrusionEntity *ent) -> uint16_t {
+                        if (auto *lp = dynamic_cast<const ExtrusionLoop *>(ent))
+                            return lp->paths.empty() ? uint16_t(0)
+                                                     : lp->paths.front().attributes().perimeter_index.value_or(0);
+                        if (auto *pp = dynamic_cast<const ExtrusionPath *>(ent))
+                            return pp->attributes().perimeter_index.value_or(0);
+                        return uint16_t(0);
+                    };
+
+                    if (auto *cur_coll = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities[current_coll_idx])) {
+                        std::vector<ExtrusionEntity *> keep;
+                        for (ExtrusionEntity *e : cur_coll->entities) {
+                            if (e->role() == ExtrusionRole::InterlockingPerimeter) {
+                                ExPolyIL ep_il;
+                                ep_il.entities.append(*e);
+                                per_expoly_il.push_back(std::move(ep_il));
+                                delete e;
+                            } else {
+                                keep.push_back(e);
+                            }
+                        }
+                        cur_coll->entities = std::move(keep);
+                    }
+
+                    struct PerimRef
+                    {
+                        Points   sample_pts;
+                        uint16_t fid;
+                    };
+                    std::vector<PerimRef> all_perim_refs;
+                    if (auto *cur_coll = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities[current_coll_idx])) {
+                        for (ExtrusionEntity *e : cur_coll->entities) {
+                            Points pts;
+                            e->collect_points(pts);
+                            all_perim_refs.push_back({std::move(pts), get_fid(e)});
+                        }
+                    }
+
+                    if (all_perim_refs.empty()) {
+                        if (auto *cur_coll = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities[current_coll_idx])) {
+                            for (auto &ep_il : per_expoly_il)
+                                for (ExtrusionEntity *ent : ep_il.entities.entities)
+                                    cur_coll->append(*ent);
+                        }
+                    } else {
+                        struct ILAssignment
+                        {
+                            ExtrusionEntity *entity;
+                            uint16_t         fid;
+                            uint16_t         inset;
+                        };
+                        std::vector<ILAssignment> il_assignments;
+                        for (auto &ep_il : per_expoly_il) {
+                            for (ExtrusionEntity *ent : ep_il.entities.entities) {
+                                Points il_pts;
+                                ent->collect_points(il_pts);
+                                double   best_dist = std::numeric_limits<double>::max();
+                                uint16_t best_fid  = 0;
+                                for (const auto &pr : all_perim_refs) {
+                                    for (const Point &ip : il_pts)
+                                        for (const Point &pp : pr.sample_pts) {
+                                            const double d = (ip - pp).cast<double>().squaredNorm();
+                                            if (d < best_dist) {
+                                                best_dist = d;
+                                                best_fid  = pr.fid;
+                                            }
+                                        }
+                                }
+                                il_assignments.push_back({ent, best_fid, get_inset(ent)});
+                            }
+                        }
+
+                        if (auto *coll = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities[current_coll_idx]);
+                            coll && !coll->entities.empty()) {
+                            std::vector<ExtrusionEntity *> real_perims;
+                            std::vector<uint16_t>          perim_fids;
+                            for (ExtrusionEntity *e : coll->entities) {
+                                if (e->role() != ExtrusionRole::InterlockingPerimeter) {
+                                    real_perims.push_back(e);
+                                    perim_fids.push_back(get_fid(e));
+                                }
+                            }
+
+                            std::vector<uint16_t> feature_order;
+                            for (uint16_t fid : perim_fids) {
+                                if (std::find(feature_order.begin(), feature_order.end(), fid) == feature_order.end())
+                                    feature_order.push_back(fid);
+                            }
+
+                            std::vector<ExtrusionEntity *> ordered;
+                            for (uint16_t fid : feature_order) {
+                                for (size_t i = 0; i < real_perims.size(); ++i)
+                                    if (perim_fids[i] == fid)
+                                        ordered.push_back(real_perims[i]->clone());
+
+                                std::map<uint16_t, std::vector<ExtrusionEntity *>> il_by_inset;
+                                for (const auto &asgn : il_assignments)
+                                    if (asgn.fid == fid)
+                                        il_by_inset[asgn.inset].push_back(asgn.entity->clone());
+
+                                Point start = ordered.empty() ? Point::Zero() : ordered.back()->last_point();
+                                for (auto &[inset, il_ptrs] : il_by_inset) {
+                                    chain_and_reorder_extrusion_entities(il_ptrs, &start);
+                                    for (auto *e : il_ptrs) {
+                                        ordered.push_back(e);
+                                        start = e->last_point();
+                                    }
+                                }
+                            }
+
+                            coll->clear();
+                            coll->entities = std::move(ordered);
+                        }
+                    }
+                }
+
+                // Update infill_contour from unified Athena inner contour + geometric corner fallback.
+                const Polygons &il_inner = il_walls.getInnerContour();
+                {
+                    coord_t total_depth = ic_bead_width_0 / 2;
+                    if (actual_shells >= 2)
+                        total_depth += ic_external;
+                    if (actual_shells >= 3)
+                        total_depth += il_internal * (actual_shells - 3) + ic_innermost;
+                    total_depth += perimeter_width / 2;
+
+                    Polygons     geometric_inner = offset(Algorithms::ExPolygon::to_polygons(infill_contour), -float(total_depth));
+                    const double min_area        = double(perimeter_width) * double(perimeter_width) * 4.0;
+                    geometric_inner.erase(
+                        std::remove_if(geometric_inner.begin(), geometric_inner.end(),
+                                       [min_area](const Polygon &p) { return std::abs(Algorithms::Polygon::area(p)) < min_area; }),
+                        geometric_inner.end());
+
+                    if (!geometric_inner.empty()) {
+                        const ExPolygons expanded_inner =
+                            il_inner.empty() ? ExPolygons() : offset_ex(union_ex(il_inner), float(perimeter_width * 2));
+                        const ExPolygons geo_all = union_ex(geometric_inner);
+                        ExPolygons       geo_kept;
+                        for (const ExPolygon &piece : geo_all) {
+                            const double piece_area = std::abs(Algorithms::ExPolygon::area(piece));
+                            ExPolygons   covered =
+                                expanded_inner.empty() ? ExPolygons() : intersection_ex(ExPolygons{piece}, expanded_inner);
+                            double covered_area = 0.0;
+                            for (const ExPolygon &c : covered)
+                                covered_area += std::abs(Algorithms::ExPolygon::area(c));
+                            append(geo_kept, std::move(covered));
+                            if (covered_area >= 0.5 * piece_area)
+                                continue;
+                            if (offset_ex(ExPolygons{piece}, -float(perimeter_width) / 2.f).empty())
+                                continue;
+                            geo_kept.push_back(piece);
+                        }
+                        geometric_inner = Algorithms::ExPolygon::to_polygons(geo_kept);
+                    }
+
+                    Polygons combined_inner;
+                    append(combined_inner, il_inner);
+                    append(combined_inner, geometric_inner);
+
+                    ExPolygons new_inner = intersection_ex(union_ex(combined_inner), il_regions);
+                    if (il_have_region)
+                        append(new_inner, il_suppressed_core);
+                    else
+                        append(new_inner, non_il_opened);
+                    infill_contour = union_ex(new_inner);
+
+                    if (il_have_region) {
+                        infill_contour = offset_ex(offset_ex(infill_contour, float(perimeter_width)), -float(perimeter_width));
+                        if (!il_reduced_inner.empty())
+                            infill_contour = intersection_ex(infill_contour, union_ex(il_reduced_inner));
+                        if (!il_wall_footprint.empty())
+                            infill_contour = diff_ex(infill_contour, il_wall_footprint);
+                        if (!il_emitted_cl.empty())
+                            infill_contour = diff_ex(
+                                infill_contour,
+                                union_ex(offset(il_emitted_cl, float(perimeter_width) / 2.f,
+                                                ClipperLib::jtSquare, 0., ClipperLib::etOpenRound)));
+                        if (!il_regions.empty()) {
+                            ExPolygons il_covered = infill_contour;
+                            append(il_covered, il_pattern_cover);
+                            ExPolygons il_uncovered = diff_ex(il_regions, union_ex(il_covered));
+                            if (!il_uncovered.empty()) {
+                                const double il_dust   = double(perimeter_width) * double(perimeter_width);
+                                const float  touch_eps = float(SCALED_EPSILON) * 10.f;
+                                ExPolygons   il_fold;
+                                for (ExPolygon &e : il_uncovered) {
+                                    if (std::abs(Algorithms::ExPolygon::area(e)) < il_dust)
+                                        continue;
+                                    const ExPolygons grown = offset_ex(ExPolygons{e}, touch_eps);
+                                    const bool fill_adjacent =
+                                        !infill_contour.empty() && !intersection_ex(grown, infill_contour).empty();
+                                    const bool pattern_adjacent =
+                                        !il_pattern_cover.empty() && !intersection_ex(grown, il_pattern_cover).empty();
+                                    const bool wall_pocket =
+                                        !diff_ex(grown, il_reduced_inner).empty() &&
+                                        !offset_ex(ExPolygons{e}, -float(perimeter_width) / 2.f).empty();
+                                    if (!fill_adjacent && pattern_adjacent && !wall_pocket)
+                                        continue;
+                                    il_fold.push_back(std::move(e));
+                                }
+                                if (!il_fold.empty()) {
+                                    append(infill_contour, std::move(il_fold));
+                                    infill_contour = union_ex(infill_contour);
+                                }
+                            }
+                        }
+                    }
+                    infill_contour = Algorithms::ExPolygon::simplify(infill_contour, params.scaled_resolution);
+                }
+            }
+        }
+    }
+skip_interlocking:
+    // ===================== END INTERLOCKING =====================
 
     coord_t inset =
         (loop_number < 0) ? 0 :

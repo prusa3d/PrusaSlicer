@@ -128,6 +128,7 @@ public:
         Domain::GCodeExtrusionRole::Perimeter,
         Domain::GCodeExtrusionRole::ExternalPerimeter,
         Domain::GCodeExtrusionRole::OverhangPerimeter,
+        Domain::GCodeExtrusionRole::InterlockingPerimeter,
         Domain::GCodeExtrusionRole::InternalInfill,
         Domain::GCodeExtrusionRole::SolidInfill,
         Domain::GCodeExtrusionRole::TopSolidInfill,

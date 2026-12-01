@@ -687,6 +687,9 @@ inline bool has_compatible_layer_regions(const PrintRegionConfigView &config, co
     if (extruder != other_extruder) {
         return false;
     }
+    if (config.get<int>("interlocking_perimeter_extruder") != other_config.get<int>("interlocking_perimeter_extruder")) {
+        return false;
+    }
 
     const int extruder_id{extruder == 0 ? 0 : extruder - 1};
 
@@ -738,6 +741,20 @@ inline bool has_compatible_layer_regions(const PrintRegionConfigView &config, co
         && config.get<std::vector<Domain::FloatOrPercentage>>("min_wall_length").at(extruder_id)
         == other_config.get<std::vector<Domain::FloatOrPercentage>>("min_wall_length")
                .at(extruder_id)
+        && config.get<std::vector<bool>>("interlock_perimeters_enabled").at(extruder_id)
+        == other_config.get<std::vector<bool>>("interlock_perimeters_enabled").at(extruder_id)
+        && config.get<std::vector<int>>("interlock_perimeter_count").at(extruder_id)
+        == other_config.get<std::vector<int>>("interlock_perimeter_count").at(extruder_id)
+        && config.get<std::vector<int>>("interlock_regular_perimeters").at(extruder_id)
+        == other_config.get<std::vector<int>>("interlock_regular_perimeters").at(extruder_id)
+        && config.get<std::vector<int>>("interlock_solid_layers_top").at(extruder_id)
+        == other_config.get<std::vector<int>>("interlock_solid_layers_top").at(extruder_id)
+        && config.get<std::vector<int>>("interlock_solid_layers_bottom").at(extruder_id)
+        == other_config.get<std::vector<int>>("interlock_solid_layers_bottom").at(extruder_id)
+        && config.get<std::vector<Domain::FloatOrPercentage>>("interlock_perimeter_overlap").at(extruder_id)
+        == other_config.get<std::vector<Domain::FloatOrPercentage>>("interlock_perimeter_overlap").at(extruder_id)
+        && config.get<std::vector<Domain::InterlockFlowDetection>>("interlock_flow_detection").at(extruder_id)
+        == other_config.get<std::vector<Domain::InterlockFlowDetection>>("interlock_flow_detection").at(extruder_id)
         && has_compatible_dynamic_overhang_speed(config, other_config, extruder_id);
 }
 
@@ -747,6 +764,7 @@ inline bool has_compatible_layer_regions(const PrintRegionConfigView &config, co
 void Layer::make_perimeters()
 {
     SPDLOG_TRACE("Generating perimeters for layer {}", this->id());
+    this->invalidate_role_index();
     
     // keep track of regions whose perimeters we have already generated
     std::vector<unsigned char>                              done(m_regions.size(), false);
@@ -1282,6 +1300,254 @@ BoundingBox get_extents(const LayerRegionPtrs &layer_regions)
             bbox = BB::merge(bbox, get_extents(**it));
     }
     return bbox;
+}
+
+// ============================================================================
+// Layer::RoleIndex (Interlocking Perimeters Spatial Index)
+// Ported from preFlight (Copyright (c) preFlight 2025+ oozeBot, LLC, AGPL-3.0-or-later)
+// ============================================================================
+
+void Layer::RoleIndex::build_from_layer(const Layer *layer)
+{
+    interlocking_zone.clear();
+    interlocking_zone_index.clear();
+
+    if (!layer)
+        return;
+
+    // The perimeter width sizes the gap fill that merges the interlocking beads into one zone.
+    double perimeter_width_mm = 0.4;
+    if (!layer->regions().empty()) {
+        const LayerRegion *first_region = layer->regions()[0];
+        perimeter_width_mm = first_region->flow(frPerimeter).width();
+    }
+
+    // Collect interlocking perimeter centerlines grouped by width, from fills and island perimeters.
+    WidthBatches batches;
+    for (const LayerRegion *layerm : layer->regions())
+        for (const ExtrusionEntity *entity : layerm->fills().entities)
+            collect_interlocking_paths(entity, batches);
+    for (const LayerSlice &slice : layer->lslices_ex)
+        for (const LayerIsland &island : slice.islands)
+            if (const LayerRegion *layerm = layer->get_region(island.perimeters.region()))
+                for (size_t perimeter_idx : island.perimeters)
+                    collect_interlocking_paths(layerm->perimeters().entities[perimeter_idx], batches);
+
+    // One offset per width group covers every path of the group with its half width.
+    ExPolygons beads;
+    for (auto &[width, polylines] : batches)
+        for (Polygon &poly : offset(polylines, float(scale_(width / 2.0))))
+            beads.emplace_back(std::move(poly));
+
+    if (!beads.empty()) {
+        beads = union_ex(beads);
+        // The beads have gaps between them; a morphological close by 3x the perimeter width
+        // (the pattern's gapped spacing is ~2.4x with edge gaps ~1.0-1.1x, and beads shift
+        // between layers) turns them into one zone that treats the gaps as inside.
+        const float gap_fill = float(scale_(perimeter_width_mm * 3.0));
+        Polygons expanded = offset(Algorithms::ExPolygon::to_polygons(beads), gap_fill);
+        Polygons filled   = offset(expanded, -gap_fill);
+        interlocking_zone = union_ex(filled);
+    }
+    interlocking_zone_index.build(interlocking_zone);
+}
+
+void Layer::RoleIndex::collect_interlocking_paths(const ExtrusionEntity *entity, WidthBatches &batches)
+{
+    if (!entity)
+        return;
+
+    if (const auto *collection = dynamic_cast<const ExtrusionEntityCollection *>(entity)) {
+        for (const ExtrusionEntity *member : collection->entities)
+            collect_interlocking_paths(member, batches);
+    } else if (const auto *loop = dynamic_cast<const ExtrusionLoop *>(entity)) {
+        for (const ExtrusionPath &path : loop->paths)
+            add_interlocking_path(path, batches);
+    } else if (const auto *multipath = dynamic_cast<const ExtrusionMultiPath *>(entity)) {
+        for (const ExtrusionPath &path : multipath->paths)
+            add_interlocking_path(path, batches);
+    } else if (const auto *path = dynamic_cast<const ExtrusionPath *>(entity)) {
+        add_interlocking_path(*path, batches);
+    }
+}
+
+void Layer::RoleIndex::add_interlocking_path(const ExtrusionPath &path, WidthBatches &batches)
+{
+    if (path.role() != ExtrusionRole::InterlockingPerimeter || path.polyline.points.size() < 2)
+        return;
+
+    const float width = path.width();
+    auto it = std::find_if(batches.begin(), batches.end(), [width](const auto &b) { return b.first == width; });
+    if (it == batches.end())
+        it = batches.emplace(batches.end(), width, Polylines());
+    it->second.push_back(path.polyline);
+}
+
+void Layer::RoleIndex::ZoneIndex::clear()
+{
+    polygons.clear();
+    bbox      = BoundingBox();
+    cell_size = 0;
+    cols      = 0;
+    rows      = 0;
+    cells.clear();
+}
+
+void Layer::RoleIndex::ZoneIndex::build(const ExPolygons &zone)
+{
+    clear();
+    polygons.reserve(zone.size());
+    for (const ExPolygon &expoly : zone) {
+        if (expoly.contour.points.size() < 3)
+            continue;
+        ZonePolygon zp;
+        zp.bbox      = Algorithms::ExPolygon::get_extents(expoly);
+        zp.expolygon = expoly;
+        bbox         = BB::merge(bbox, zp.bbox);
+        polygons.push_back(std::move(zp));
+    }
+    if (polygons.empty())
+        return;
+
+    // 0.5 mm cells, coarser when the extent would exceed the cell budget.
+    constexpr double max_cells = 32768.0;
+    const double extent_x = double(bbox.max.x() - bbox.min.x()) + 1.0;
+    const double extent_y = double(bbox.max.y() - bbox.min.y()) + 1.0;
+    cell_size = std::max(scaled<coord_t>(0.5), coord_t(std::ceil(std::sqrt(extent_x * extent_y / max_cells))));
+    cols      = size_t((bbox.max.x() - bbox.min.x()) / cell_size) + 1;
+    rows      = size_t((bbox.max.y() - bbox.min.y()) / cell_size) + 1;
+    cells.assign(cols * rows, Unknown);
+
+    auto mark_polygon = [this](const Polygon &poly) {
+        const Points &pts = poly.points;
+        for (size_t i = 0, n = pts.size(); i < n; ++i)
+            mark_edge(pts[i], pts[(i + 1) % n]);
+    };
+    for (const ZonePolygon &zp : polygons) {
+        mark_polygon(zp.expolygon.contour);
+        for (const Polygon &hole : zp.expolygon.holes)
+            mark_polygon(hole);
+    }
+
+    // Flood-fill uncrossed cell regions; every cell in an uncrossed region has identical parity.
+    std::vector<size_t> stack;
+    for (size_t idx = 0; idx < cells.size(); ++idx) {
+        if (cells[idx] != Unknown)
+            continue;
+        const size_t col = idx % cols;
+        const size_t row = idx / cols;
+        const Point center(bbox.min.x() + coord_t(col) * cell_size + cell_size / 2,
+                           bbox.min.y() + coord_t(row) * cell_size + cell_size / 2);
+        const uint8_t state = polygons_contain(center) ? Inside : Outside;
+        cells[idx] = state;
+        stack.push_back(idx);
+        while (!stack.empty()) {
+            const size_t cur = stack.back();
+            stack.pop_back();
+            const size_t c = cur % cols;
+            const size_t r = cur / cols;
+            auto visit = [this, state, &stack](size_t neighbour) {
+                if (cells[neighbour] == Unknown) {
+                    cells[neighbour] = state;
+                    stack.push_back(neighbour);
+                }
+            };
+            if (c > 0)
+                visit(cur - 1);
+            if (c + 1 < cols)
+                visit(cur + 1);
+            if (r > 0)
+                visit(cur - cols);
+            if (r + 1 < rows)
+                visit(cur + cols);
+        }
+    }
+}
+
+void Layer::RoleIndex::ZoneIndex::mark_cells(size_t col0, size_t col1, size_t row0, size_t row1)
+{
+    for (size_t row = row0; row <= row1; ++row)
+        for (size_t col = col0; col <= col1; ++col)
+            cells[row * cols + col] = Crossed;
+}
+
+void Layer::RoleIndex::ZoneIndex::mark_edge(const Point &a, const Point &b)
+{
+    auto cell_of = [this](coord_t v, coord_t origin, size_t n) -> size_t {
+        const coord_t d = v - origin;
+        return d < 0 ? 0 : std::min(n - 1, size_t(d / cell_size));
+    };
+    const coord_t x0   = std::min(a.x(), b.x()) - 1;
+    const coord_t x1   = std::max(a.x(), b.x()) + 1;
+    const coord_t y0   = std::min(a.y(), b.y()) - 1;
+    const coord_t y1   = std::max(a.y(), b.y()) + 1;
+    const size_t  col0 = cell_of(x0, bbox.min.x(), cols);
+    const size_t  col1 = cell_of(x1, bbox.min.x(), cols);
+    if (a.x() == b.x() || col0 == col1) {
+        mark_cells(col0, col1, cell_of(y0, bbox.min.y(), rows), cell_of(y1, bbox.min.y(), rows));
+        return;
+    }
+    const Point &p     = a.x() < b.x() ? a : b;
+    const Point &q     = a.x() < b.x() ? b : a;
+    const double slope = double(q.y() - p.y()) / double(q.x() - p.x());
+    for (size_t col = col0; col <= col1; ++col) {
+        const coord_t cx0 = std::max(p.x(), bbox.min.x() + coord_t(col) * cell_size);
+        const coord_t cx1 = std::min(q.x(), bbox.min.x() + coord_t(col + 1) * cell_size);
+        const double  ya  = double(p.y()) + slope * double(cx0 - p.x());
+        const double  yb  = double(p.y()) + slope * double(cx1 - p.x());
+        const coord_t ylo = coord_t(std::floor(std::min(ya, yb))) - 1;
+        const coord_t yhi = coord_t(std::ceil(std::max(ya, yb))) + 1;
+        mark_cells(col, col, cell_of(ylo, bbox.min.y(), rows), cell_of(yhi, bbox.min.y(), rows));
+    }
+}
+
+bool Layer::RoleIndex::ZoneIndex::polygons_contain(const Point &pt) const
+{
+    for (const ZonePolygon &zp : polygons) {
+        if (!zp.bbox.contains(pt))
+            continue;
+        if (Algorithms::ExPolygon::contains(zp.expolygon, pt, true))
+            return true;
+    }
+    return false;
+}
+
+bool Layer::RoleIndex::ZoneIndex::contains(const Point &pt) const
+{
+    if (polygons.empty() || !bbox.contains(pt))
+        return false;
+    const size_t  col   = std::min(cols - 1, size_t((pt.x() - bbox.min.x()) / cell_size));
+    const size_t  row   = std::min(rows - 1, size_t((pt.y() - bbox.min.y()) / cell_size));
+    const uint8_t state = cells[row * cols + col];
+    if (state == Crossed)
+        return polygons_contain(pt);
+    return state == Inside;
+}
+
+const Layer::RoleIndex &Layer::role_index() const
+{
+    std::lock_guard<std::mutex> lock(m_role_index_mutex);
+    if (!m_role_index) {
+        auto index = std::make_unique<RoleIndex>();
+        index->build_from_layer(this);
+        m_role_index = std::move(index);
+    }
+    return *m_role_index;
+}
+
+const Layer::RoleIndex &Layer::get_role_index_for_layer(const Layer *layer) const
+{
+    if (!layer) {
+        static RoleIndex empty_index;
+        return empty_index;
+    }
+    return layer->role_index();
+}
+
+void Layer::invalidate_role_index()
+{
+    std::lock_guard<std::mutex> lock(m_role_index_mutex);
+    m_role_index.reset();
 }
 
 }

@@ -216,8 +216,15 @@ std::vector<SurfaceFill> group_fills(const Layer &layer)
 					// Internal infill. Calculating infill line spacing independent of the current layer height and 1st layer status,
 					// so that internall infill will be aligned over all layers of the current region.
 		            params.spacing = layerm.region().flow(*layer.object(), frInfill, layer.object()->config().get<double>("layer_height"), false).spacing();
+		            // When interlocking perimeters are active, disable perimeter anchoring (keep anchor_length_max intact
+		            // so zigzag infill connections still work).
+		            const bool has_interlocking =
+		                layerm.region().extruder_config_value<bool>("interlock_perimeters_enabled", FlowRole::frPerimeter)
+		                && layerm.num_interlocking_shells() > 0;
 		            // Anchor a sparse infill to inner perimeters with the following anchor length:
-			        params.anchor_length = float(layerm.region().extruder_config_value<Domain::FloatOrPercentage>("infill_anchor", FlowRole::frInfill).get_abs_value(params.spacing));
+			        params.anchor_length = has_interlocking
+			            ? 0.0f
+			            : float(layerm.region().extruder_config_value<Domain::FloatOrPercentage>("infill_anchor", FlowRole::frInfill).get_abs_value(params.spacing));
 					params.anchor_length_max = float(layerm.region().extruder_config_value<Domain::FloatOrPercentage>("infill_anchor_max", FlowRole::frInfill).get_abs_value(params.spacing));
 					params.anchor_length = std::min(params.anchor_length, params.anchor_length_max);
 				}
@@ -463,6 +470,7 @@ static void insert_fills_into_islands(Layer &layer, uint32_t fill_region_id, uin
 
 void Layer::clear_fills()
 {
+    this->invalidate_role_index();
     for (LayerRegion* layerm : m_regions) {
         layerm->m_fills.clear();
         layerm->m_fills_without_speed_limits.clear();

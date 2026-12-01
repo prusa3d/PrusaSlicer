@@ -69,13 +69,14 @@ unsigned int LayerTools::solid_infill_extruder(const PrintRegion &region) const
 unsigned int LayerTools::extruder(const ExtrusionEntityCollection &extrusions, const PrintRegion &region) const
 {
 	assert(region.config().get<int>("perimeter_extruder") > 0);
+	assert(region.config().get<int>("interlocking_perimeter_extruder") > 0);
 	assert(region.config().get<int>("infill_extruder") > 0);
 	assert(region.config().get<int>("solid_infill_extruder") > 0);
 	// 1 based extruder ID.
 	unsigned int extruder = this->extruder_override == 0 ?
 	    (extrusions.role().is_infill() ?
 	    	(extrusions.entities.front()->role().is_solid_infill() ? region.config().get<int>("solid_infill_extruder") : region.config().get<int>("infill_extruder")) :
-			region.config().get<int>("perimeter_extruder")) :
+			(extrusions.role() == ExtrusionRole::InterlockingPerimeter ? region.config().get<int>("interlocking_perimeter_extruder") : region.config().get<int>("perimeter_extruder"))) :
 		this->extruder_override;
 	return (extruder == 0) ? 0 : extruder - 1;
 }
@@ -283,6 +284,15 @@ void ToolOrdering::collect_extruders(
 
             if (! layerm->perimeters().empty()) {
                 bool something_nonoverriddable = true;
+                bool has_regular_perimeters = false;
+                bool has_interlocking_perimeters = false;
+                for (const ExtrusionEntity *eec : layerm->perimeters()) {
+                    const auto &coll = dynamic_cast<const ExtrusionEntityCollection&>(*eec);
+                    if (coll.role() == ExtrusionRole::InterlockingPerimeter)
+                        has_interlocking_perimeters = true;
+                    else
+                        has_regular_perimeters = true;
+                }
 
                 if (m_print_config_ptr) { // in this case complete_objects is false (see ToolOrdering constructors)
                     something_nonoverriddable = false;
@@ -293,8 +303,16 @@ void ToolOrdering::collect_extruders(
                             something_nonoverriddable = true;
                 }
 
-                if (something_nonoverriddable)
-               		layer_tools.extruders.emplace_back(extruder_override == 0 ? region.config().get<int>("perimeter_extruder") : extruder_override);
+                if (something_nonoverriddable) {
+                    if (extruder_override == 0) {
+                        if (has_regular_perimeters)
+                            layer_tools.extruders.emplace_back(region.config().get<int>("perimeter_extruder"));
+                        if (has_interlocking_perimeters)
+                            layer_tools.extruders.emplace_back(region.config().get<int>("interlocking_perimeter_extruder"));
+                    } else {
+                        layer_tools.extruders.emplace_back(extruder_override);
+                    }
+                }
 
                 layer_tools.has_object = true;
             }
