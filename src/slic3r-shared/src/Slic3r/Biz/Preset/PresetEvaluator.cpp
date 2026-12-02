@@ -539,13 +539,15 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
     Expr::ValueMap printer_values;
     append_printer_values(printer_values, hw_config);
 
-    ValueMaps printer_tools_values;
-    for (const auto& tool : hw_config.tools) {
-        Expr::ValueMap tool_values = printer_values;
+    // Lists the conditions of all preset kinds can go over: `any_tool(...)`, `any_feeder(...)`.
+    const std::vector<Expr::ValueMap> tool_list   = tool_value_list(hw_config);
+    const std::vector<Expr::ValueMap> feeder_list = feeder_value_list(hw_config);
+    const Expr::NamedScopeLists lists{{"tool", tool_list}, {"feeder", feeder_list}};
 
-        append_tool_values(tool_values, tool);
-        printer_tools_values.emplace_back(tool_values);
-    }
+    // In printer and print conditions, `tool.*` outside of `any_tool(...)` is the first tool.
+    Expr::ValueMap first_tool_values = printer_values;
+    if (!hw_config.tools.empty())
+        append_tool_values(first_tool_values, hw_config.tools.front());
 
     // 1. Printer preset
     PresetKind printer_kind = Domain::Preset::printer_kind(hw_config.technology);
@@ -554,7 +556,7 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
     ASSERT(printers_it != m_presets.end() && printer_names_it != m_preset_ids.end());
 
     PresetCollectionEvaluator printer_eval(printers_it->second, printer_names_it->second, m_eval, {}, hw_config.name);
-    auto printer_presets = printer_eval.eval_preset({printer_tools_values});
+    auto printer_presets = printer_eval.eval_preset(first_tool_values, lists);
     if (printer_presets.empty())
         SPDLOG_ERROR(
             "No printer presets available for configuration {} ({}) referring to printer {}",
@@ -574,11 +576,9 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
         );
         update_printer_preset_from_hw_config(hw_config, ep.preset.config_box());
 
-        auto printer_preset_eval_values = printer_tools_values;
-        for (auto& v : printer_preset_eval_values) {
-            // propagate printer preset features
-            append_printer_preset_feature_values(v, ep.preset.features, m_vendor_info);
-        }
+        auto printer_preset_eval_values = first_tool_values;
+        // propagate printer preset features
+        append_printer_preset_feature_values(printer_preset_eval_values, ep.preset.features, m_vendor_info);
         // also propagate features to printer_values (are reused for tool/material preset evals)
         append_printer_preset_feature_values(printer_values, ep.preset.features, m_vendor_info);
 
@@ -590,7 +590,7 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
 
         PresetCollectionEvaluator
             print_eval(prints_it->second, print_names_it->second, m_eval, {}, hw_config.name);
-        auto print_presets = print_eval.eval_preset(printer_preset_eval_values);
+        auto print_presets = print_eval.eval_preset(printer_preset_eval_values, lists);
 
         // 3. Tool print presets
         // for each tool
@@ -633,7 +633,7 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
 
                     // evaluate all variants
                     Domain::Preset::SingleToolEvaluatedToolPrintPresets eval_variants;
-                    EvalPresetContexts tool_preset_variants = tool_eval.eval_preset({tool_values});
+                    EvalPresetContexts tool_preset_variants = tool_eval.eval_preset(tool_values, lists);
                     for (const EvalPresetContext& tool_variant : tool_preset_variants) {
                         Domain::Preset::EvaluatedToolPrintPreset evaluated_tool_preset{
                             preset_from_context<Domain::ToolPrintSettings, std::monostate>(
@@ -698,7 +698,7 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
                     {},
                     hw_config.name
                 );
-                auto mat_presets = material_eval.eval_preset({tool_values});
+                auto mat_presets = material_eval.eval_preset(tool_values, lists);
                 for (const auto& mat : mat_presets) {
                     variants.emplace_back(
                         preset_from_context<Domain::FilamentSettings, Domain::SLAMaterialSettings>(

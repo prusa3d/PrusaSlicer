@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <map>
+#include <span>
 #include <vector>
 #include <boost/variant/variant.hpp>
 #include <boost/variant/get.hpp>
@@ -16,6 +17,11 @@ using ValueList = std::vector<Value>;
 using Func      = std::function<Value(const ValueList&)>;
 using ValueMap  = std::map<std::string, Value>;
 using FuncMap   = std::map<std::string, Func>;
+
+/// @brief A list of scopes. A scope holds the variables of one element of the list.
+using ScopeList       = std::span<const ValueMap>;
+/// @brief Scope lists by name. The lists are views: whoever passes them keeps the scopes alive.
+using NamedScopeLists = std::map<std::string, ScopeList, std::less<>>;
 
 namespace Details {
 
@@ -77,7 +83,26 @@ public:
         m_functions[name] = make_function(func);
     }
 
-    Value eval(const Expr& expr, const ValueMap& extra_vars = {}) const;
+    /**
+     * @brief Evaluates the expression.
+     *
+     * A variable is looked up in `extra_vars` first, then in the variables set on this object.
+     *
+     * Every list in `lists` adds the call `any_<name>(expr)`, where `<name>` is the name of the
+     * list. The call is true when `expr` is true for at least one element of the list. The
+     * elements are tried in order and the first one that gives true ends the call; an empty list
+     * gives false. While `expr` is evaluated for an element, the variables of that element are
+     * looked up before all other variables. Calls can be nested; the innermost element wins.
+     * The call takes exactly one argument and the argument has to evaluate to a bool.
+     *
+     * @throws EvalError for an unknown variable or function, for a value of a wrong type, and for
+     * `any_<name>` called with another number of arguments than one.
+     */
+    Value eval(
+        const Expr& expr,
+        const ValueMap& extra_vars = {},
+        const NamedScopeLists& lists = {}
+    ) const;
 
     bool debug_output_enabled() const
     {

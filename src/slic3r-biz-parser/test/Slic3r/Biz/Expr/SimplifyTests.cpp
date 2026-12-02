@@ -243,4 +243,37 @@ TEST_CASE("Simplify tests", "[expr]")
         auto simplified = simplify(expr);
         REQUIRE(equals_to(simplified, parser.parse(expected_result)));
     }
+
+    SECTION("Function Calls - Each Call Is One Term")
+    {
+        // Constraints inside two calls must never be merged across the calls: each call may be
+        // satisfied in its own way, so this is neither `any_x(a == 1 and a == 2)` nor `false`.
+        for (const auto source :
+             {"any_x(a == 1) and any_x(a == 2)",
+              "any_x(a == 1) and not any_x(a == 1)",
+              "any_x(a == 1) and a == 2",
+              "(any_x(a == 1) and b) and any_x(a == 2)"})
+        {
+            auto expr       = parser.parse(source);
+            auto simplified = simplify(expr);
+            INFO(to_string(simplified));
+            REQUIRE(equals_to(simplified, parser.parse(source)));
+        }
+
+        // The same call twice is still a duplicate.
+        REQUIRE(equals_to(
+            simplify(parser.parse("any_x(a == 1) and b and any_x(a == 1)")),
+            parser.parse("any_x(a == 1) and b")
+        ));
+
+        // The argument of a call is simplified on its own.
+        REQUIRE(equals_to(
+            simplify(parser.parse("any_x(a == 1 and a == 2)")),
+            parser.parse("any_x(false)")
+        ));
+        REQUIRE(equals_to(
+            simplify(parser.parse("any_x(a >= 1 and b and a >= 2)")),
+            parser.parse("any_x(b and a >= 2)")
+        ));
+    }
 }
