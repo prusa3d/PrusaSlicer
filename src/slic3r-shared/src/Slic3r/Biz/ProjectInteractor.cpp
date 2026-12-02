@@ -407,6 +407,23 @@ void ProjectInteractor::load_project(
     FileOpen::FileLoadDoneFn on_done
 )
 {
+    load_project(
+        file_path,
+        empty_project_action,
+        temporary_file,
+        std::move(on_done),
+        m_dialog_provider
+    );
+}
+
+std::string ProjectInteractor::load_project(
+    const boost::filesystem::path& file_path,
+    EmptyProjectAction empty_project_action,
+    bool temporary_file,
+    FileOpen::FileLoadDoneFn on_done,
+    IMessageDialogProvider* dialog_provider
+)
+{
     invoke_listeners<IProjectsChangedListener>([](IProjectsChangedListener* l) {
         l->on_file_load_started();
     });
@@ -451,12 +468,13 @@ void ProjectInteractor::load_project(
                       }
                   }};
 
+    const std::string job_name{next_file_load_job_name("project")};
     Platform::PlatformServices::instance()
         .job_manager()
         .create_job(
-            next_file_load_job_name("project"),
+            job_name,
             // TODO: preset_bundle may change, making its copy wouldn't help
-            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider = m_dialog_provider](
+            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider](
                 Biz::JThread::StopToken stop_token,
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
@@ -479,6 +497,7 @@ void ProjectInteractor::load_project(
         .on_result(on_result)
         .on_exception(on_error)
         .start();
+    return job_name;
 }
 
 void ProjectInteractor::load_projects(
@@ -739,9 +758,19 @@ tl::expected<void, std::string> ProjectInteractor::save_project(
     const Store3mfParam& params
 )
 {
+    return save_project(project_id, file_path, params, m_dialog_provider);
+}
+
+tl::expected<void, std::string> ProjectInteractor::save_project(
+    Domain::SelectionId project_id,
+    const boost::filesystem::path& file_path,
+    const Store3mfParam& params,
+    IMessageDialogProvider* dialog_provider
+)
+{
     Domain::Project& project = m_workbench.project(project_id);
     project.increment_version();
-    publish(project.model(), m_dialog_provider);
+    publish(project.model(), dialog_provider);
     try {
         store_3mf(file_path.string(), project, params);
     } catch (const Store3mfException& e) {

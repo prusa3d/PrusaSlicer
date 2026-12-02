@@ -234,6 +234,21 @@ public:
         FileOpen::FileLoadDoneFn on_done        = {}
     );
     /**
+     * @brief Load project from the file and tell the messages of the loading to the given provider.
+     *
+     * @param dialog_provider Used instead of the provider of the application. The loading job
+     * calls it on the main thread and it must live until on_done is destroyed. With null the
+     * messages are not shown.
+     * @return The name of the job, which the job manager stops in request_job_stop.
+     */
+    std::string load_project(
+        const boost::filesystem::path& file_path,
+        EmptyProjectAction empty_project_action,
+        bool temporary_file,
+        FileOpen::FileLoadDoneFn on_done,
+        IMessageDialogProvider* dialog_provider
+    );
+    /**
      * @brief Load projects from files
      * @param restored project - if set to true, will remove files after sucessfull loading,
      * and adjust the project name
@@ -261,6 +276,19 @@ public:
         Domain::SelectionId project_id,
         const boost::filesystem::path& file_path,
         const Store3mfParam& params
+    );
+    /**
+     * @brief Save project into the file and ask the given provider instead of the application,
+     * on failure listeners get on_project_save_failed()
+     *
+     * @param dialog_provider With null nothing is asked and the original SVG files are stored
+     * with their local paths, so they stay editable.
+     */
+    tl::expected<void, std::string> save_project(
+        Domain::SelectionId project_id,
+        const boost::filesystem::path& file_path,
+        const Store3mfParam& params,
+        IMessageDialogProvider* dialog_provider
     );
 
     /**
