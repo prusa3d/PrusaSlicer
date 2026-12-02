@@ -1858,6 +1858,10 @@ GCodeExtrusionRole string_to_gcode_extrusion_role(const std::string_view role)
         return GCodeExtrusionRole::ExternalPerimeter;
     else if (role == "Overhang perimeter")
         return GCodeExtrusionRole::OverhangPerimeter;
+    else if (role == "Serpentine")
+        return GCodeExtrusionRole::Serpentine;
+    else if (role == "Serp. Overhang")
+        return GCodeExtrusionRole::SerpentineOverhang;
     else if (role == "Internal infill")
         return GCodeExtrusionRole::InternalInfill;
     else if (role == "Solid infill")

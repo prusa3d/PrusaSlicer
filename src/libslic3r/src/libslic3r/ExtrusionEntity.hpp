@@ -119,11 +119,14 @@ struct ExtrusionFlow
     float           width{ -1.f };
     // Height of the extrusion, used for visualization purposes.
     float           height{ -1.f };
+    // Ratio of this bead's volumetric flow to the nominal pattern flow (> 1.f on widened Serpentine flanks).
+    // Used by GCode export to hold constant volumetric flow when no volumetric cap is active.
+    float           flow_ratio{ 1.f };
 };
 
 inline bool operator==(const ExtrusionFlow &lhs, const ExtrusionFlow &rhs)
 {
-    return lhs.mm3_per_mm == rhs.mm3_per_mm && lhs.width == rhs.width && lhs.height == rhs.height;
+    return lhs.mm3_per_mm == rhs.mm3_per_mm && lhs.width == rhs.width && lhs.height == rhs.height && lhs.flow_ratio == rhs.flow_ratio;
 }
 
 struct OverhangAttributes {

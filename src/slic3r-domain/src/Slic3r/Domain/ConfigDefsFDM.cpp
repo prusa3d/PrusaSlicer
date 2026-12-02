@@ -5257,6 +5257,210 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->init_fn = init_with(FloatOrPercentage(Percentage{50.}));
     def->ratio_over = "none"; // Resolved per-bead in Athena::MinWallLength against each wall's own width.
 
+    def = defs.add("serpentine_enabled", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Enable Serpentine");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 1;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Prints a region as a continuous serpentine extrusion: a single line that weaves back "
+                     "and forth, inward from the walls. Without a depth limit it fills the whole cross-section, "
+                     "replacing the region's perimeters and infill; with a depth limit it forms a band along "
+                     "the walls and the interior is filled with normal infill.\n\n"
+                     "Requires the Athena perimeter generator and takes over the region's perimeters and most "
+                     "related wall settings.\n\n"
+                     "Best on simple, symmetric parts such as nuts, bolts, and knurled knobs; complex shapes "
+                     "may slice poorly.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("serpentine_extrusion_width", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine extrusion width");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 2;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("Width of the serpentine extrusion. If expressed as percentage (for example 105%), "
+                     "it will be computed over nozzle diameter. Set to 0 to use the external perimeter "
+                     "extrusion width.");
+    def->units = {L("mm"), L("%")};
+    def->min = 0.;
+    def->max_literal = 50;
+    def->init_fn = init_with(FloatOrPercentage{0.});
+    def->ratio_over = "nozzle_diameter";
+
+    def = defs.add("serpentine_overlap", typeid(FloatOrPercentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine overlap");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 3;
+    def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
+    def->tooltip = L("How deeply neighboring serpentine beads bond into each other. Percent values are "
+                     "computed over layer height, matching the Athena perimeter overlap semantics. Negative "
+                     "values spread the beads apart instead, leaving a uniform gap between them that "
+                     "lowers the effective density.\n\n"
+                     "Default: 10.73% (safe starting point)");
+    def->units = {L("mm"), L("%")};
+    def->min = -500.;
+    def->max = 100.;
+    def->init_fn = init_with(FloatOrPercentage(Percentage{10.73}));
+    def->ratio_over = "none"; // Resolved per-layer in Athena Serpentine against actual layer height.
+
+    def = defs.add("serpentine_max_bead", typeid(Percentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine maximum bead width");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 4;
+    def->gui_type = ConfigItemDef::GUIType::textfield;
+    def->tooltip = L("Upper limit for bead widening, as a percent of the nozzle diameter. Where the "
+                     "pattern opens up at depth, beads grow up to this width to fill the gap.");
+    def->units = {L("%")};
+    def->min = 100.;
+    def->max = 250.;
+    def->init_fn = init_with(Percentage{150.});
+
+    def = defs.add("serpentine_relaxed", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Relaxed spacing");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 5;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Space the serpentine teeth apart instead of packing them tightly: the bead follows "
+                     "the wall cleanly for the distance set below, then turns inward as a single solid rib "
+                     "and returns to the wall, like spokes on a wheel. The spacing acts as a fill density "
+                     "control while the part keeps one continuous bead and a single-bead wall.\n\n"
+                     "Ribs stack vertically into continuous webs (the Ridges setting is ignored) and holes "
+                     "print as plain single-bead loops. The interior stays mostly open, so this suits "
+                     "open-top parts; solid top surfaces cannot bridge the cells. Overrides the depth "
+                     "limit when both are enabled.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("serpentine_spacing", typeid(double));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Rib spacing");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 6;
+    def->gui_type = ConfigItemDef::GUIType::textfield;
+    def->tooltip = L("Distance the bead follows the wall between ribs when Relaxed spacing is enabled. "
+                     "Ribs march from the seam at exactly this spacing in both directions; the leftover "
+                     "is absorbed by one wider or narrower cell on the far side, so rib columns stack "
+                     "into unbroken vertical webs even on tapered parts. Smaller values pack more ribs "
+                     "(denser fill); values below about two extrusion widths are floored to the classic "
+                     "dense pitch.");
+    def->units = {L("mm")};
+    def->min = 0.5;
+    def->init_fn = init_with(10.);
+
+    def = defs.add("serpentine_outer_loop", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Outer surface loop");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 7;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Wraps one continuous perimeter around the outside of the serpentine pattern and "
+                     "moves the tooth-carrying wall just inside it, bonded to it. The tooth openings then "
+                     "interrupt only the hidden inner wall, so the outer surface is a single uninterrupted "
+                     "bead: the extrusion snakes out through one widened tooth, loops the whole object, and "
+                     "snakes back in, leaving a single seam-like crossover. The pattern stacks aligned so "
+                     "the seam forms one vertical column (the Ridges setting is ignored). Works at both "
+                     "classic and relaxed spacing.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("serpentine_limit_depth", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Limit Serpentine depth");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 8;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Restrict the serpentine pattern to a wall of the depth set below instead of filling "
+                     "the whole region. The interior beyond that depth is filled normally (sparse infill, "
+                     "solid top and bottom layers), exactly like the leftover area behind ordinary "
+                     "perimeters. When disabled, the serpentine fills the entire region.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("serpentine_depth", typeid(double));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine depth");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 9;
+    def->gui_type = ConfigItemDef::GUIType::textfield;
+    def->tooltip = L("Maximum depth the serpentine wall reaches inward from the surface when \"Limit "
+                     "Serpentine depth\" is enabled. The interior beyond this depth is filled normally.\n\n"
+                     "The smallest pattern that can close is two extrusion widths, so any smaller value is "
+                     "raised to that minimum.");
+    def->units = {L("mm")};
+    def->min = 0.;
+    def->init_fn = init_with(2.5);
+
+    def = defs.add("serpentine_solid_surfaces", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Solid top/bottom surfaces");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 10;
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->tooltip = L("Print the visible portions of top and bottom surfaces as ordinary solid infill, "
+                     "using the solid layer counts from Horizontal shells. The boundary keeps the "
+                     "serpentine zigzag at its shortest depth so the side pattern stays continuous, and "
+                     "covered interior areas continue as serpentine.");
+    def->init_fn = init_with(false);
+
+    def = defs.add("serpentine_ridges", typeid(EnumWrapper));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine ridges");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 11;
+    def->gui_type = ConfigItemDef::GUIType::combobox;
+    def->tooltip = L("Controls how the external zigzag ridges stack from layer to layer.\n"
+                     "• Aligned: ridges stack vertically into straight columns.\n"
+                     "• Staggered: the pattern staggers half a tooth each layer, so every cap is bridged "
+                     "by the layers above and below (brickwork).\n"
+                     "• Random: the pattern lands at a random position on every layer.");
+    def->init_fn = init_with(
+        SerpentineRidges::Staggered,
+        {{int(SerpentineRidges::Aligned),   "aligned",   L("Aligned")},
+         {int(SerpentineRidges::Staggered), "staggered", L("Staggered")},
+         {int(SerpentineRidges::Random),    "random",    L("Random")}}
+    );
+
+    def = defs.add("serpentine_aim", typeid(EnumWrapper));
+    def->location = Print;
+    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->label = L("Serpentine aim");
+    def->option_group = ConfigItemDef::OptionGroup::Print_PrecisionSlicing_Serpentine;
+    def->category = ConfigItemDef::Category::Print_PrecisionSlicing;
+    def->order = 12;
+    def->gui_type = ConfigItemDef::GUIType::combobox;
+    def->tooltip = L("How depth-limited Serpentine teeth are aimed. Convergent points every "
+                     "tooth at the part center, giving a smooth radial fan (best for round parts "
+                     "like bolts and nuts). Perpendicular points each tooth square to the wall "
+                     "(best for curved or irregular parts). Only applies when depth limit is on.");
+    def->init_fn = init_with(
+        SerpentineAimType::Convergent,
+        {{int(SerpentineAimType::Convergent),    "convergent",    L("Convergent")},
+         {int(SerpentineAimType::Perpendicular), "perpendicular", L("Perpendicular")}}
+    );
+
     def = defs.add("idle_temperature", typeid(std::optional<int>));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };

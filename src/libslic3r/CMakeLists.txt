@@ -110,6 +110,8 @@ set(SLIC3R_SOURCES
     src/libslic3r/Athena/SkeletalTrapezoidationJoint.hpp
     src/libslic3r/Athena/VaseWall.cpp
     src/libslic3r/Athena/VaseWall.hpp
+    src/libslic3r/Athena/Serpentine.cpp
+    src/libslic3r/Athena/Serpentine.hpp
     src/libslic3r/Athena/WallToolPaths.cpp
     src/libslic3r/Athena/WallToolPaths.hpp
     src/libslic3r/Athena/utils/ExtrusionJunction.hpp

@@ -1236,6 +1236,23 @@ DONE:;
                     }
                 }
             }
+            if (object->config().get<Domain::PerimeterGeneratorType>("perimeter_generator")
+                == Domain::PerimeterGeneratorType::Athena)
+            {
+                for (const PrintRegion& region : object->all_regions()) {
+                    if (region.extruder_config_value<bool>("serpentine_enabled", FlowRole::frPerimeter)
+                        && !validate_extrusion_width_vector(
+                            nozzle_diameters,
+                            region.config(),
+                            "serpentine_extrusion_width",
+                            layer_height,
+                            error
+                        ))
+                    {
+                        errors.push_back(error);
+                    }
+                }
+            }
         }
     }
     {

@@ -225,6 +225,11 @@ public:
 
     // Is there any valid extrusion assigned to this LayerRegion?
     virtual bool            has_extrusions() const { for (auto layerm : m_regions) if (layerm->has_extrusions()) return true; return false; }
+
+    // Visibility queries: returns number of layers until `pt` becomes exposed from above/below
+    // (0 if already exposed on this layer; returns max_layers + 1 if still covered past max_layers).
+    int                     layers_until_visible_from_top(const Point &pt, int max_layers = std::numeric_limits<int>::max()) const;
+    int                     layers_until_visible_from_bottom(const Point &pt, int max_layers = std::numeric_limits<int>::max()) const;
 //    virtual bool            has_extrusions() const { for (const LayerSlice &lslice : lslices_ex) if (lslice.has_extrusions()) return true; return false; }
 
 protected:

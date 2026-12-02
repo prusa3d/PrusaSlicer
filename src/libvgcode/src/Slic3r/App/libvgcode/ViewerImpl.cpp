@@ -83,6 +83,8 @@ static const std::array<ColorRGB, GCODE_EXTRUSION_ROLES_COUNT> DEFAULT_EXTRUSION
     { 1.00f, 0.90f, 0.30f }, // Perimeter
     { 1.00f, 0.49f, 0.22f }, // ExternalPerimeter
     { 0.12f, 0.12f, 1.00f }, // OverhangPerimeter
+    { 0.00f, 1.00f, 0.255f }, // Serpentine
+    { 0.00f, 0.40f, 0.102f }, // SerpentineOverhang
     { 0.69f, 0.19f, 0.16f }, // InternalInfill
     { 0.59f, 0.33f, 0.80f }, // SolidInfill
     { 0.94f, 0.25f, 0.25f }, // TopSolidInfill

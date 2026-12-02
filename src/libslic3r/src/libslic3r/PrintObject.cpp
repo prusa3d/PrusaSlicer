@@ -220,6 +220,8 @@ void PrintObject::make_perimeters()
         m_typed_slices = false;
     }
     
+    m_serpentine_wall_fallbacks.store(0, std::memory_order_relaxed);
+
     // compare each layer to the one below, and mark those slices needing
     // one additional inner perimeter, like the top of domed objects-
     
@@ -227,9 +229,11 @@ void PrintObject::make_perimeters()
     // but we don't generate any extra perimeter if fill density is zero, as they would be floating
     // inside the object - infill_only_where_needed should be the method of choice for printing
     // hollow objects
+    const bool is_athena = this->config().get<Domain::PerimeterGeneratorType>("perimeter_generator") == Domain::PerimeterGeneratorType::Athena;
     for (size_t region_id = 0; region_id < this->num_printing_regions(); ++ region_id) {
         const PrintRegion &region = this->printing_region(region_id);
         if (!region.extruder_config_value<bool>("extra_perimeters", FlowRole::frPerimeter)
+            || (is_athena && region.extruder_config_value<bool>("serpentine_enabled", FlowRole::frPerimeter))
             || region.extruder_config_value<int>("perimeters", FlowRole::frPerimeter) == 0
             || region.extruder_config_value<Domain::Percentage>("fill_density", FlowRole::frInfill)
                 == Domain::Percentage{0}
@@ -309,6 +313,14 @@ void PrintObject::make_perimeters()
     );
     m_print->throw_if_canceled();
     SPDLOG_DEBUG("Generating perimeters in parallel - end");
+
+    if (m_serpentine_wall_fallbacks.load(std::memory_order_relaxed) > 0) {
+        m_print->append_warning_callback(Biz::Slicing::Warning{
+            Biz::Slicing::WarningCode::SerpentineWallFallback,
+            {"serpentine_enabled"},
+            this->model_object()->id()
+        });
+    }
 
     this->set_done(posPerimeters);
 }

@@ -12,6 +12,8 @@ GCodeExtrusionRole extrusion_role_to_gcode_extrusion_role(ExtrusionRole role)
 {
     if (role == ExtrusionRole::None)                return GCodeExtrusionRole::None;
     if (role.is_perimeter()) {
+        if (role.is_serpentine())
+            return role.is_bridge() ? GCodeExtrusionRole::SerpentineOverhang : GCodeExtrusionRole::Serpentine;
         return role.is_bridge() ? GCodeExtrusionRole::OverhangPerimeter :
                role.is_external() ? GCodeExtrusionRole::ExternalPerimeter : GCodeExtrusionRole::Perimeter;
     }
@@ -36,6 +38,8 @@ std::string gcode_extrusion_role_to_string(GCodeExtrusionRole role)
         case GCodeExtrusionRole::Perimeter                    : return std::string("Perimeter");
         case GCodeExtrusionRole::ExternalPerimeter            : return std::string("External perimeter");
         case GCodeExtrusionRole::OverhangPerimeter            : return std::string("Overhang perimeter");
+        case GCodeExtrusionRole::Serpentine                   : return std::string("Serpentine");
+        case GCodeExtrusionRole::SerpentineOverhang           : return std::string("Serp. Overhang");
         case GCodeExtrusionRole::InternalInfill               : return std::string("Internal infill");
         case GCodeExtrusionRole::SolidInfill                  : return std::string("Solid infill");
         case GCodeExtrusionRole::TopSolidInfill               : return std::string("Top solid infill");

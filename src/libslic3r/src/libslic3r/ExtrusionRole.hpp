@@ -28,6 +28,8 @@ enum class ExtrusionRoleModifier : uint16_t
     Solid,
     Ironing,
     Bridge,
+    // Serpentine single-path extrusion (Athena)
+    Serpentine,
     // 3) Special types
     // Indicator that the extrusion role was mixed from multiple differing extrusion roles,
     // for example from Support and SupportInterface.
@@ -60,6 +62,10 @@ struct ExtrusionRole : public ExtrusionRoleModifiers
     static constexpr const ExtrusionRoleModifiers ExternalPerimeter{ Domain::ExtrusionRoleModifier::Perimeter | Domain::ExtrusionRoleModifier::External };
     // Perimeter, bridging. To be or'ed with ExtrusionRoleModifier::External for external bridging perimeter.
     static constexpr const ExtrusionRoleModifiers OverhangPerimeter{ ExtrusionRoleModifier::Perimeter | ExtrusionRoleModifier::Bridge };
+    // Serpentine single-path extrusion (Athena).
+    static constexpr const ExtrusionRoleModifiers Serpentine{ ExtrusionRoleModifier::Perimeter | ExtrusionRoleModifier::External | ExtrusionRoleModifier::Serpentine };
+    // Serpentine extrusion overhanging an unsupported area.
+    static constexpr const ExtrusionRoleModifiers SerpentineOverhang{ ExtrusionRoleModifier::Perimeter | ExtrusionRoleModifier::Serpentine | ExtrusionRoleModifier::Bridge };
     // Sparse internal infill.
     static constexpr const ExtrusionRoleModifiers InternalInfill{ ExtrusionRoleModifier::Infill };
     // Solid internal infill.
@@ -94,6 +100,7 @@ struct ExtrusionRole : public ExtrusionRoleModifiers
     bool is_sparse_infill() const { return this->is_infill() && ! this->ExtrusionRoleModifiers::has(ExtrusionRoleModifier::Solid); }
     bool is_external() const { return this->ExtrusionRoleModifiers::has(ExtrusionRoleModifier::External); }
     bool is_bridge() const { return this->ExtrusionRoleModifiers::has(ExtrusionRoleModifier::Bridge); }
+    bool is_serpentine() const { return this->ExtrusionRoleModifiers::has(ExtrusionRoleModifier::Serpentine); }
 
     bool is_support() const { return this->ExtrusionRoleModifiers::has(ExtrusionRoleModifier::Support); }
     bool is_support_base() const { return this->is_support() && ! this->is_external(); }

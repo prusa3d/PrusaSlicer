@@ -9,6 +9,7 @@ add_executable(${_TEST_NAME}_tests
 	test_kdtreeindirect.cpp
 	test_arachne.cpp
 	test_athena.cpp
+	test_serpentine.cpp
 	test_arc_welder.cpp
 	test_clipper_offset.cpp
 	test_clipper_utils.cpp

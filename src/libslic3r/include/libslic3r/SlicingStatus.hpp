@@ -146,7 +146,8 @@ enum class WarningCode
     GCodeConflict,
     XYSizeCompensationIgnoredMultiMaterialPainting,
     XYSizeCompensationIgnoredFuzzySkinPainting,
-    VirtualExtruderMixesFilamentTypes
+    VirtualExtruderMixesFilamentTypes,
+    SerpentineWallFallback
 };
 
 struct StabilityWarningPayload {

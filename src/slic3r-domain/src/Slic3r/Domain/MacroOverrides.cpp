@@ -54,6 +54,7 @@ MacroOverridesLayerFDM make_vase_mode_layer(const std::size_t slot_count)
         slot_overrides.set("fill_density", Percentage{0});
         slot_overrides.set("support_material_enforce_layers", 0);
         slot_overrides.set("retract_layer_change", false);
+        slot_overrides.set("serpentine_enabled", false);
     }
     return layer;
 }

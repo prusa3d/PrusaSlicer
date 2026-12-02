@@ -386,6 +386,13 @@ std::string to_display_string(Biz::Slicing::Warning warning, const Domain::Proje
         );
         break;
 
+    case WarningCode::SerpentineWallFallback:
+        message = _u8L(
+            "Serpentine generated one or more regions with ordinary walls because the pattern could "
+            "not fit in a thin or complex section."
+        );
+        break;
+
     case WarningCode::None:
         message = _u8L("Warning: unspecified issue detected.");
         break;

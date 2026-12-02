@@ -3586,7 +3586,7 @@ std::string GCodeGenerator::_extrude(
     if (speed == -1) {
         if (path_attr.role == ExtrusionRole::Perimeter) {
             speed = perimeter_speed;
-        } else if (path_attr.role == ExtrusionRole::ExternalPerimeter) {
+        } else if (path_attr.role == ExtrusionRole::ExternalPerimeter || (path_attr.role.is_serpentine() && !path_attr.role.is_bridge())) {
             speed = config.external_perimeter_speed.at(extruder_id).get_abs_value(perimeter_speed);
         } else if (path_attr.role.is_bridge()) {
             assert(path_attr.role.is_perimeter() || path_attr.role == ExtrusionRole::BridgeInfill);
@@ -3616,7 +3616,7 @@ std::string GCodeGenerator::_extrude(
             speed = config.first_layer_top_solid_infill_speed.at(extruder_id).float_value();
         } else if (path_attr.role == ExtrusionRole::Perimeter) {
             speed = config.first_layer_perimeter_speed.at(extruder_id).float_value();
-        } else if (path_attr.role == ExtrusionRole::ExternalPerimeter) {
+        } else if (path_attr.role == ExtrusionRole::ExternalPerimeter || path_attr.role.is_serpentine()) {
             speed = config.first_layer_external_perimeter_speed.at(extruder_id).float_value();
         } else if (path_attr.role == ExtrusionRole::SupportMaterial) {
             speed = config.first_layer_support_material_speed.at(extruder_id).float_value();
@@ -3664,6 +3664,13 @@ std::string GCodeGenerator::_extrude(
         if (over_bridge_speed > 0) {
             speed = std::min(speed, over_bridge_speed);
         }
+    }
+
+    // Hold nominal volumetric flow on widened Serpentine flanks when no volumetric flow cap is active.
+    if (path_attr.flow_ratio > 1.f && !path_attr.role.is_bridge() &&
+        config.max_volumetric_speed.at(extruder_id) <= 0. &&
+        config.filament_max_volumetric_speed.at(extruder_id) <= 0.) {
+        speed /= double(path_attr.flow_ratio);
     }
 
     // cap speed with max_volumetric_speed anyway (even if user is not using autospeed)
@@ -3718,7 +3725,7 @@ std::string GCodeGenerator::_extrude(
 
         if (path_attr.role.is_external_perimeter()) {
             cooling_marker_setspeed_comments += ";_EXTERNAL_PERIMETER";
-        } else if (path_attr.role.is_perimeter()) {
+        } else if (path_attr.role.is_perimeter() && !path_attr.role.is_serpentine()) {
             assert(path_attr.perimeter_index.has_value());
             if (path_attr.perimeter_index.has_value()) {
                 cooling_marker_setspeed_comments += ";_INTERNAL_PERIMETER" + std::to_string(*path_attr.perimeter_index);

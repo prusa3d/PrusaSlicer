@@ -105,6 +105,19 @@ enum class ThinWallPrecision
     Twp005,
     Twp01
 };
+
+enum class SerpentineRidges
+{
+    Aligned,
+    Staggered,
+    Random
+};
+
+enum class SerpentineAimType
+{
+    Convergent,
+    Perpendicular
+};
 enum class SupportMode
 {
     None,

@@ -473,6 +473,18 @@ const std::map<std::string, std::vector<Step>> invalidated_by{
     {"scarf_seam_start_height", steps({propagate(psGCodeExport)})},
     {"seam_gap_distance", steps({propagate(psGCodeExport)})},
     {"seam_position", steps({propagate(psGCodeExport)})},
+    {"serpentine_aim", steps({propagate(posPerimeters)})},
+    {"serpentine_depth", steps({propagate(posPerimeters)})},
+    {"serpentine_enabled", steps({propagate(posPerimeters)})},
+    {"serpentine_extrusion_width", steps({propagate(posPerimeters)})},
+    {"serpentine_limit_depth", steps({propagate(posPerimeters)})},
+    {"serpentine_max_bead", steps({propagate(posPerimeters)})},
+    {"serpentine_outer_loop", steps({propagate(posPerimeters)})},
+    {"serpentine_overlap", steps({propagate(posPerimeters)})},
+    {"serpentine_relaxed", steps({propagate(posPerimeters)})},
+    {"serpentine_ridges", steps({propagate(posPerimeters)})},
+    {"serpentine_solid_surfaces", steps({propagate(posPerimeters)})},
+    {"serpentine_spacing", steps({propagate(posPerimeters)})},
     {"silent_mode", steps({propagate(psGCodeExport)})},
     {"single_extruder_multi_material", steps({propagate(psWipeTower), propagate(psSkirtBrim)})},
     {"single_extruder_multi_material_priming", steps({propagate(psGCodeExport)})},
@@ -631,6 +643,19 @@ std::set<Step> handle_special_cases(
                 // Only invalidate due to bridging if bridging is enabled.
                 // If later "support_material_contact_distance" is modified, the complete PrintObject is invalidated anyway.
                 result.insert({posPerimeters, posInfill, posSupportMaterial});
+            }
+        } else if (opt_key == "top_solid_layers" || opt_key == "bottom_solid_layers") {
+            auto serp_solid_active = [](const ConfigView& cfg) {
+                const auto en  = cfg.get<std::vector<bool>>("serpentine_enabled");
+                const auto sol = cfg.get<std::vector<bool>>("serpentine_solid_surfaces");
+                const size_t n = std::min(en.size(), sol.size());
+                for (size_t i = 0; i < n; ++i)
+                    if (en[i] && sol[i])
+                        return true;
+                return false;
+            };
+            if (serp_solid_active(old_config) || serp_solid_active(new_config)) {
+                result.insert(posPerimeters);
             }
         }
     }

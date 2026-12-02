@@ -128,6 +128,8 @@ public:
         Domain::GCodeExtrusionRole::Perimeter,
         Domain::GCodeExtrusionRole::ExternalPerimeter,
         Domain::GCodeExtrusionRole::OverhangPerimeter,
+        Domain::GCodeExtrusionRole::Serpentine,
+        Domain::GCodeExtrusionRole::SerpentineOverhang,
         Domain::GCodeExtrusionRole::InternalInfill,
         Domain::GCodeExtrusionRole::SolidInfill,
         Domain::GCodeExtrusionRole::TopSolidInfill,

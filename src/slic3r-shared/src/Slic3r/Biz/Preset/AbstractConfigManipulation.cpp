@@ -383,6 +383,22 @@ void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* co
     toggle_field("min_feature_size", have_skeletal);
     toggle_field("min_bead_width", have_arachne);
     toggle_field("thin_walls", perim_gen == PerimeterGeneratorType::Classic);
+
+    const bool have_serpentine_avail = have_athena && !config->opt_bool("spiral_vase");
+    for (const auto& el : {
+        "serpentine_enabled",
+        "serpentine_extrusion_width",
+        "serpentine_overlap",
+        "serpentine_max_bead",
+        "serpentine_relaxed",
+        "serpentine_spacing",
+        "serpentine_outer_loop",
+        "serpentine_limit_depth",
+        "serpentine_depth",
+        "serpentine_solid_surfaces",
+        "serpentine_ridges",
+        "serpentine_aim"})
+        toggle_field(el, have_serpentine_avail);
 }
 
 void AbstractConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)

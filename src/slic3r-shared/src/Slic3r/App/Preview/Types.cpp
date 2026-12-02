@@ -69,6 +69,8 @@ std::string to_string(GCodeExtrusionRole role)
     case GCodeExtrusionRole::Perimeter:                { return _u8L("Perimeter"); }
     case GCodeExtrusionRole::ExternalPerimeter:        { return _u8L("External perimeter"); }
     case GCodeExtrusionRole::OverhangPerimeter:        { return _u8L("Overhang perimeter"); }
+    case GCodeExtrusionRole::Serpentine:               { return _u8L("Serpentine"); }
+    case GCodeExtrusionRole::SerpentineOverhang:       { return _u8L("Serp. Overhang"); }
     case GCodeExtrusionRole::InternalInfill:           { return _u8L("Internal infill"); }
     case GCodeExtrusionRole::SolidInfill:              { return _u8L("Solid infill"); }
     case GCodeExtrusionRole::TopSolidInfill:           { return _u8L("Top solid infill"); }

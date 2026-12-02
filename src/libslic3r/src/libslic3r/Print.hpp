@@ -1,6 +1,7 @@
 #ifndef slic3r_Print_hpp_
 #define slic3r_Print_hpp_
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <set>
@@ -481,6 +482,14 @@ private:
     // this is set to true when LayerRegion->slices is split in top/internal/bottom
     // so that next call to make_perimeters() performs a union() before computing loops
     bool                    				m_typed_slices = false;
+
+public:
+    // Record that Serpentine fell back to ordinary Athena walls for a region during make_perimeters().
+    void record_serpentine_wall_fallback() const { m_serpentine_wall_fallbacks.fetch_add(1, std::memory_order_relaxed); }
+
+private:
+    // Number of Serpentine regions that fell back to ordinary walls during the latest make_perimeters().
+    mutable std::atomic<size_t> m_serpentine_wall_fallbacks{0};
 
     std::pair<FillAdaptive::OctreePtr, FillAdaptive::OctreePtr> m_adaptive_fill_octrees;
     FillLightning::GeneratorPtr m_lightning_generator;

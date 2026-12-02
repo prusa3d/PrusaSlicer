@@ -738,7 +738,101 @@ inline bool has_compatible_layer_regions(const PrintRegionConfigView &config, co
         && config.get<std::vector<Domain::FloatOrPercentage>>("min_wall_length").at(extruder_id)
         == other_config.get<std::vector<Domain::FloatOrPercentage>>("min_wall_length")
                .at(extruder_id)
+        && config.get<std::vector<bool>>("serpentine_enabled").at(extruder_id)
+        == other_config.get<std::vector<bool>>("serpentine_enabled").at(extruder_id)
+        && config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_extrusion_width").at(extruder_id)
+        == other_config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_extrusion_width").at(extruder_id)
+        && config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_overlap").at(extruder_id)
+        == other_config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_overlap").at(extruder_id)
+        && config.get<std::vector<Domain::Percentage>>("serpentine_max_bead").at(extruder_id)
+        == other_config.get<std::vector<Domain::Percentage>>("serpentine_max_bead").at(extruder_id)
+        && config.get<std::vector<bool>>("serpentine_relaxed").at(extruder_id)
+        == other_config.get<std::vector<bool>>("serpentine_relaxed").at(extruder_id)
+        && config.get<std::vector<double>>("serpentine_spacing").at(extruder_id)
+        == other_config.get<std::vector<double>>("serpentine_spacing").at(extruder_id)
+        && config.get<std::vector<bool>>("serpentine_outer_loop").at(extruder_id)
+        == other_config.get<std::vector<bool>>("serpentine_outer_loop").at(extruder_id)
+        && config.get<std::vector<bool>>("serpentine_limit_depth").at(extruder_id)
+        == other_config.get<std::vector<bool>>("serpentine_limit_depth").at(extruder_id)
+        && config.get<std::vector<double>>("serpentine_depth").at(extruder_id)
+        == other_config.get<std::vector<double>>("serpentine_depth").at(extruder_id)
+        && config.get<std::vector<bool>>("serpentine_solid_surfaces").at(extruder_id)
+        == other_config.get<std::vector<bool>>("serpentine_solid_surfaces").at(extruder_id)
+        && config.get<std::vector<Domain::SerpentineRidges>>("serpentine_ridges").at(extruder_id)
+        == other_config.get<std::vector<Domain::SerpentineRidges>>("serpentine_ridges").at(extruder_id)
+        && config.get<std::vector<Domain::SerpentineAimType>>("serpentine_aim").at(extruder_id)
+        == other_config.get<std::vector<Domain::SerpentineAimType>>("serpentine_aim").at(extruder_id)
         && has_compatible_dynamic_overhang_speed(config, other_config, extruder_id);
+}
+
+int Layer::layers_until_visible_from_top(const Point &pt, int max_layers) const
+{
+    if (!this->upper_layer)
+        return 0;
+
+    ExPolygons top_surfaces = diff_ex(this->lslices, this->upper_layer->lslices, ApplySafetyOffset::Yes);
+    for (const ExPolygon &top : top_surfaces)
+        if (Algorithms::ExPolygon::contains(top, pt))
+            return 0;
+
+    int          layers_to_top = 1;
+    const Layer *current_layer = this->upper_layer;
+    while (current_layer != nullptr) {
+        if (layers_to_top >= max_layers)
+            return max_layers + 1;
+
+        if (!current_layer->upper_layer) {
+            for (const ExPolygon &poly : current_layer->lslices)
+                if (Algorithms::ExPolygon::contains(poly, pt))
+                    return layers_to_top;
+            break;
+        }
+
+        ExPolygons layer_top_surfaces = diff_ex(current_layer->lslices, current_layer->upper_layer->lslices, ApplySafetyOffset::Yes);
+        for (const ExPolygon &top : layer_top_surfaces)
+            if (Algorithms::ExPolygon::contains(top, pt))
+                return layers_to_top;
+
+        ++layers_to_top;
+        current_layer = current_layer->upper_layer;
+    }
+
+    return (layers_to_top > max_layers) ? max_layers + 1 : layers_to_top;
+}
+
+int Layer::layers_until_visible_from_bottom(const Point &pt, int max_layers) const
+{
+    if (!this->lower_layer)
+        return 0;
+
+    ExPolygons bottom_surfaces = diff_ex(this->lslices, this->lower_layer->lslices, ApplySafetyOffset::Yes);
+    for (const ExPolygon &bottom : bottom_surfaces)
+        if (Algorithms::ExPolygon::contains(bottom, pt))
+            return 0;
+
+    int          layers_to_bottom = 1;
+    const Layer *current_layer    = this->lower_layer;
+    while (current_layer != nullptr) {
+        if (layers_to_bottom >= max_layers)
+            return max_layers + 1;
+
+        if (!current_layer->lower_layer) {
+            for (const ExPolygon &poly : current_layer->lslices)
+                if (Algorithms::ExPolygon::contains(poly, pt))
+                    return layers_to_bottom;
+            break;
+        }
+
+        ExPolygons layer_bottom_surfaces = diff_ex(current_layer->lslices, current_layer->lower_layer->lslices, ApplySafetyOffset::Yes);
+        for (const ExPolygon &bottom : layer_bottom_surfaces)
+            if (Algorithms::ExPolygon::contains(bottom, pt))
+                return layers_to_bottom;
+
+        ++layers_to_bottom;
+        current_layer = current_layer->lower_layer;
+    }
+
+    return (layers_to_bottom > max_layers) ? max_layers + 1 : layers_to_bottom;
 }
 
 // Here the perimeters are created cummulatively for all layer regions sharing the same parameters influencing the perimeters.

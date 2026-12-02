@@ -11,6 +11,8 @@ enum class GCodeExtrusionRole : uint8_t {
     Perimeter,
     ExternalPerimeter,
     OverhangPerimeter,
+    Serpentine,
+    SerpentineOverhang,
     InternalInfill,
     SolidInfill,
     TopSolidInfill,

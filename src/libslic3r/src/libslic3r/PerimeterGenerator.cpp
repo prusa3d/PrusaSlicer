@@ -37,12 +37,14 @@
 #include "libslic3r/Athena/MinWallLength.hpp"
 #include "libslic3r/Athena/PerimeterOrder.hpp"
 #include "libslic3r/Athena/PreciseWalls.hpp"
+#include "libslic3r/Athena/Serpentine.hpp"
 #include "libslic3r/Athena/VaseWall.hpp"
 #include "libslic3r/Athena/WallToolPaths.hpp"
 #include "libslic3r/Athena/utils/ExtrusionJunction.hpp"
 #include "libslic3r/Athena/utils/ExtrusionLine.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Flow.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/LayerRegion.hpp"
 #include "libslic3r/Line.hpp"
 #include "libslic3r/Print.hpp"
@@ -1416,6 +1418,49 @@ void PerimeterGenerator::process_arachne(
     append(out_fill_expolygons, std::move(infill_areas));
 }
 
+// Portions of `probe` that lose coverage within m_top layers above
+// or m_bot layers below (i.e. are visible from outside the solid range).
+// Layer::id() is raft-offset, so the index into the object's layer vector is
+// corrected before walking.
+//
+// min_exposure > 0 drops each PER-LAYER exposure step narrower than twice
+// that radius before accumulating: a slope retreats by one thin ring per
+// layer while a true flat face appears as one wide step, so this separates
+// faces (kept) from slopes, chamfers, thread flanks and noise (dropped).
+static ExPolygons visible_within_solid_range(const Layer *layer, const ExPolygons &probe, int m_top, int m_bot,
+                                             float min_exposure = 0.f)
+{
+    auto significant = [min_exposure](ExPolygons &&exposed) -> ExPolygons {
+        return min_exposure > 0.f ? opening_ex(exposed, min_exposure) : std::move(exposed);
+    };
+
+    ExPolygons vis;
+    const auto  &all_layers = layer->object()->layers();
+    const size_t raft       = layer->object()->slicing_parameters().raft_layers();
+    const size_t cur_idx    = size_t(layer->id()) >= raft ? size_t(layer->id()) - raft : 0;
+    if (m_top > 0) {
+        ExPolygons covered = probe;
+        for (int k = 1; k <= m_top && !covered.empty() && (cur_idx + k) < all_layers.size(); ++k) {
+            append(vis, significant(diff_ex(covered, all_layers[cur_idx + k]->lslices)));
+            covered = intersection_ex(covered, all_layers[cur_idx + k]->lslices);
+        }
+        // Ran out of layers = top of object, everything remaining is visible
+        if (!covered.empty() && (cur_idx + m_top) >= all_layers.size())
+            append(vis, significant(std::move(covered)));
+    }
+    if (m_bot > 0) {
+        ExPolygons covered = probe;
+        for (int k = 1; k <= m_bot && !covered.empty() && cur_idx >= static_cast<size_t>(k); ++k) {
+            append(vis, significant(diff_ex(covered, all_layers[cur_idx - k]->lslices)));
+            covered = intersection_ex(covered, all_layers[cur_idx - k]->lslices);
+        }
+        // Ran out of layers = bottom of object
+        if (!covered.empty() && cur_idx < static_cast<size_t>(m_bot))
+            append(vis, significant(std::move(covered)));
+    }
+    return vis;
+}
+
 void PerimeterGenerator::process_athena(
     // Inputs:
     const Parameters           &params,
@@ -1428,12 +1473,14 @@ void PerimeterGenerator::process_athena(
     // Loops with the external thin walls
     ExtrusionEntityCollection  &out_loops,
     // Gaps without the thin walls
-    ExtrusionEntityCollection  & /* out_gap_fill */,
+    ExtrusionEntityCollection  &out_gap_fill,
     // Infills without the gap fills
-    ExPolygons                 &out_fill_expolygons)
+    ExPolygons                 &out_fill_expolygons,
+    bool                        serpentine_allowed,
+    int                         serpentine_piece_depth)
 {
     const coord_t perimeter_width      = params.perimeter_flow.scaled_width();
-    const coord_t ext_perimeter_width  = params.ext_perimeter_flow.scaled_width();
+    coord_t       ext_perimeter_width  = params.ext_perimeter_flow.scaled_width();
     const coord_t solid_infill_spacing = params.solid_infill_flow.scaled_spacing();
 
     const int extruder_id{params.config.get<int>("perimeter_extruder") - 1};
@@ -1448,7 +1495,7 @@ void PerimeterGenerator::process_athena(
     const coord_t perimeter_spacing = Athena::PreciseWalls::calculate_perimeter_spacing(
         params.perimeter_flow,
         Athena::PreciseWalls::get_effective_perimeter_overlap(perim_overlap_opt, effective_perims));
-    const coord_t ext_perimeter_spacing = Athena::PreciseWalls::calculate_perimeter_spacing(
+    coord_t ext_perimeter_spacing = Athena::PreciseWalls::calculate_perimeter_spacing(
         params.ext_perimeter_flow,
         Athena::PreciseWalls::get_effective_perimeter_overlap(perim_overlap_opt, effective_perims));
     const coord_t ext_perimeter_spacing2 = Athena::PreciseWalls::calculate_external_spacing(
@@ -1523,6 +1570,593 @@ void PerimeterGenerator::process_athena(
         break;
     }
 
+    // Serpentine depth-limit hand-off: the band was emitted and the Athena block
+    // below owns the interior with exactly one wall plus normal infill.
+    bool                       serp_band_handoff = false;
+    ExtrusionEntityCollection *serp_band_coll    = nullptr;
+    Flow                       serp_wall_flow    = params.ext_perimeter_flow;
+
+    // Serpentine fill: replaces both perimeters and infill with a single continuous extrusion.
+    bool serp_tried = false;
+    if (serpentine_allowed && params.config.get<std::vector<bool>>("serpentine_enabled").at(extruder_id) && !params.spiral_vase) {
+        const auto first_layer_ew = params.config.get<std::vector<Domain::FloatOrPercentage>>("first_layer_extrusion_width").at(extruder_id);
+        const auto serp_ew        = params.config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_extrusion_width").at(extruder_id);
+        Flow       sp_flow        = params.ext_perimeter_flow;
+        if (params.layer_id == 0 && first_layer_ew.is_positive())
+            sp_flow = Flow::new_from_config_width(frExternalPerimeter, first_layer_ew, float(nozzle_diameter), float(params.layer_height));
+        else if (serp_ew.is_positive())
+            sp_flow = Flow::new_from_config_width(frExternalPerimeter, serp_ew, float(nozzle_diameter), float(params.layer_height));
+
+        Athena::Serpentine::Params sp_params;
+        sp_params.bead_width = scaled<coord_t>(double(sp_flow.width()));
+        const auto   ov_opt  = params.config.get<std::vector<Domain::FloatOrPercentage>>("serpentine_overlap").at(extruder_id);
+        const double bw_mm   = double(sp_flow.width());
+        double       ov_mm   = ov_opt.is_percentage() ? (2.0 * ov_opt.percentage().value * 0.01 * params.layer_height) : ov_opt.float_value();
+        ov_mm                = std::clamp(ov_mm, -3.0 * bw_mm, 0.45 * bw_mm);
+        sp_params.overlap    = scaled<coord_t>(ov_mm);
+        sp_params.max_bead   = scaled<coord_t>(nozzle_diameter * params.config.get<std::vector<Domain::Percentage>>("serpentine_max_bead").at(extruder_id).value * 0.01);
+        sp_params.phase_mode = int(params.config.get<std::vector<Domain::SerpentineRidges>>("serpentine_ridges").at(extruder_id));
+        sp_params.aim        = int(params.config.get<std::vector<Domain::SerpentineAimType>>("serpentine_aim").at(extruder_id));
+        sp_params.flow       = sp_flow;
+        sp_params.layer_id   = params.layer_id;
+        sp_params.print_z    = (params.layer != nullptr) ? params.layer->print_z : 0.0;
+
+        // Relaxed mode: sparse full-depth ribs at the configured clear-run spacing.
+        // The pitch is computed from the nominal bead width and overlap so rib columns
+        // stay vertically aligned across layers even when layer 0 or adaptive heights vary.
+        const bool serp_relaxed = params.config.get<std::vector<bool>>("serpentine_relaxed").at(extruder_id);
+        if (serp_relaxed) {
+            const double nom_lh = params.config.get<double>("layer_height");
+            Domain::FloatOrPercentage nom_width = serp_ew.is_positive()
+                ? serp_ew
+                : params.config.get<std::vector<Domain::FloatOrPercentage>>("external_perimeter_extrusion_width").at(extruder_id);
+            if (!nom_width.is_positive())
+                nom_width = params.config.get<std::vector<Domain::FloatOrPercentage>>("extrusion_width").at(extruder_id);
+            const Flow   nom_flow = Flow::new_from_config_width(frExternalPerimeter, nom_width, float(nozzle_diameter), float(nom_lh));
+            const double nom_bw   = double(nom_flow.width());
+            double       nom_ov   = ov_opt.is_percentage() ? (2.0 * ov_opt.percentage().value * 0.01 * nom_lh) : ov_opt.float_value();
+            nom_ov                = std::clamp(nom_ov, -3.0 * nom_bw, 0.45 * nom_bw);
+            sp_params.rib_pitch   = scaled<coord_t>(params.config.get<std::vector<double>>("serpentine_spacing").at(extruder_id) + nom_bw - nom_ov);
+        }
+        sp_params.outer_loop       = params.config.get<std::vector<bool>>("serpentine_outer_loop").at(extruder_id);
+        sp_params.prefer_clockwise = params.config.get<bool>("prefer_clockwise_movements");
+        sp_params.outer_first      = params.config.get<std::vector<bool>>("external_perimeters_first").at(extruder_id);
+        const bool serp_limit_depth = params.config.get<std::vector<bool>>("serpentine_limit_depth").at(extruder_id) && !serp_relaxed;
+
+        auto make_serp_attrs = [&](const ExtrusionFlow &eflow) {
+            ExtrusionAttributes attrs(ExtrusionRole::Serpentine, eflow);
+            attrs.perimeter_index = 0;
+            return attrs;
+        };
+
+        // Hub audit for a full-mode tour: hand any round uncovered hub pocket (>= 1.25 beads across)
+        // on a hole-free island to infill so converging teeth on small solid hubs never leave a hollow.
+        auto serp_hand_pockets_to_fill = [&](const ExPolygon &island) {
+            if (serp_relaxed || !island.holes.empty() || out_loops.entities.empty())
+                return;
+            Polygons covered;
+            out_loops.entities.back()->polygons_covered_by_width(covered, 0.f);
+            const float pocket_half_min = 0.625f * float(sp_params.bead_width);
+            ExPolygons  voids;
+            for (ExPolygon &v : diff_ex(ExPolygons{island}, union_(covered)))
+                if (!offset_ex(v, -pocket_half_min).empty())
+                    voids.push_back(std::move(v));
+            if (voids.empty())
+                return;
+            const BoundingBox island_bb = Algorithms::ExPolygon::get_extents(island);
+            const Point       bb_sz     = Algorithms::BoundingBox::sizes(island_bb);
+            float             lo        = 0.f;
+            float             hi        = 0.5f * float(std::min(bb_sz.x(), bb_sz.y()));
+            ExPolygons        deepest{island};
+            for (int it = 0; it < 12 && hi - lo > 0.25f * float(sp_params.bead_width); ++it) {
+                const float mid  = 0.5f * (lo + hi);
+                ExPolygons  left = offset_ex(island, -mid);
+                if (left.empty())
+                    hi = mid;
+                else {
+                    lo      = mid;
+                    deepest = std::move(left);
+                }
+            }
+            const ExPolygon &core = *std::max_element(deepest.begin(), deepest.end(),
+                [](const ExPolygon &a, const ExPolygon &b) { return std::abs(a.area()) < std::abs(b.area()); });
+            const Point hub = core.contour.centroid();
+            ExPolygons  pockets;
+            for (ExPolygon &v : voids) {
+                bool holds_hub = false;
+                for (const ExPolygon &grown : offset_ex(v, 0.5f * float(sp_params.bead_width)))
+                    if (Algorithms::ExPolygon::contains(grown, hub)) {
+                        holds_hub = true;
+                        break;
+                    }
+                if (!holds_hub)
+                    continue;
+                const BoundingBox vb    = Algorithms::ExPolygon::get_extents(v);
+                const Point       vb_sz = Algorithms::BoundingBox::sizes(vb);
+                float             r_lo  = pocket_half_min;
+                float             r_hi  = 0.5f * float(std::min(vb_sz.x(), vb_sz.y()));
+                for (int it = 0; it < 10 && r_hi - r_lo > 0.1f * float(sp_params.bead_width); ++it) {
+                    const float mid = 0.5f * (r_lo + r_hi);
+                    if (offset_ex(v, -mid).empty())
+                        r_hi = mid;
+                    else
+                        r_lo = mid;
+                }
+                if (2.f * r_lo <= 4.f * float(sp_params.bead_width) &&
+                    std::abs(v.area()) <= 2.0 * M_PI * double(r_lo) * double(r_lo))
+                    pockets.push_back(std::move(v));
+            }
+            if (pockets.empty())
+                return;
+            const coord_t bond = coord_t(scale_(params.config.get<std::vector<Domain::FloatOrPercentage>>("infill_overlap").at(extruder_id).get_abs_value(unscale<double>(ext_perimeter_spacing))));
+            ExPolygons handed  = intersection_ex(offset_ex(pockets, float(bond)), ExPolygons{island});
+            append(out_fill_expolygons, std::move(handed));
+        };
+
+        // Inset outer contour by half a bead so the outer bead edge lands on the model contour,
+        // while keeping holes at the true boundary.
+        ExPolygons serp_in = intersection_ex(ExPolygons{surface.expolygon},
+                                             offset_ex(ExPolygon(surface.expolygon.contour),
+                                                       -0.5f * float(sp_params.bead_width)));
+        if (serp_in.size() != 1) {
+            const float half_bead = 0.5f * float(sp_params.bead_width);
+            ExPolygons  viable;
+            if (serp_in.size() > 1 && serpentine_piece_depth == 0) {
+                const coord_t min_piece = 2 * sp_params.bead_width;
+                for (const ExPolygon &piece : offset_ex(surface.expolygon, -half_bead)) {
+                    const Point sz = Algorithms::BoundingBox::sizes(Algorithms::ExPolygon::get_extents(piece));
+                    if (std::min(sz.x(), sz.y()) >= min_piece)
+                        viable.push_back(piece);
+                }
+            }
+            if (!viable.empty()) {
+                ExPolygons claimed;
+                ExPolygons piece_islands;
+                for (const ExPolygon &piece : viable) {
+                    ExPolygons grown = intersection_ex(offset_ex(piece, half_bead), ExPolygons{surface.expolygon});
+                    if (!claimed.empty())
+                        grown = diff_ex(grown, claimed);
+                    append(claimed, grown);
+                    claimed = union_ex(claimed);
+                    append(piece_islands, std::move(grown));
+                }
+                ExPolygons   rest          = diff_ex(ExPolygons{surface.expolygon}, claimed);
+                const double min_rest_area = scale_(0.05) * scale_(0.05);
+                rest.erase(std::remove_if(rest.begin(), rest.end(), [min_rest_area](const ExPolygon &ex) {
+                    return std::abs(ex.area()) < min_rest_area;
+                }), rest.end());
+                for (ExPolygon &ex : piece_islands)
+                    process_athena(params, Surface(surface, std::move(ex)), lower_slices, upper_slices,
+                                   lower_slices_polygons_cache, out_loops, out_gap_fill, out_fill_expolygons, true,
+                                   serpentine_piece_depth + 1);
+                for (ExPolygon &ex : rest)
+                    process_athena(params, Surface(surface, std::move(ex)), lower_slices, upper_slices,
+                                   lower_slices_polygons_cache, out_loops, out_gap_fill, out_fill_expolygons, false,
+                                   serpentine_piece_depth + 1);
+                return;
+            }
+            if (params.layer != nullptr)
+                params.layer->object()->record_serpentine_wall_fallback();
+            process_athena(params, surface, lower_slices, upper_slices, lower_slices_polygons_cache, out_loops,
+                           out_gap_fill, out_fill_expolygons, false, serpentine_piece_depth);
+            return;
+        }
+        const ExPolygon &serp_island = serp_in.front();
+        serp_tried = true;
+
+        // Solid top/bottom surfaces: portions of this island within the top/bottom solid
+        // range print as ordinary solid infill behind a shallow serpentine boundary band.
+        ExPolygons vis;
+        if (!serp_limit_depth && params.config.get<std::vector<bool>>("serpentine_solid_surfaces").at(extruder_id) && params.layer != nullptr) {
+            const int   m_top     = params.config.get<std::vector<int>>("top_solid_layers").at(extruder_id) > 0 ? 2 : 0;
+            const int   m_bot     = params.config.get<std::vector<int>>("bottom_solid_layers").at(extruder_id) > 0 ? 2 : 0;
+            const float step_open = 1.5f * float(sp_params.bead_width);
+
+            auto face_confirmed = [&](const ExPolygon &cand, bool from_top, int range) -> bool {
+                if (range <= 0)
+                    return false;
+                const double  inward_d = scale_(1.5);
+                const coord_t disc_r   = coord_t(scale_(1.0));
+                static const double ct[8] = {1., .707, 0., -.707, -1., -.707, 0., .707};
+                static const double st[8] = {0., .707, 1., .707, 0., -.707, -1., -.707};
+                auto disc_visible = [&](const Point &s) -> bool {
+                    for (int j = 0; j < 8; ++j) {
+                        Point p(s.x() + coord_t(ct[j] * disc_r), s.y() + coord_t(st[j] * disc_r));
+                        if (!Algorithms::ExPolygon::contains(surface.expolygon, p))
+                            continue;
+                        int k = from_top ? params.layer->layers_until_visible_from_top(p, range)
+                                         : params.layer->layers_until_visible_from_bottom(p, range);
+                        if (k > range)
+                            return false;
+                    }
+                    return true;
+                };
+                size_t n_samples = 0;
+                Point  centroid  = cand.contour.centroid();
+                if (Algorithms::ExPolygon::contains(cand, centroid)) {
+                    ++n_samples;
+                    if (!disc_visible(centroid))
+                        return false;
+                }
+                const Polygon &c = cand.contour;
+                for (int q = 0; q < 4 && c.points.size() >= 3; ++q) {
+                    size_t       i   = c.points.size() * q / 4;
+                    const Point &a   = c.points[i];
+                    const Point &b   = c.points[(i + 1) % c.points.size()];
+                    Vec2d        t   = (b - a).cast<double>();
+                    double       len = t.norm();
+                    if (len < SCALED_EPSILON)
+                        continue;
+                    t /= len;
+                    Point s = a + Point(coord_t(-t.y() * inward_d), coord_t(t.x() * inward_d));
+                    if (!Algorithms::ExPolygon::contains(cand, s))
+                        continue;
+                    ++n_samples;
+                    if (!disc_visible(s))
+                        return false;
+                }
+                return n_samples > 0;
+            };
+
+            ExPolygons cand_top = visible_within_solid_range(params.layer, ExPolygons{surface.expolygon}, m_top, 0, step_open);
+            ExPolygons cand_bot = visible_within_solid_range(params.layer, ExPolygons{surface.expolygon}, 0, m_bot, step_open);
+            for (ExPolygon &cand : cand_top)
+                if (face_confirmed(cand, true, m_top))
+                    vis.push_back(std::move(cand));
+            for (ExPolygon &cand : cand_bot)
+                if (face_confirmed(cand, false, m_bot))
+                    vis.push_back(std::move(cand));
+        }
+
+        const coord_t serp_inner_bond = sp_params.overlap;
+        auto prepend_inner_perimeter = [&](const ExPolygons &perim_region) {
+            if (out_loops.entities.empty())
+                return;
+            auto *band_coll = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities.back());
+            if (band_coll == nullptr)
+                return;
+            const ExtrusionFlow            pflow(sp_params.flow.mm3_per_mm(), sp_params.flow.width(), sp_params.flow.height());
+            std::vector<ExtrusionEntity *> perims;
+            auto make_perim = [&](const Polygon &poly) {
+                if (poly.points.size() < 3)
+                    return;
+                ExtrusionPath p(make_serp_attrs(pflow));
+                for (const Point &pt : poly.points)
+                    p.polyline.append(pt);
+                p.polyline.append(p.polyline.first_point());
+                ExtrusionPaths ps;
+                ps.push_back(std::move(p));
+                perims.push_back(new ExtrusionLoop(std::move(ps)));
+            };
+            for (const ExPolygon &ep : perim_region) {
+                make_perim(ep.contour);
+                for (const Polygon &h : ep.holes)
+                    make_perim(h);
+            }
+            if (!perims.empty())
+                band_coll->entities.insert(band_coll->entities.begin(), perims.begin(), perims.end());
+        };
+
+        // Serpentine overhang detection: split each serpentine path into supported (Serpentine)
+        // and overhanging (SerpentineOverhang) spans against the grown lower slices.
+        const bool serp_detect_overhang = params.config.get<std::vector<bool>>("overhangs").at(extruder_id) &&
+                                          params.layer_id > params.config.get<int>("raft_layers") &&
+                                          !lower_slices_polygons_cache.empty();
+        const ExPolygons serp_supported = serp_detect_overhang ? union_ex(lower_slices_polygons_cache) : ExPolygons{};
+        auto tag_serpentine_overhangs = [&](ExtrusionEntity *band_entity) {
+            if (!serp_detect_overhang || band_entity == nullptr)
+                return;
+            auto *coll = dynamic_cast<ExtrusionEntityCollection *>(band_entity);
+            if (coll == nullptr)
+                return;
+            const double step = double(scale_(0.5));
+            auto supported_at = [&](const Point &p) {
+                for (const ExPolygon &ex : serp_supported)
+                    if (Algorithms::ExPolygon::contains(ex, p))
+                        return true;
+                return false;
+            };
+            auto split_paths = [&](ExtrusionPaths &paths) {
+                ExtrusionPaths out;
+                out.reserve(paths.size());
+                for (ExtrusionPath &src : paths) {
+                    if (!src.role().is_serpentine() || src.polyline.size() < 2) {
+                        out.push_back(std::move(src));
+                        continue;
+                    }
+                    const ExtrusionAttributes base_attr = src.attributes();
+                    ExtrusionAttributes       over_attr = base_attr;
+                    over_attr.role                      = ExtrusionRole::SerpentineOverhang;
+                    const Points      &pts              = src.polyline.points;
+                    std::vector<Point> sp;
+                    std::vector<char>  seg_over;
+                    sp.push_back(pts.front());
+                    for (size_t i = 0; i + 1 < pts.size(); ++i) {
+                        const Vec2d  a     = pts[i].cast<double>();
+                        const Vec2d  d     = pts[i + 1].cast<double>() - a;
+                        const double len   = d.norm();
+                        const int    steps = std::max(1, int(std::ceil(len / step)));
+                        for (int k = 1; k <= steps; ++k) {
+                            sp.push_back((a + d * (double(k) / steps)).cast<coord_t>());
+                            const Point mid = (a + d * ((double(k) - 0.5) / steps)).cast<coord_t>();
+                            seg_over.push_back(supported_at(mid) ? char(0) : char(1));
+                        }
+                    }
+                    bool mixed = false;
+                    for (char c : seg_over)
+                        if (c != seg_over.front()) {
+                            mixed = true;
+                            break;
+                        }
+                    if (seg_over.empty() || !mixed) {
+                        if (!seg_over.empty() && seg_over.front()) {
+                            ExtrusionPath p(over_attr);
+                            p.polyline = src.polyline;
+                            out.push_back(std::move(p));
+                        } else
+                            out.push_back(std::move(src));
+                        continue;
+                    }
+                    size_t i = 0;
+                    while (i < seg_over.size()) {
+                        const char ov = seg_over[i];
+                        size_t     j  = i;
+                        while (j < seg_over.size() && seg_over[j] == ov)
+                            ++j;
+                        ExtrusionPath p(ov ? over_attr : base_attr);
+                        for (size_t k = i; k <= j; ++k)
+                            p.polyline.append(sp[k]);
+                        out.push_back(std::move(p));
+                        i = j;
+                    }
+                }
+                paths = std::move(out);
+            };
+            for (ExtrusionEntity *e : coll->entities) {
+                if (auto *mp = dynamic_cast<ExtrusionMultiPath *>(e))
+                    split_paths(mp->paths);
+                else if (auto *lp = dynamic_cast<ExtrusionLoop *>(e))
+                    split_paths(lp->paths);
+            }
+        };
+
+        if (serp_limit_depth) {
+            Athena::Serpentine::Params band_params = sp_params;
+            const coord_t depth_floor = coord_t(2.0 * sp_params.bead_width);
+            const coord_t serp_depth  = std::max(scaled<coord_t>(params.config.get<std::vector<double>>("serpentine_depth").at(extruder_id)), depth_floor);
+            band_params.band_clamp    = 0;
+            band_params.depth_clamp   = serp_depth;
+
+            ExPolygon serp_contour_only;
+            serp_contour_only.contour    = serp_island.contour;
+            ExPolygons serp_depth_region = offset_ex(serp_contour_only, -float(serp_depth));
+            for (const Polygon &bore : serp_island.holes) {
+                ExPolygon bore_solid;
+                bore_solid.contour = bore;
+                Algorithms::Polygon::make_counter_clockwise(bore_solid.contour);
+                serp_depth_region = diff_ex(serp_depth_region, offset_ex(bore_solid, float(serp_depth)));
+            }
+            band_params.fill_core = std::move(serp_depth_region);
+
+            ExPolygons anchor_ribbon = Athena::Serpentine::wall_anchor_band(serp_island, sp_params.bead_width, sp_params.overlap);
+            if (!anchor_ribbon.empty())
+                band_params.fill_core = union_ex(band_params.fill_core, anchor_ribbon);
+
+            ExPolygons serp_interior;
+            if (band_params.fill_core.empty() && serp_island.holes.empty()) {
+                if (Athena::Serpentine::generate(serp_island, sp_params, out_loops)) {
+                    tag_serpentine_overhangs(out_loops.entities.back());
+                    serp_hand_pockets_to_fill(serp_island);
+                    return;
+                }
+            } else if (Athena::Serpentine::generate(serp_island, band_params, out_loops, &serp_interior)) {
+                tag_serpentine_overhangs(out_loops.entities.back());
+                serp_band_coll = out_loops.entities.empty()
+                    ? nullptr
+                    : dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities.back());
+                serp_wall_flow        = sp_params.flow;
+                ext_perimeter_width   = sp_params.bead_width;
+                ext_perimeter_spacing = std::max<coord_t>(sp_params.bead_width - sp_params.overlap, coord_t(1));
+
+                Polygons cov;
+                if (serp_band_coll != nullptr)
+                    serp_band_coll->polygons_covered_by_width(cov, float(SCALED_EPSILON));
+                ExPolygons core = diff_ex(serp_island, cov);
+                ExPolygons opened;
+                if (!serp_island.holes.empty()) {
+                    ExPolygons core_open = opening_ex(core, 0.5f * float(sp_params.bead_width));
+                    opened               = intersection_ex(core_open, band_params.fill_core);
+                    if (opened.empty() && !core_open.empty())
+                        opened = std::move(core_open);
+                    const double min_speck = 8.0 * double(sp_params.bead_width) * double(sp_params.bead_width);
+                    if (opened.size() > 1) {
+                        size_t best = 0;
+                        for (size_t i = 1; i < opened.size(); ++i)
+                            if (opened[i].area() > opened[best].area())
+                                best = i;
+                        ExPolygons keep;
+                        keep.reserve(opened.size());
+                        for (size_t i = 0; i < opened.size(); ++i)
+                            if (i == best || opened[i].area() >= min_speck)
+                                keep.push_back(std::move(opened[i]));
+                        opened = std::move(keep);
+                    }
+                } else {
+                    const float cap_band = 1.0f * float(sp_params.bead_width);
+                    ExPolygons  deep     = intersection_ex(core, offset_ex(serp_island, -(float(serp_depth) - cap_band)));
+                    opened               = opening_ex(deep, 0.5f * float(sp_params.bead_width));
+                    if (opened.empty() && !core.empty())
+                        opened = opening_ex(core, 1.5f * float(sp_params.bead_width));
+                }
+
+                const coord_t wall_bond = sp_params.overlap >= 0 ? sp_params.overlap : coord_t(0.15 * sp_params.bead_width);
+                const float   grow      = float(wall_bond) - 0.5f * float(sp_params.overlap);
+                last                    = offset_ex(opened.empty() && serp_island.holes.empty() ? core : opened, grow);
+                if (serp_island.holes.empty() && last.empty() && !core.empty())
+                    last = core;
+                last_p            = Algorithms::ExPolygon::to_polygons(last);
+                loop_number       = 0; // exactly one Athena wall behind the band
+                serp_band_handoff = true;
+            }
+        } else if (vis.empty()) {
+            // Fully covered (or solid surfaces off): serpentine everything.
+            if (Athena::Serpentine::generate(serp_island, sp_params, out_loops)) {
+                tag_serpentine_overhangs(out_loops.entities.back());
+                serp_hand_pockets_to_fill(serp_island);
+                return;
+            }
+        } else {
+            // Solid top/bottom surfaces mode on a visible face layer.
+            if (params.config.get<std::vector<bool>>("serpentine_outer_loop").at(extruder_id)) {
+                ExPolygon bead_island;
+                bead_island.contour = serp_island.contour;
+                for (const Polygon &h : serp_island.holes) {
+                    Polygon v = h;
+                    Algorithms::Polygon::make_counter_clockwise(v);
+                    Polygons grown = offset(v, 0.5f * float(sp_params.bead_width), ClipperLib::jtMiter, 2.0);
+                    if (grown.size() == 1) {
+                        Algorithms::Polygon::make_clockwise(grown.front());
+                        bead_island.holes.push_back(std::move(grown.front()));
+                    } else
+                        bead_island.holes.push_back(h);
+                }
+                const coord_t d2         = sp_params.bead_width - sp_params.overlap;
+                const coord_t fill_bond2 = std::max(sp_params.overlap, coord_t(0.15 * sp_params.bead_width));
+                ExPolygons    ring2      = offset_ex(bead_island, -float(d2));
+                ExPolygons    interior2  = offset_ex(bead_island, -float(d2 + sp_params.bead_width / 2 - fill_bond2));
+                if (!ring2.empty() && !interior2.empty()) {
+                    const Points &cp    = bead_island.contour.points;
+                    size_t        ref_v = 0;
+                    for (size_t i = 1; i < cp.size(); ++i)
+                        if (cp[i].x() > cp[ref_v].x() + 1.0 ||
+                            (std::abs(cp[i].x() - cp[ref_v].x()) <= 1.0 && cp[i].y() < cp[ref_v].y()))
+                            ref_v = i;
+                    const Point               seam_ref = cp[ref_v];
+                    const ExtrusionFlow       pflow(sp_params.flow.mm3_per_mm(), sp_params.flow.width(), sp_params.flow.height());
+                    ExtrusionEntityCollection face_coll;
+                    face_coll.no_sort = true;
+                    auto add_ring = [&](const Polygon &poly) {
+                        if (poly.points.size() < 3)
+                            return;
+                        size_t s0   = 0;
+                        double best = std::numeric_limits<double>::max();
+                        for (size_t i = 0; i < poly.points.size(); ++i) {
+                            const double d = (poly.points[i] - seam_ref).cast<double>().squaredNorm();
+                            if (d < best) {
+                                best = d;
+                                s0   = i;
+                            }
+                        }
+                        ExtrusionPath p(make_serp_attrs(pflow));
+                        p.polyline.points.reserve(poly.points.size() + 1);
+                        for (size_t i = 0; i <= poly.points.size(); ++i)
+                            p.polyline.append(poly.points[(s0 + i) % poly.points.size()]);
+                        ExtrusionMultiPath mp;
+                        mp.paths.push_back(std::move(p));
+                        face_coll.append(std::move(mp));
+                    };
+                    for (const ExPolygon &ep : ring2) {
+                        add_ring(ep.contour);
+                        for (const Polygon &h : ep.holes)
+                            add_ring(h);
+                    }
+                    add_ring(bead_island.contour);
+                    for (const Polygon &h : bead_island.holes)
+                        add_ring(h);
+                    out_loops.append(std::move(face_coll));
+                    tag_serpentine_overhangs(out_loops.entities.back());
+
+                    const coord_t infill_ov2 = coord_t(scale_(params.config.get<std::vector<Domain::FloatOrPercentage>>("infill_overlap").at(extruder_id).get_abs_value(unscale<double>(ext_perimeter_spacing))));
+                    ExPolygons solid_zone    = intersection_ex(vis, offset_ex(bead_island, -float(d2 + sp_params.bead_width / 2 - infill_ov2)));
+                    ExPolygons maze_interior = offset_ex(bead_island, -float(d2 + sp_params.bead_width - fill_bond2));
+                    ExPolygons maze_zone     = opening_ex(
+                        diff_ex(maze_interior, offset_ex(solid_zone, float(sp_params.bead_width / 2 - fill_bond2))),
+                        float(sp_params.bead_width));
+                    Athena::Serpentine::Params sub_params = sp_params;
+                    sub_params.outer_loop = false;
+                    for (const ExPolygon &sub : maze_zone)
+                        if (!Athena::Serpentine::generate(sub, sub_params, out_loops))
+                            out_fill_expolygons.push_back(sub);
+                        else {
+                            tag_serpentine_overhangs(out_loops.entities.back());
+                            serp_hand_pockets_to_fill(sub);
+                        }
+                    append(out_fill_expolygons, std::move(solid_zone));
+                    return;
+                }
+            }
+            Athena::Serpentine::Params band_params = sp_params;
+            band_params.band_clamp                 = coord_t(1.0 * sp_params.bead_width);
+            const coord_t fill_bond                = std::max(sp_params.overlap, coord_t(0.15 * sp_params.bead_width));
+            const coord_t perim_depth              = band_params.band_clamp + sp_params.bead_width - serp_inner_bond;
+            const float   inset                    = float(perim_depth + sp_params.bead_width / 2 - fill_bond);
+            ExPolygons    interior                 = offset_ex(serp_island, -inset);
+            if (interior.empty()) {
+                if (Athena::Serpentine::generate(serp_island, sp_params, out_loops)) {
+                    tag_serpentine_overhangs(out_loops.entities.back());
+                    serp_hand_pockets_to_fill(serp_island);
+                    return;
+                }
+            } else if (Athena::Serpentine::generate(serp_island, band_params, out_loops)) {
+                if (serp_relaxed && band_params.rib_pitch > 0) {
+                    auto    *band_coll2 = dynamic_cast<ExtrusionEntityCollection *>(out_loops.entities.back());
+                    Polygons band_cov;
+                    if (band_coll2 != nullptr)
+                        band_coll2->polygons_covered_by_width(band_cov, float(SCALED_EPSILON));
+                    ExPolygons annulus = diff_ex(
+                        offset_ex(serp_island, -(0.5f * float(sp_params.bead_width) - float(fill_bond))),
+                        offset_ex(serp_island, -float(perim_depth - sp_params.bead_width / 2 + fill_bond)));
+                    Polygons            arc_zone = Algorithms::ExPolygon::to_polygons(diff_ex(annulus, offset_ex(union_ex(band_cov), -float(fill_bond))));
+                    const double        span_d   = double(perim_depth);
+                    const double        s_nom    = double(sp_params.bead_width - sp_params.overlap);
+                    const int           k_arcs   = std::max(1, int(std::lround(span_d / s_nom)) - 1);
+                    const double        s_arc    = span_d / double(k_arcs + 1);
+                    const ExtrusionFlow aflow(sp_params.flow.mm3_per_mm(), sp_params.flow.width(), sp_params.flow.height());
+                    for (int j = 1; j <= k_arcs && band_coll2 != nullptr; ++j)
+                        for (const Polygon &ring : Algorithms::ExPolygon::to_polygons(offset_ex(serp_island, -float(j * s_arc)))) {
+                            Polyline rp;
+                            rp.points = ring.points;
+                            rp.points.push_back(ring.points.front());
+                            for (Polyline &seg : intersection_pl(rp, arc_zone)) {
+                                if (seg.length() < 2.0 * double(sp_params.bead_width))
+                                    continue;
+                                ExtrusionPath p(make_serp_attrs(aflow));
+                                p.polyline = std::move(seg);
+                                ExtrusionMultiPath mp;
+                                mp.paths.push_back(std::move(p));
+                                band_coll2->append(std::move(mp));
+                            }
+                        }
+                }
+                tag_serpentine_overhangs(out_loops.entities.back());
+                prepend_inner_perimeter(intersection_ex(vis, offset_ex(serp_island, -float(perim_depth))));
+                {
+                    const coord_t infill_ov  = coord_t(scale_(params.config.get<std::vector<Domain::FloatOrPercentage>>("infill_overlap").at(extruder_id).get_abs_value(unscale<double>(ext_perimeter_spacing))));
+                    ExPolygons    solid_zone = intersection_ex(vis, offset_ex(serp_island, -float(perim_depth + sp_params.bead_width / 2 - infill_ov)));
+                    ExPolygons    maze_interior = offset_ex(serp_island, -(inset + 0.5f * float(sp_params.bead_width)));
+                    ExPolygons    maze_zone     = opening_ex(
+                        diff_ex(maze_interior, offset_ex(solid_zone, float(sp_params.bead_width / 2 - fill_bond))),
+                        float(sp_params.bead_width));
+                    Athena::Serpentine::Params sub_params = sp_params;
+                    sub_params.outer_loop = false;
+                    for (const ExPolygon &sub : maze_zone)
+                        if (!Athena::Serpentine::generate(sub, sub_params, out_loops))
+                            out_fill_expolygons.push_back(sub);
+                        else {
+                            tag_serpentine_overhangs(out_loops.entities.back());
+                            serp_hand_pockets_to_fill(sub);
+                        }
+                    append(out_fill_expolygons, std::move(solid_zone));
+                    return;
+                }
+            }
+        }
+    }
+    if (serp_tried && !serp_band_handoff) {
+        if (params.layer != nullptr)
+            params.layer->object()->record_serpentine_wall_fallback();
+    }
+
     Athena::MinWallLength min_wall_length;
     {
         const auto mwl_opt            = params.config.get<std::vector<Domain::FloatOrPercentage>>("min_wall_length").at(extruder_id);
@@ -1563,7 +2197,7 @@ void PerimeterGenerator::process_athena(
         infill_contour = last;
     }
 
-    if (inner_loop_number >= 0) {
+    if (inner_loop_number >= 0 && !serp_band_handoff) {
         assert(upper_slices != nullptr);
 
         BoundingBox infill_contour_bbox = get_extents(infill_contour);
@@ -1676,8 +2310,36 @@ void PerimeterGenerator::process_athena(
             params.config.get<std::vector<bool>>("external_perimeters_first").at(extruder_id)
         );
 
-    if (ExtrusionEntityCollection extrusion_coll = traverse_extrusions_athena(params, lower_slices_polygons_cache, ordered_extrusions); !extrusion_coll.empty())
-        out_loops.append(extrusion_coll);
+    Parameters wall_params = params;
+    if (serp_band_handoff)
+        wall_params.ext_perimeter_flow = serp_wall_flow;
+    if (ExtrusionEntityCollection extrusion_coll = traverse_extrusions_athena(wall_params, lower_slices_polygons_cache, ordered_extrusions); !extrusion_coll.empty()) {
+        if (serp_band_handoff && serp_band_coll != nullptr) {
+            auto reclass = [](ExtrusionPaths &paths) {
+                for (ExtrusionPath &p : paths) {
+                    const ExtrusionRole r = p.role();
+                    if (r.is_perimeter() && !r.is_serpentine()) {
+                        ExtrusionAttributes attr = p.attributes();
+                        attr.role                = r.is_bridge() ? ExtrusionRole::SerpentineOverhang : ExtrusionRole::Serpentine;
+                        attr.perimeter_index     = 0;
+                        Polyline pl              = std::move(p.polyline);
+                        p                        = ExtrusionPath(attr);
+                        p.polyline               = std::move(pl);
+                    }
+                }
+            };
+            for (ExtrusionEntity *e : extrusion_coll.entities) {
+                if (auto *mp = dynamic_cast<ExtrusionMultiPath *>(e))
+                    reclass(mp->paths);
+                else if (auto *lp = dynamic_cast<ExtrusionLoop *>(e))
+                    reclass(lp->paths);
+            }
+            serp_band_coll->entities.insert(serp_band_coll->entities.begin(), extrusion_coll.entities.begin(), extrusion_coll.entities.end());
+            extrusion_coll.entities.clear();
+        } else {
+            out_loops.append(extrusion_coll);
+        }
+    }
 
     if (params.spiral_vase)
         return;

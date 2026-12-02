@@ -11,6 +11,8 @@
 #include "libslic3r/libslic3r.h"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
+#include "Slic3r/Biz/libpgcode/Processor.hpp"
+#include "Slic3r/Domain/GCodeExtrusionRole.hpp"
 
 #include "test_data.hpp"
 
@@ -635,5 +637,115 @@ SCENARIO("Seam alignment", "[Perimeters]")
     }
     GIVEN("small_dorito") {
         test(Slic3r::Test::TestMesh::small_dorito);
+    }
+}
+
+SCENARIO("Athena Serpentine end-to-end slicing and G-code round-trip", "[Perimeters][Athena][Serpentine]")
+{
+    auto parse_roles = [](const std::string &gcode) {
+        Biz::libpgcode::ProcessorConfig proc_cfg;
+        proc_cfg.producer = Biz::libpgcode::GCodeProducer::PrusaSlicer;
+        Biz::libpgcode::Processor proc(std::move(proc_cfg));
+        proc.process_buffer(std::string(gcode));
+        return proc.finalize();
+    };
+
+    auto count_role_moves = [](const Biz::libpgcode::ProcessorResult &res, Domain::GCodeExtrusionRole role) {
+        size_t count = 0;
+        for (const auto &mv : *res.const_moves()) {
+            if (mv.type == Biz::libpgcode::MoveType::Extrude && mv.extrusion_role == role)
+                ++count;
+        }
+        return count;
+    };
+
+    WHEN("Full Serpentine mode slices a 20mm cube and a holed cube") {
+        TestConfig config;
+        config.print.items.opt("perimeter_generator").set(Domain::PerimeterGeneratorType::Athena);
+        config.print.items.opt("serpentine_enabled").set(true);
+        config.print.items.opt("serpentine_max_bead").set(Percentage{200.0});
+        config.print.items.opt("skirts").set(0);
+        config.print.items.opt("max_volumetric_speed").set(0.0);
+        config.filament.at(0).items.opt("filament_max_volumetric_speed").set(0.0);
+        config.filament.at(0).items.opt("cooling").set(false);
+        config.print.items.opt("external_perimeter_speed").set(FloatOrPercentage{40.0});
+        config.print.items.opt("first_layer_external_perimeter_speed").set(FloatOrPercentage{20.0});
+
+        const std::string gcode = Slic3r::Test::slice({ Slic3r::Test::TestMesh::cube_20x20x20 }, config);
+        REQUIRE(!gcode.empty());
+        REQUIRE(gcode.find(";TYPE:Serpentine\n") != std::string::npos);
+
+        const auto res = parse_roles(gcode);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::Serpentine) > 50);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::InternalInfill) == 0);
+
+        // Holed cube also slices cleanly and exercises widened-flank flow-hold slowdown
+        // when no volumetric flow cap is active.
+        const std::string gcode_hole = Slic3r::Test::slice({ Slic3r::Test::TestMesh::cube_with_hole }, config);
+        REQUIRE(gcode_hole.find(";TYPE:Serpentine\n") != std::string::npos);
+        const auto res_hole = parse_roles(gcode_hole);
+        REQUIRE(count_role_moves(res_hole, Domain::GCodeExtrusionRole::Serpentine) > 50);
+
+        bool saw_widened_slowdown = false;
+        const double nominal_f = 40.0 * 60.0;
+        for (const auto &mv : *res_hole.const_moves()) {
+            if (mv.type == Biz::libpgcode::MoveType::Extrude &&
+                mv.extrusion_role == Domain::GCodeExtrusionRole::Serpentine &&
+                mv.position.z() > 0.3f &&
+                mv.width > 0.48f &&
+                mv.feedrate * 60.0 < nominal_f * 0.95) {
+                saw_widened_slowdown = true;
+                break;
+            }
+        }
+        REQUIRE(saw_widened_slowdown);
+    }
+
+    WHEN("Depth-limited Serpentine mode slices a 20mm cube") {
+        TestConfig config;
+        config.print.items.opt("perimeter_generator").set(Domain::PerimeterGeneratorType::Athena);
+        config.print.items.opt("serpentine_enabled").set(true);
+        config.print.items.opt("serpentine_limit_depth").set(true);
+        config.print.items.opt("serpentine_depth").set(2.5);
+        config.print.items.opt("fill_density").set(Percentage{20.0});
+        config.print.items.opt("skirts").set(0);
+
+        const std::string gcode = Slic3r::Test::slice({ Slic3r::Test::TestMesh::cube_20x20x20 }, config);
+        REQUIRE(gcode.find(";TYPE:Serpentine\n") != std::string::npos);
+        const auto res = parse_roles(gcode);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::Serpentine) > 50);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::InternalInfill) > 20);
+    }
+
+    WHEN("Serpentine solid top/bottom surfaces slices a 20mm cube") {
+        TestConfig config;
+        config.print.items.opt("perimeter_generator").set(Domain::PerimeterGeneratorType::Athena);
+        config.print.items.opt("serpentine_enabled").set(true);
+        config.print.items.opt("serpentine_solid_surfaces").set(true);
+        config.print.items.opt("top_solid_layers").set(2);
+        config.print.items.opt("bottom_solid_layers").set(2);
+        config.print.items.opt("skirts").set(0);
+
+        const std::string gcode = Slic3r::Test::slice({ Slic3r::Test::TestMesh::cube_20x20x20 }, config);
+        REQUIRE(gcode.find(";TYPE:Serpentine\n") != std::string::npos);
+        const auto res = parse_roles(gcode);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::Serpentine) > 50);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::TopSolidInfill) > 10);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::SolidInfill) > 10);
+    }
+
+    WHEN("Serpentine slices an overhanging mesh") {
+        TestConfig config;
+        config.print.items.opt("perimeter_generator").set(Domain::PerimeterGeneratorType::Athena);
+        config.print.items.opt("serpentine_enabled").set(true);
+        config.print.items.opt("overhangs").set(true);
+        config.print.items.opt("skirts").set(0);
+
+        const std::string gcode = Slic3r::Test::slice({ Slic3r::Test::TestMesh::overhang }, config);
+        REQUIRE(gcode.find(";TYPE:Serpentine\n") != std::string::npos);
+        REQUIRE(gcode.find(";TYPE:Serp. Overhang\n") != std::string::npos);
+        const auto res = parse_roles(gcode);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::Serpentine) > 20);
+        REQUIRE(count_role_moves(res, Domain::GCodeExtrusionRole::SerpentineOverhang) > 5);
     }
 }
