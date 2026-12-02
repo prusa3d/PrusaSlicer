@@ -271,18 +271,51 @@ void PaintOnGizmoBase::on_model_reloaded(Domain::SelectionId project_id)
     rebuild_paintable_geometry();
 }
 
+void PaintOnGizmoBase::on_volume_facets_annotations_changed(
+    const SelectionId project_id,
+    const Domain::FacetsAnnotationKind kind,
+    const Domain::ElementRefs& volumes
+)
+{
+    if (m_is_applying_painting_to_model
+        || project_id != m_project_interactor.selected_project_id()
+        || kind != this->get_facets_annotation_kind())
+    {
+        return;
+    }
+
+    const bool is_paintable_volume_changed = std::ranges::any_of(
+        volumes,
+        [this](const Domain::ElementRef& volume)
+        {
+            return std::ranges::any_of(
+                m_paintable_volumes,
+                [&volume](const PaintableVolume& paintable_volume)
+                { return paintable_volume.model_volume.id().id == volume.volume_id; }
+            );
+        }
+    );
+    if (!is_paintable_volume_changed) {
+        return;
+    }
+
+    // Every stroke writes the triangle selectors of all the volumes to the model. A painting
+    // changed outside the gizmo would be lost with the next stroke, so it is taken from the model.
+    this->rebuild_paintable_geometry();
+}
+
 void PaintOnGizmoBase::
     on_scene_selection_changed(const SelectionId project_id, const ObjectSelection& selection)
 {
     this->rebuild_paintable_geometry();
 }
 
-void PaintOnGizmoBase::apply_painting_to_model() const
+void PaintOnGizmoBase::apply_painting_to_model()
 {
     this->apply_painting_to_model(this->get_undo_snapshot_type());
 }
 
-void PaintOnGizmoBase::apply_painting_to_model(const UndoSnapshotType snapshot_type) const
+void PaintOnGizmoBase::apply_painting_to_model(const UndoSnapshotType snapshot_type)
 {
     Domain::ElementRefs volume_refs;
     std::unordered_map<size_t, size_t> volume_id_to_idx;
@@ -315,6 +348,11 @@ void PaintOnGizmoBase::apply_painting_to_model(const UndoSnapshotType snapshot_t
 
         return volume_changed;
     };
+
+    // The gizmo must not take from the model what it is writing there right now.
+    m_is_applying_painting_to_model = true;
+
+    const ScopeGuard flag_reset{[this]() { m_is_applying_painting_to_model = false; }};
 
     m_scene_interactor.modify_facets_annotations(
         volume_refs,
