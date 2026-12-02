@@ -4,7 +4,9 @@
 #include <utility>
 
 #include "Slic3r/App/Mcp/ConfigToolGroup.hpp"
+#include "Slic3r/App/Mcp/HeightRangeToolGroup.hpp"
 #include "Slic3r/App/Mcp/ObjectConfigToolGroup.hpp"
+#include "Slic3r/App/Mcp/PaintingToolGroup.hpp"
 #include "Slic3r/App/Mcp/PresetToolGroup.hpp"
 #include "Slic3r/App/Mcp/ProjectToolGroup.hpp"
 #include "Slic3r/App/Mcp/SceneToolGroup.hpp"
@@ -150,6 +152,8 @@ void McpServerController::init_tool_groups(const McpServerDependencies& dependen
     m_tool_groups.push_back(std::make_unique<PresetToolGroup>(project_interactor));
     m_tool_groups.push_back(std::make_unique<ConfigToolGroup>(project_interactor));
     m_tool_groups.push_back(std::make_unique<ObjectConfigToolGroup>(project_interactor));
+    m_tool_groups.push_back(std::make_unique<PaintingToolGroup>(project_interactor));
+    m_tool_groups.push_back(std::make_unique<HeightRangeToolGroup>(project_interactor));
 
     for (const std::unique_ptr<Biz::Mcp::IToolGroup>& tool_group : m_tool_groups) {
         tool_group->register_tools(m_tool_registry);

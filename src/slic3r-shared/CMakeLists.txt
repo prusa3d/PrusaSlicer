@@ -1354,6 +1354,10 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Mcp/ConfigToolGroup.cpp
         include/Slic3r/App/Mcp/ObjectConfigToolGroup.hpp
         src/Slic3r/App/Mcp/ObjectConfigToolGroup.cpp
+        include/Slic3r/App/Mcp/PaintingToolGroup.hpp
+        src/Slic3r/App/Mcp/PaintingToolGroup.cpp
+        include/Slic3r/App/Mcp/HeightRangeToolGroup.hpp
+        src/Slic3r/App/Mcp/HeightRangeToolGroup.cpp
         include/Slic3r/App/Mcp/WindowFrame.hpp
         src/Slic3r/App/Mcp/WindowFrame.cpp
 
@@ -1686,6 +1690,8 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Mcp/PresetToolGroupTests.cpp
             test/Slic3r/App/Mcp/ConfigToolGroupTests.cpp
             test/Slic3r/App/Mcp/ObjectConfigToolGroupTests.cpp
+            test/Slic3r/App/Mcp/PaintingToolGroupTests.cpp
+            test/Slic3r/App/Mcp/HeightRangeToolGroupTests.cpp
             test/Slic3r/App/Mcp/McpServerControllerTests.cpp
             test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
             test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp
