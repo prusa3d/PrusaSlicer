@@ -193,6 +193,7 @@ set(SLIC3R_SHARED_FILES
 
         include/Slic3r/App/Preview/PreviewRenderModule.hpp
         src/Slic3r/App/Preview/PreviewRenderModule.cpp
+        include/Slic3r/App/Preview/IGCodeViewControl.hpp
         include/Slic3r/App/Preview/PreviewCameraGizmo.hpp
         include/Slic3r/App/Preview/PreviewScenePresenter.hpp
         src/Slic3r/App/Preview/PreviewScenePresenter.cpp

@@ -10,6 +10,7 @@
 #include "Slic3r/App/EffectiveValuesDialog.hpp"
 #include "Slic3r/App/RenderModuleBase.hpp"
 #include "Slic3r/App/Scene/IViewControl.hpp"
+#include "Slic3r/App/Preview/IGCodeViewControl.hpp"
 #include "Slic3r/App/Preview/PreviewScenePresenter.hpp"
 #include "Slic3r/App/Scene/GizmoManager.hpp"
 #include "Slic3r/App/Preview/PreviewRenderLayout.hpp"
@@ -72,7 +73,8 @@ class PreviewRenderModule final :
     public Biz::IStatusCacheChangedListener,
     public Biz::Scene::ISceneChangedListener,
     public Biz::Scene::ISceneBedInstanceChangedListener,
-    public Scene::IViewControl
+    public Scene::IViewControl,
+    public IGCodeViewControl
 {
 public:
     PreviewRenderModule(
@@ -203,6 +205,20 @@ public:
     tl::expected<Domain::Image, std::string> render_view_image(int longer_edge) override;
     /**@}*/
 
+    /**
+     * @name Implementation of IGCodeViewControl public interface
+     * @{
+     */
+    GCodeViewState gcode_view_state() const override;
+    bool show_gcode_layers(std::size_t first_layer, std::size_t last_layer) override;
+    bool show_gcode_move_steps(std::size_t first_step, std::size_t last_step) override;
+    std::optional<std::size_t> find_gcode_move_step(std::uint32_t gcode_line) const override;
+    bool set_gcode_view_type(libvgcode::ViewType view_type) override;
+    bool set_gcode_option_shown(Biz::libpgcode::OptionType option, bool is_shown) override;
+    bool set_gcode_role_shown(Domain::GCodeExtrusionRole role, bool is_shown) override;
+    bool set_shells_shown(bool are_shown) override;
+    /**@}*/
+
 protected:
     /**
      * @name Implementation of Platform::AbstractRenderModule protected interface
@@ -316,6 +332,13 @@ private:
     void update_bed_instances();
     void update_viewer();
     void update_scene_aabb();
+
+    GCodeViewStatus gcode_view_status() const;
+    bool is_gcode_option_available(Biz::libpgcode::OptionType option) const;
+    /**
+     * @brief Shows or hides an option in the viewer and moves the tool marker with it.
+     */
+    void toggle_gcode_option(Biz::libpgcode::OptionType option);
 };
 
 } // namespace Slic3r::App::Preview
