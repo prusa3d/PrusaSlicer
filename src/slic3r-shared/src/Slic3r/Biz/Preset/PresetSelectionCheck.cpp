@@ -515,52 +515,31 @@ bool can_select_material_presets(
     );
 }
 
-bool can_remove_user_preset(
-    PresetInteractor& preset_interactor,
-    Domain::Preset::PresetKind kind,
-    size_t slot_index
-)
+bool can_remove_user_preset(PresetInteractor& preset_interactor, const UserPresetRemovalPlan& plan)
 {
-    if (!preset_interactor.is_user_preset_selected(kind, slot_index)
-        || preset_interactor.is_user_preset_file_shared(kind, slot_index))
-        return false;
-
-    const std::string id_to_select =
-        preset_interactor.preset_id_after_user_preset_removal(kind, slot_index);
-    if (id_to_select.empty())
+    if (!plan.is_removable())
         return false;
 
     // Saving is not offered: changes saved under the name of the removed preset would be removed
     // together with it.
-    constexpr bool can_save     = false;
-    const auto& selected_preset = preset_interactor.selected_printer_preset();
-    // The kind is not compared with the kind of the selected technology: the callers pass
-    // the FDM kinds for SLA printers too.
-    if (Domain::Preset::is_printer(kind)) {
+    constexpr bool can_save = false;
+    if (Domain::Preset::is_printer(plan.kind)) {
         return can_select_printer_preset(
             preset_interactor,
-            selected_preset.hw_config.id,
-            id_to_select,
+            preset_interactor.selected_printer_preset().hw_config.id,
+            plan.ids_to_select.begin()->second,
             can_save
         );
     }
-    if (Domain::Preset::is_print(kind))
-        return can_select_print_preset(preset_interactor, id_to_select, can_save);
-
-    // The removed material is switched in all the slots it is selected in.
-    const std::string& removed_id = selected_preset.materials.at(slot_index).id;
-    std::map<size_t, std::string> material_ids;
-    for (size_t index = 0, n = selected_preset.materials.size(); index < n; ++index) {
-        if (selected_preset.materials[index].id == removed_id) {
-            material_ids.emplace(
-                index,
-                index == slot_index ?
-                    id_to_select :
-                    preset_interactor.preset_id_after_user_preset_removal(kind, index)
-            );
-        }
+    if (Domain::Preset::is_print(plan.kind)) {
+        return can_select_print_preset(
+            preset_interactor,
+            plan.ids_to_select.begin()->second,
+            can_save
+        );
     }
-    return can_select_material_presets(preset_interactor, material_ids, can_save);
+    // The removed material is switched in all the slots it is selected in.
+    return can_select_material_presets(preset_interactor, plan.ids_to_select, can_save);
 }
 
 } // namespace Slic3r::Biz::Preset::PresetSelectionCheck

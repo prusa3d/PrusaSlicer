@@ -17,8 +17,8 @@ class Navigator;
  * (in @p slot_index) preset. If the user confirms and resolves the unsaved changes
  * (Biz::Preset::PresetSelectionCheck::can_remove_user_preset()), it is removed by
  * Biz::Preset::PresetInteractor::remove_user_preset().
- * If the file of the preset contains other presets too, the user is only informed that it
- * can't be removed. An error is shown if the removal fails.
+ * If the preset can't be removed (see Biz::Preset::UserPresetRemovalPlan::Status), the user
+ * is only informed about it. An error is shown if the removal fails.
  */
 void remove_user_preset_with_confirmation(
     Navigator& navigator,

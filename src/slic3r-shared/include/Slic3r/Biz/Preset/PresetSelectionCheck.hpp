@@ -16,6 +16,7 @@ struct HwPrinterConfig;
 namespace Slic3r::Biz::Preset {
 
 class PresetInteractor;
+struct UserPresetRemovalPlan;
 
 namespace PresetSelectionCheck {
 
@@ -91,16 +92,15 @@ bool can_select_material_presets(
 );
 
 /**
- * @brief Checks unsaved changes before PresetInteractor::remove_user_preset(). Saving of
- * the changes isn't offered, as changes saved under the name of the removed preset would be
- * removed together with it. For a material, all the slots the removed one is selected in
- * are checked.
- * @return False if the user canceled the removal or the preset can't be removed.
+ * @brief Checks unsaved changes before PresetInteractor::remove_user_preset() of @p plan.
+ * Saving of the changes isn't offered, as changes saved under the name of the removed preset
+ * would be removed together with it. For a material, all the slots the removed one is selected
+ * in are checked.
+ * @return False if the user canceled the removal or the plan isn't removable.
  */
 bool can_remove_user_preset(
     PresetInteractor& preset_interactor,
-    Domain::Preset::PresetKind kind,
-    size_t slot_index
+    const UserPresetRemovalPlan& plan
 );
 
 } // namespace PresetSelectionCheck

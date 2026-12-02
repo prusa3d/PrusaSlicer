@@ -609,6 +609,76 @@ std::optional<SelectedPresetIdentity> selected_preset_identity(
     );
 }
 
+// Returns true if the file of the user preset contains other presets too.
+bool is_user_preset_file_shared(
+    const Domain::Preset::VendorBundles& vendor_bundles,
+    const std::string& vendor_id,
+    const SelectedPresetIdentity& preset
+)
+{
+    const auto vendor_it = vendor_bundles.find(vendor_id);
+    if (vendor_it == vendor_bundles.end()) {
+        return false;
+    }
+    const auto& presets = vendor_it->second.presets;
+    const auto nodes_it = presets.find(preset.kind);
+    if (nodes_it == presets.end()) {
+        return false;
+    }
+    const auto root_it = std::ranges::find_if(
+        nodes_it->second,
+        [&](const auto& node) { return node.id == preset.root_id; }
+    );
+    if (root_it == nodes_it->second.end() || !root_it->user_file.has_value()) {
+        return false;
+    }
+
+    // A file may contain presets of any kind.
+    size_t presets_in_file = 0;
+    for (const auto& nodes : presets | std::views::values) {
+        presets_in_file += std::ranges::count_if(
+            nodes,
+            [&](const auto& node) { return node.user_file == root_it->user_file; }
+        );
+    }
+    return presets_in_file > 1;
+}
+
+// Returns id of the preset of the list to select instead of the removed one: the system preset
+// it was saved from if it is in the list, otherwise the first system preset, otherwise the first
+// other preset. An empty string if there is no other preset.
+std::string replacement_preset_id(
+    const PresetItemObservableList& presets,
+    const SelectedPresetIdentity& removed
+)
+{
+    const auto& items = presets.items();
+    const auto find_item_id = [&items](const auto& predicate)
+    {
+        for (size_t index = 0, n = items.size(); index < n; ++index) {
+            if (predicate(items.at(index))) {
+                return items.at(index).id;
+            }
+        }
+        return std::string{};
+    };
+
+    // The system preset which the removed one was saved from.
+    std::string id = removed.based_id.empty() ?
+        std::string{} :
+        find_item_id([&](const PresetItem& item) { return item.id == removed.based_id; });
+    if (id.empty()) {
+        id = find_item_id(
+            [](const PresetItem& item)
+            { return item.origin == Domain::Preset::PresetOrigin::System; }
+        );
+    }
+    if (id.empty()) {
+        id = find_item_id([&](const PresetItem& item) { return item.id != removed.id; });
+    }
+    return id;
+}
+
 std::tuple<const std::string&, const std::string&> sort_key(const PresetItem& item)
 {
     return std::tie(item.name, item.hw_printer_config_name);
@@ -1094,149 +1164,99 @@ bool PresetInteractor::is_user_preset_selected(
         == Domain::Preset::PresetOrigin::User;
 }
 
-std::string PresetInteractor::selected_preset_name(
+UserPresetRemovalPlan PresetInteractor::user_preset_removal_plan(
     Domain::Preset::PresetKind kind,
     size_t slot_index
 ) const
 {
-    return visit_selected_preset(
-               selected_printer_preset(),
-               kind,
-               slot_index,
-               [](const auto& preset) { return preset.name; }
-           )
-        .value_or(std::string{});
-}
+    using Status = UserPresetRemovalPlan::Status;
 
-bool PresetInteractor::is_user_preset_file_shared(
-    Domain::Preset::PresetKind kind,
-    size_t slot_index
-) const
-{
-    const auto& selected_preset = selected_printer_preset();
-    const std::optional<SelectedPresetIdentity> identity =
-        selected_preset_identity(selected_preset, kind, slot_index);
-    if (!identity.has_value() || identity->origin != Domain::Preset::PresetOrigin::User) {
-        return false;
-    }
-
-    const auto& vendor_bundles = m_workbench.preset_bundle().vendor_bundles;
-    const auto vendor_it       = vendor_bundles.find(selected_preset.hw_config.vendor_id);
-    if (vendor_it == vendor_bundles.end()) {
-        return false;
-    }
-    const auto& presets = vendor_it->second.presets;
-    const auto nodes_it = presets.find(identity->kind);
-    if (nodes_it == presets.end()) {
-        return false;
-    }
-    const auto root_it = std::ranges::find_if(
-        nodes_it->second,
-        [&](const auto& node) { return node.id == identity->root_id; }
-    );
-    if (root_it == nodes_it->second.end() || !root_it->user_file.has_value()) {
-        return false;
-    }
-
-    // A file may contain presets of any kind.
-    size_t presets_in_file = 0;
-    for (const auto& nodes : presets | std::views::values) {
-        presets_in_file += std::ranges::count_if(
-            nodes,
-            [&](const auto& node) { return node.user_file == root_it->user_file; }
-        );
-    }
-    return presets_in_file > 1;
-}
-
-std::string PresetInteractor::preset_id_after_user_preset_removal(
-    Domain::Preset::PresetKind kind,
-    size_t slot_index
-) const
-{
     const auto& selected_preset = selected_printer_preset();
     const std::optional<SelectedPresetIdentity> removed =
         selected_preset_identity(selected_preset, kind, slot_index);
-    ASSERT(removed.has_value());
-    if (!removed.has_value()) {
+    if (!removed.has_value() || removed->origin != Domain::Preset::PresetOrigin::User) {
         return {};
     }
 
-    const Domain::PrinterTechnology technology = selected_preset.technology();
-    const PresetItemObservableList* presets_list = &m_print_presets;
-    if (removed->kind == Domain::Preset::printer_kind(technology)) {
-        presets_list = &m_printer_presets;
-    } else if (removed->kind == Domain::Preset::material_kind(technology)) {
-        presets_list = &m_material_presets.at(slot_index);
-    }
-    const auto& items = presets_list->items();
-
-    const auto find_item_id = [&items](const auto& predicate)
+    UserPresetRemovalPlan plan{
+        .status  = Status::Removable,
+        .kind    = removed->kind,
+        .id      = removed->id,
+        .root_id = removed->root_id,
+        .name    = removed->name
+    };
+    if (is_user_preset_file_shared(
+            m_workbench.preset_bundle().vendor_bundles,
+            selected_preset.hw_config.vendor_id,
+            *removed
+        ))
     {
-        for (size_t index = 0, n = items.size(); index < n; ++index) {
-            if (predicate(items.at(index))) {
-                return items.at(index).id;
+        plan.status = Status::FileShared;
+        return plan;
+    }
+
+    if (Domain::Preset::is_material(removed->kind)) {
+        // The removed material is replaced in all the slots it is selected in.
+        for (size_t index = 0, n = selected_preset.materials.size(); index < n; ++index) {
+            if (selected_preset.materials[index].id == removed->id) {
+                plan.ids_to_select.emplace(
+                    index,
+                    replacement_preset_id(m_material_presets.at(index), *removed)
+                );
             }
         }
-        return std::string{};
-    };
-
-    // The system preset which the removed one was saved from.
-    std::string id = removed->based_id.empty() ?
-        std::string{} :
-        find_item_id([&](const PresetItem& item) { return item.id == removed->based_id; });
-    if (id.empty()) {
-        id = find_item_id(
-            [](const PresetItem& item)
-            { return item.origin == Domain::Preset::PresetOrigin::System; }
-        );
+    } else {
+        const PresetItemObservableList& presets =
+            Domain::Preset::is_printer(removed->kind) ? m_printer_presets : m_print_presets;
+        plan.ids_to_select.emplace(0, replacement_preset_id(presets, *removed));
     }
-    if (id.empty()) {
-        id = find_item_id([&](const PresetItem& item) { return item.id != removed->id; });
+    if (std::ranges::any_of(
+            plan.ids_to_select | std::views::values,
+            [](const std::string& id) { return id.empty(); }
+        ))
+    {
+        plan.status = Status::NoReplacement;
+        return plan;
     }
-    return id;
+    plan.used_in_other_config_containers = is_preset_used(plan.kind, plan.id, &selected_preset);
+    return plan;
 }
 
-bool PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index)
+bool PresetInteractor::remove_user_preset(const UserPresetRemovalPlan& plan)
 {
-    if (!is_user_preset_selected(kind, slot_index)) {
-        ASSERT(false, "Only a selected user printer, print or material preset can be removed");
+    if (!plan.is_removable()) {
         return false;
     }
 
     auto& selected_preset = mutable_selected_printer_preset();
-    // Copied, the selected preset is replaced below.
-    const SelectedPresetIdentity removed =
-        selected_preset_identity(selected_preset, kind, slot_index).value();
+    const auto is_selected_in_slot = [&](size_t slot_index)
+    {
+        return visit_selected_preset(
+                   selected_preset,
+                   plan.kind,
+                   slot_index,
+                   [](const auto& preset) { return preset.id; }
+               )
+            == plan.id;
+    };
+    if (!std::ranges::all_of(plan.ids_to_select | std::views::keys, is_selected_in_slot)) {
+        SPDLOG_WARN(
+            "Preset \"{}\" is not removed, the removal wasn't planned for the selected preset",
+            plan.name
+        );
+        return false;
+    }
+
     const std::string hw_config_id = selected_preset.hw_config.id;
     const std::string vendor_id    = selected_preset.hw_config.vendor_id;
     const std::string repo_id      = selected_preset.hw_config.repo_id;
 
-    if (is_user_preset_file_shared(kind, slot_index)) {
-        // Only whole files are removed, the other presets of the file would be removed too.
-        SPDLOG_WARN(
-            "Preset \"{}\" is not removed, its file contains other presets too",
-            removed.name
-        );
-        return false;
-    }
-
-    const std::string id_to_select = preset_id_after_user_preset_removal(kind, slot_index);
-    if (id_to_select.empty()) {
-        SPDLOG_WARN(
-            "Preset \"{}\" is not removed, there is no other preset to select",
-            removed.name
-        );
-        return false;
-    }
-
-    auto& nodes =
-        m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(removed.kind);
+    auto& nodes = m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(plan.kind);
     const auto root_it = std::ranges::find_if(
         nodes,
-        [&](const auto& node) { return node.id == removed.root_id; }
+        [&](const auto& node) { return node.id == plan.root_id; }
     );
-    ASSERT(root_it != nodes.end(), removed.root_id);
+    ASSERT(root_it != nodes.end(), plan.root_id);
     if (root_it == nodes.end()) {
         return false;
     }
@@ -1245,14 +1265,14 @@ bool PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
     // Otherwise the preset would be loaded from the file again at the next start.
     const boost::filesystem::path path = root_it->user_file.has_value() ?
         boost::filesystem::path(*root_it->user_file) :
-        IO::preset_path(m_bundle_paths, removed.kind, removed.name, vendor_id, repo_id);
+        IO::preset_path(m_bundle_paths, plan.kind, plan.name, vendor_id, repo_id);
     boost::system::error_code ec;
     // A missing file is not an error, there is just nothing to remove.
     boost::filesystem::remove(path, ec);
     if (ec) {
         SPDLOG_ERROR(
             "Preset \"{}\" is not removed, removing of its file {} failed: {}",
-            removed.name,
+            plan.name,
             path.string(),
             ec.message()
         );
@@ -1263,14 +1283,13 @@ bool PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
     // The evaluated presets aren't changed here, reload_vendor_presets() below re-creates them.
     nodes.erase(root_it);
 
-    const Domain::PrinterTechnology technology = selected_preset.technology();
-    const bool is_printer = removed.kind == Domain::Preset::printer_kind(technology);
-    const bool is_print   = removed.kind == Domain::Preset::print_kind(technology);
+    const bool is_printer = Domain::Preset::is_printer(plan.kind);
+    const bool is_print   = Domain::Preset::is_print(plan.kind);
 
     // The other config containers (of all the projects) which still use the removed preset keep
     // it as a project preset. It is done before the selection below, so the selection caches
     // the original config boxes after all the runtime presets are added.
-    if (detach_preset_usages(removed.kind, removed.id, &selected_preset)) {
+    if (detach_preset_usages(plan.kind, plan.id, &selected_preset)) {
         // Adding the runtime presets may have moved the ones the selected preset uses.
         refresh_original_config_boxes(selected_preset);
     }
@@ -1279,22 +1298,17 @@ bool PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_
 
     // Select another preset first, so the unsaved changes are processed as for any other switch.
     if (is_printer) {
-        select_printer_preset_internal(hw_config_id, id_to_select, false, bag);
+        select_printer_preset_internal(
+            hw_config_id,
+            plan.ids_to_select.begin()->second,
+            false,
+            bag
+        );
     } else if (is_print) {
-        select_print_preset_internal(id_to_select, false, bag);
+        select_print_preset_internal(plan.ids_to_select.begin()->second, false, bag);
     } else {
-        select_material_preset_internal(slot_index, id_to_select, false, std::nullopt, bag);
-        // The removed material may be selected in other slots too.
-        for (size_t index = 0, n = selected_preset.materials.size(); index < n; ++index) {
-            if (selected_preset.materials[index].id == removed.id) {
-                select_material_preset_internal(
-                    index,
-                    preset_id_after_user_preset_removal(kind, index),
-                    false,
-                    std::nullopt,
-                    bag
-                );
-            }
+        for (const auto& [slot_index, id_to_select] : plan.ids_to_select) {
+            select_material_preset_internal(slot_index, id_to_select, false, std::nullopt, bag);
         }
     }
 
@@ -4218,6 +4232,25 @@ void PresetInteractor::delete_preset(Domain::Preset::PresetKind kind, const std:
 
     // 2. remove the preset from bundle
     drop_preset(m_workbench.preset_bundle().evaluated_presets, kind, preset_id);
+}
+
+bool PresetInteractor::is_preset_used(
+    Domain::Preset::PresetKind kind,
+    const std::string& preset_id,
+    const Domain::Preset::SelectedPreset* skipped_preset
+) const
+{
+    for (const auto& [project_id, project] : m_workbench.projects()) {
+        for (const auto& cc : project.config_containers()) {
+            const auto& selected_preset = cc->selected_preset();
+            if (&selected_preset != skipped_preset
+                && contains_preset_id(selected_preset, kind, preset_id))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool PresetInteractor::detach_preset_usages(
