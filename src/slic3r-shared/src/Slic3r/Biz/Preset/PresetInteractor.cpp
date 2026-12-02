@@ -623,12 +623,11 @@ void PresetInteractor::save_user_tool_print_presets()
 {
     InvokeLaterBag bag;
     const auto& selected_preset = selected_printer_preset();
-    ASSERT(selected_preset.technology() == Domain::PrinterTechnology::FFF);
 
     using namespace Domain::Preset;
     const size_t tools_cnt = selected_preset.tools.size();
-    if (tools_cnt == 1) {
-        save_user_preset(PresetKind::FdmPrint, 0);
+    if (tools_cnt <= 1) {
+        save_user_preset(tools_cnt == 1 ? PresetKind::FdmPrint : PresetKind::SlaPrint, 0);
         return;
     }
 
