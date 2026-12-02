@@ -340,10 +340,17 @@ public:
         return m_object_settings_interactor;
     }
 
-    /** @param material_types  Material types preferred when material presets are selected. */
+    /**
+     * @brief Selects the printer config with the printer preset that
+     * printer_preset_id_for_hw_config() chooses for it.
+     *
+     * @param material_types  Material types preferred when material presets are selected.
+     * @param user True when the user asked for it, the backup of the project is then invalidated.
+     */
     void select_printer_config(
         const std::string& printer_hw_config_id,
-        const PreferredMaterialTypes& material_types = {}
+        const PreferredMaterialTypes& material_types = {},
+        bool user                                    = false
     );
     /**
      * @brief Returns id of the printer preset which select_printer_config() selects

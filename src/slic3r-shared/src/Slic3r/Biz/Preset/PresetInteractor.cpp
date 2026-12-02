@@ -1636,6 +1636,8 @@ tl::expected<void, std::string> PresetInteractor::select_external_printer_config
         }
         select_printer_config_internal(hw_config.id, false, bag, material_types);
     }
+
+    bag.add([this] { invoke_slicing_input_changed(); });
     return {};
 }
 
@@ -3199,11 +3201,17 @@ void PresetInteractor::drop_unmatched_matdb_links(Domain::Preset::SelectedPreset
 
 void PresetInteractor::select_printer_config(
     const std::string& printer_hw_config_id,
-    const PreferredMaterialTypes& material_types
+    const PreferredMaterialTypes& material_types,
+    bool user
 )
 {
-    InvokeLaterBag bag;
+    ListenerInvokeLaterBag bag;
     select_printer_config_internal(printer_hw_config_id, false, bag, material_types);
+    bag.add([this] { invoke_slicing_input_changed(); });
+
+    if (user) {
+        m_backup_store.invalidate_backup(m_selected_project_id);
+    }
 }
 
 void PresetInteractor::select_printer_preset(
