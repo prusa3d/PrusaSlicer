@@ -407,6 +407,11 @@ void PreviewRenderModule::on_selected_project_changed(size_t project_id)
     } else if (m_viewer == &m_sla_viewer && !bed_selection.empty()) {
         update_sla_viewer_data(m_project_interactor.selected_bed_slicing_id());
     }
+
+    // The panel reads the selected bed, which a project may not have yet.
+    if (!bed_selection.empty()) {
+        m_object_list->update_sliced_info();
+    }
 }
 
 void PreviewRenderModule::on_instance_added(SelectionId project_id, const ElementRefs& instances)
@@ -590,6 +595,10 @@ void PreviewRenderModule::on_init(
     init_dialog_navigation();
 
     m_scene_presenter->scene().set_lights(Slic3r::App::global_lighting());
+
+    // The module listens to the result caches only from now on, so a bed that was sliced
+    // before is loaded here.
+    on_selected_project_changed(m_project_interactor.selected_project_id());
 }
 
 void PreviewRenderModule::on_activated()
