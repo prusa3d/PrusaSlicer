@@ -356,6 +356,32 @@ void HeightRangeGizmo::on_model_reloaded(SelectionId project_id)
     this->rebuild_gizmo_state();
 }
 
+void HeightRangeGizmo::on_layer_config_ranges_changed(
+    const SelectionId project_id,
+    const Domain::ElementRef& object_ref
+)
+{
+    if (m_is_applying_layer_config_ranges_to_model
+        || project_id != m_project_interactor.selected_project_id()
+        || m_selected_object_data.model_object == nullptr
+        || m_selected_object_data.model_object->id().id != object_ref.object_id)
+    {
+        return;
+    }
+
+    // Every action of the gizmo writes its whole copy of the height ranges to the model.
+    // A change made outside the gizmo would be lost then, so the copy is taken from the model.
+    const std::optional<LayerHeightRange> selected_range = m_selected_layer_height_range;
+    this->rebuild_gizmo_state();
+
+    if (selected_range.has_value() && m_layer_config_ranges.contains(selected_range.value())) {
+        this->perform_height_range_selection(selected_range.value());
+    } else {
+        // The controls of the options would keep the settings of a range that is gone.
+        m_dialog->update_overrides_section();
+    }
+}
+
 void HeightRangeGizmo::on_node_added(Node* node)
 {
     const SceneNodeTag* tag = node->tag_of_type<SceneNodeTag>();
@@ -1038,6 +1064,11 @@ void HeightRangeGizmo::apply_layer_config_ranges_to_model()
 
     const auto modifier = [this](ModelObject& object)
     { object.layer_config_ranges = m_layer_config_ranges; };
+
+    // The gizmo must not take from the model what it is writing there right now.
+    m_is_applying_layer_config_ranges_to_model = true;
+
+    const ScopeGuard flag_reset{[this]() { m_is_applying_layer_config_ranges_to_model = false; }};
 
     m_scene_interactor.modify_layer_config_ranges(object_ref, modifier);
 }
