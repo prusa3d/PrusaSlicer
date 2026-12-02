@@ -317,6 +317,8 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("General");
     case ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup:
         return L("Services setup");
+    case ConfigItemDef::OptionGroup::AppConfig_Services_McpServer:
+        return L("MCP server");
     case ConfigItemDef::OptionGroup::AppConfig_Mouse3D_Speed:
         return L("Speed");
     case ConfigItemDef::OptionGroup::AppConfig_Mouse3D_Deadzone:

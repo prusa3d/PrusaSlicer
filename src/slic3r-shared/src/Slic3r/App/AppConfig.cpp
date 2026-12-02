@@ -487,6 +487,44 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->is_revertable = false;
     def->init_fn = []() { return Domain::ConfigValue(false); }; // off by default, so it does not fire before wizard on the first run!
 
+    def = defs.add("mcp_server_enabled", typeid(bool));
+    def->location = Domain::AppConfigLocation{};
+    def->gui_type = GUIType::checkbox;
+    def->label = L("Enable MCP server");
+    def->tooltip = L("Let AI agents running on this computer control PrusaSlicer through the "
+                     "Model Context Protocol. The server accepts connections from this computer only.");
+    def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_McpServer;
+    def->order = 0;
+    def->is_revertable = false;
+    def->init_fn = []() { return Domain::ConfigValue(false); };
+
+    def = defs.add("mcp_server_port", typeid(int));
+    def->location = Domain::AppConfigLocation{};
+    def->gui_type = GUIType::spinbox;
+    def->label = L("MCP server port");
+    def->tooltip = L("Port on which the MCP server listens. "
+                     "AI agents connect to http://127.0.0.1:PORT/mcp.");
+    def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_McpServer;
+    def->order = 1;
+    def->min = 1024;
+    def->max = 65535;
+    def->is_revertable = false;
+    // P and S are the 16th and 19th letters and 3 is for PrusaSlicer 3. IANA has not assigned it.
+    def->init_fn = []() { return Domain::ConfigValue{16193}; };
+
+    def = defs.add("mcp_server_require_key", typeid(bool));
+    def->location = Domain::AppConfigLocation{};
+    def->gui_type = GUIType::checkbox;
+    def->label = L("Require API key");
+    def->tooltip = L("AI agents must send the API key shown below. Without it, any program on this "
+                     "computer can control PrusaSlicer through the MCP server.");
+    def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_McpServer;
+    def->order = 2;
+    def->init_fn = []() { return Domain::ConfigValue(true); };
+
     def = defs.add("layout_main_left_column_width", typeid(double));
     def->location = Domain::AppConfigLocation{};
     def->category = Domain::ConfigItemDef::Category::Hidden;

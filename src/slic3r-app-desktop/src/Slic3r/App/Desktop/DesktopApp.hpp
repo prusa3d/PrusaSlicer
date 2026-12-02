@@ -15,6 +15,7 @@
 #include <Slic3r/Biz/ProjectInteractor.hpp>
 #include <Slic3r/Biz/Preset/IO/BundlePaths.hpp>
 #include <Slic3r/App/LoadingRenderModule.hpp>
+#include <Slic3r/App/Mcp/McpServerController.hpp>
 #include <Slic3r/App/Navigator.hpp>
 #include <Slic3r/App/PrusaLinkStorageListener.hpp>
 #include <Slic3r/App/Plater/ThumbnailImageGenerator.hpp>
@@ -95,6 +96,7 @@ private:
     std::unique_ptr<Testing::TestMode> m_test_mode;
     std::shared_ptr<Testing::TestDialogs> m_test_dialogs;
     std::unique_ptr<Testing::ModalHook> m_modal_hook;
+    std::unique_ptr<Mcp::McpServerController> m_mcp_server_controller;
 
     std::shared_ptr<Plater::ThumbnailImageGenerator> m_thumbnail_image_generator;
     std::shared_ptr<App::ThumbnailStore> m_thumbnail_store;

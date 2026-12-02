@@ -42,7 +42,8 @@ enum class PopNotificationType
     UserAccountCredentialExpiry,
     BackupError,
     MeshErrors,
-    MeshErrorsAutoRepaired
+    MeshErrorsAutoRepaired,
+    McpServerProblem
 };
 
 /*

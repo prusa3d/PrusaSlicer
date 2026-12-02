@@ -1318,7 +1318,28 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/App/Lua/IPluginInstallationListener.hpp
         include/Slic3r/App/Lua/MarketplaceClient.hpp
         src/Slic3r/App/Lua/MarketplaceClient.cpp
-    
+        include/Slic3r/App/Mcp/IModifyingToolPolicy.hpp
+        include/Slic3r/App/Mcp/ModifyingToolPolicy.hpp
+        src/Slic3r/App/Mcp/ModifyingToolPolicy.cpp
+        include/Slic3r/App/Mcp/MainThreadToolExecutor.hpp
+        src/Slic3r/App/Mcp/MainThreadToolExecutor.cpp
+        include/Slic3r/App/Mcp/McpServerController.hpp
+        src/Slic3r/App/Mcp/McpServerController.cpp
+        include/Slic3r/App/Mcp/McpServerStatus.hpp
+        src/Slic3r/App/Mcp/McpServerStatus.cpp
+        include/Slic3r/App/Mcp/McpServerStatusText.hpp
+        src/Slic3r/App/Mcp/McpServerStatusText.cpp
+        include/Slic3r/App/Mcp/McpClientConfiguration.hpp
+        src/Slic3r/App/Mcp/McpClientConfiguration.cpp
+        include/Slic3r/App/Mcp/McpServerStatusNotification.hpp
+        src/Slic3r/App/Mcp/McpServerStatusNotification.cpp
+        include/Slic3r/App/Mcp/McpServerFooter.hpp
+        src/Slic3r/App/Mcp/McpServerFooter.cpp
+        include/Slic3r/App/Mcp/McpServerKeyStore.hpp
+        src/Slic3r/App/Mcp/McpServerKeyStore.cpp
+        include/Slic3r/App/Mcp/WindowFrame.hpp
+        src/Slic3r/App/Mcp/WindowFrame.cpp
+
         src/Slic3r/App/Console/ConsoleInput.hpp
         src/Slic3r/App/Console/ConsoleInput.cpp
 
@@ -1496,6 +1517,7 @@ target_link_libraries(slic3r-shared PUBLIC
         slic3r-render
         slic3r-biz-lua
         slic3r-biz-crypto
+        slic3r-biz-mcp
         libvgcode
         libslic3r
         libpgcode
@@ -1639,6 +1661,13 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp
             test/Slic3r/App/Lua/MarketplaceClientTests.cpp
+
+            test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
+            test/Slic3r/App/Mcp/ToolGroupFixture.hpp
+            test/Slic3r/App/Mcp/McpServerControllerTests.cpp
+            test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
+            test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp
+            test/Slic3r/App/Mcp/McpClientConfigurationTests.cpp
 
             test/Slic3r/App/Config/CategoryUtilsTests.cpp
             test/Slic3r/App/Config/ConfigItemComboBoxTests.cpp

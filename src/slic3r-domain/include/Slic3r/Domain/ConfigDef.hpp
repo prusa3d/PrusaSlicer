@@ -335,6 +335,7 @@ struct ConfigItemDef
 
         AppConfig_Services_General       = 15100,
         AppConfig_Services_ServicesSetup = 15101,
+        AppConfig_Services_McpServer     = 15102,
 
         AppConfig_Mouse3D_Speed    = 15200,
         AppConfig_Mouse3D_Deadzone = 15201,
