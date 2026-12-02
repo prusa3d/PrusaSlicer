@@ -73,6 +73,12 @@ struct ImportToSceneResult {
 
 struct ImportOptions {
     bool temporary_sources = false; ///< Imported objects keep no source path, reload from disk is disabled.
+    /// The answer to the question whether a model that seems to be in meters or in inches
+    /// is recalculated to millimeters. Without a value the dialog provider is asked.
+    std::optional<bool> convert_units;
+    /// The answer to the question whether several files loaded for a printer with more materials
+    /// become one object with several parts. Without a value the dialog provider is asked.
+    std::optional<bool> merge_into_one_object;
 };
 
 /**
@@ -108,13 +114,16 @@ void store_step_import_settings(const StepImportSettings& settings);
  *                      Updated when the user changes them in the STEP import dialog.
  * @param on_progress Optional, called before each file is read. It may throw
  *                    FileOpen::FileLoadCancelled to stop the reading.
+ * @param options Its answers to the questions about the units and the object with several parts
+ *                are used, a question without an answer is asked through the dialog provider.
  */
 std::vector<ImportedFileData> read_files_for_import(
     const std::vector<boost::filesystem::path>& input_file_paths,
     int tool_count,
     IMessageDialogProvider* dialog_provider,
     StepImportSettings* step_settings,
-    const FileOpen::FileLoadProgressFn& on_progress = {}
+    const FileOpen::FileLoadProgressFn& on_progress = {},
+    const ImportOptions& options                    = {}
 );
 
 /**

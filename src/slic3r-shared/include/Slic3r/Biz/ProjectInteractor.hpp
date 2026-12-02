@@ -56,6 +56,7 @@ class IMessageDialogProvider;
 
 namespace FileLoadingLogic {
 struct ImportedFileData;
+struct ImportOptions;
 } // namespace FileLoadingLogic
 
 enum class EmptyProjectAction
@@ -624,6 +625,23 @@ public:
         bool temporary_sources           = false,
         FileOpen::FileLoadDoneFn on_done = {}
     );
+    /**
+     * @brief Reads the files in a job and adds them as new objects into the selected project, with
+     * the answers and the dialog provider of the caller.
+     *
+     * @param import_options Its answers are used, a question without an answer goes to the dialog
+     * provider.
+     * @param on_done Called as in the overload above, with the instances of the added objects.
+     * @param dialog_provider Used instead of the provider of the application, as in load_project.
+     * @return The name of the job, which the job manager stops in request_job_stop. Empty for empty
+     * paths.
+     */
+    std::string load_models_to_project(
+        std::vector<boost::filesystem::path> paths,
+        const FileLoadingLogic::ImportOptions& import_options,
+        std::function<void(FileOpen::FileLoadResult, const Domain::ElementRefs&)> on_done,
+        IMessageDialogProvider* dialog_provider
+    );
 
     /**
      * @brief Reads the files in a job and adds them as volumes into the selected object.
@@ -841,15 +859,20 @@ private:
     /**
      * @brief Reads the files for import in a job.
      * @param project_id Closing the project cancels the job.
+     * @param dialog_provider Asked the questions of the reading, see load_project.
+     * @param import_options Answers to the questions of the reading.
      * @param apply Adds the read files into the scene, called on the main thread. Its result,
      * or Failed when it throws, is passed to on_done.
      * @param on_done Called after apply, or when the job failed or was cancelled.
+     * @return The name of the job.
      */
-    void start_file_read_job(
+    std::string start_file_read_job(
         const std::string& kind,
         std::vector<boost::filesystem::path> paths,
         int tool_count,
         Domain::SelectionId project_id,
+        IMessageDialogProvider* dialog_provider,
+        const FileLoadingLogic::ImportOptions& import_options,
         std::function<FileOpen::FileLoadResult(std::vector<FileLoadingLogic::ImportedFileData>)> apply,
         FileOpen::FileLoadDoneFn on_done
     );

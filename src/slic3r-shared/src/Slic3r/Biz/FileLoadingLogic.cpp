@@ -178,6 +178,15 @@ enum class Answer
     No
 };
 
+static Answer to_answer(const std::optional<bool>& answer)
+{
+    if (!answer.has_value()) {
+        return Answer::Default;
+    }
+
+    return *answer ? Answer::Yes : Answer::No;
+}
+
 struct StepLoadingMultiple
 {
     double linear_precision;
@@ -922,11 +931,12 @@ std::vector<ImportedFileData> read_files_for_import(
     int tool_count,
     IMessageDialogProvider* dialog_provider,
     StepImportSettings* step_settings,
-    const FileOpen::FileLoadProgressFn& on_progress
+    const FileOpen::FileLoadProgressFn& on_progress,
+    const ImportOptions& options
 )
 {
-    Answer answer_convert_from_meters         = Answer::Default;
-    Answer answer_convert_from_imperial_units = Answer::Default;
+    Answer answer_convert_from_meters         = to_answer(options.convert_units);
+    Answer answer_convert_from_imperial_units = to_answer(options.convert_units);
     StepLoadingMultiple step_loading_multiple;
 
     std::vector<ImportedFileData> ret;
@@ -998,7 +1008,9 @@ std::vector<ImportedFileData> read_files_for_import(
         if (extra_model->objects.size() > 1) {
             extra_model->add_default_instances();
 
-            if (dialog_provider) {
+            if (options.merge_into_one_object.has_value()) {
+                convert = *options.merge_into_one_object;
+            } else if (dialog_provider) {
                 // Check if the user actually wants to apply the conversion.
                 dialog_provider->show_yesno_dialog(
                     _u8L("Multi-part object detected"),
