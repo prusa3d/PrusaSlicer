@@ -1,10 +1,13 @@
 #pragma once
 
+#include "Slic3r/Domain/ConfigDef.hpp"
 #include "Slic3r/Domain/ConfigPack.hpp"
+#include "Slic3r/Domain/ConfigValue.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 #include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
 #include <tl/expected.hpp>
 
@@ -50,6 +53,16 @@ tl::expected<LoadResult, GlobalParsingIssue>
 load(const nlohmann::ordered_json&, const Domain::Preset::HwPrinterConfig& hw_config);
 
 BoxIssues load_box(const nlohmann::ordered_json& json, Domain::ConfigBox& box);
+
+/**
+ * @brief Checks every number of the value, also each item of a list, against the limits of its
+ * option.
+ *
+ * @return The message about the first number outside the limits, or nothing when all are within
+ * them.
+ */
+std::optional<std::string>
+find_value_range_error(const Domain::ConfigItemDef& definition, const Domain::ConfigValue& value);
 
 struct PresetAndConfig
 {
