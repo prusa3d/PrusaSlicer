@@ -24,6 +24,7 @@ add_subdirectory(libslic3r)
 add_subdirectory(slic3r-biz-arrange)
 #add_subdirectory(libseqarrange)
 add_subdirectory(slic3r-biz-lua)
+add_subdirectory(slic3r-biz-mcp)
 
 if (SLIC3R_ENABLE_FORMAT_STEP)
     add_subdirectory(occt_wrapper)
