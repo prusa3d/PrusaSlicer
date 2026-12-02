@@ -4,13 +4,18 @@
 #include <utility>
 
 #include "Slic3r/App/Mcp/ConfigToolGroup.hpp"
+#include "Slic3r/App/Mcp/ExportToolGroup.hpp"
+#include "Slic3r/App/Mcp/GCodePreviewToolGroup.hpp"
+#include "Slic3r/App/Mcp/GCodeViewToolGroup.hpp"
 #include "Slic3r/App/Mcp/HeightRangeToolGroup.hpp"
 #include "Slic3r/App/Mcp/ObjectConfigToolGroup.hpp"
 #include "Slic3r/App/Mcp/PaintingToolGroup.hpp"
 #include "Slic3r/App/Mcp/PresetToolGroup.hpp"
 #include "Slic3r/App/Mcp/ProjectToolGroup.hpp"
 #include "Slic3r/App/Mcp/SceneToolGroup.hpp"
+#include "Slic3r/App/Mcp/SlicingToolGroup.hpp"
 #include "Slic3r/App/Mcp/StateToolGroup.hpp"
+#include "Slic3r/App/Mcp/ViewToolGroup.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/Biz/Platform/IMainThreadDispatcher.hpp"
 #include "Slic3r/Log.hpp"
@@ -137,6 +142,8 @@ void McpServerController::on_streamable_http_transport_stopped(const std::string
 void McpServerController::init_tool_groups(const McpServerDependencies& dependencies)
 {
     Biz::ProjectInteractor& project_interactor = dependencies.project_interactor;
+    const std::function<Render::ModuleType()> shown_view_type =
+        [&navigator = dependencies.navigator]() { return navigator.shown_module_type(); };
 
     m_tool_groups.push_back(
         std::make_unique<StateToolGroup>(project_interactor, dependencies.navigator)
@@ -154,6 +161,28 @@ void McpServerController::init_tool_groups(const McpServerDependencies& dependen
     m_tool_groups.push_back(std::make_unique<ObjectConfigToolGroup>(project_interactor));
     m_tool_groups.push_back(std::make_unique<PaintingToolGroup>(project_interactor));
     m_tool_groups.push_back(std::make_unique<HeightRangeToolGroup>(project_interactor));
+    m_tool_groups.push_back(std::make_unique<SlicingToolGroup>(project_interactor));
+    m_tool_groups.push_back(std::make_unique<GCodePreviewToolGroup>(project_interactor));
+    m_tool_groups.push_back(
+        std::make_unique<ExportToolGroup>(project_interactor, dependencies.job_manager)
+    );
+    m_tool_groups.push_back(
+        std::make_unique<ViewToolGroup>(ViewToolDependencies{
+            .project_interactor   = project_interactor,
+            .navigator            = dependencies.navigator,
+            .shown_view_type      = shown_view_type,
+            .plater_view_control  = dependencies.plater_view_control,
+            .preview_view_control = dependencies.preview_view_control,
+            .render_frame         = dependencies.render_frame,
+        })
+    );
+    m_tool_groups.push_back(
+        std::make_unique<GCodeViewToolGroup>(GCodeViewToolDependencies{
+            .project_interactor = project_interactor,
+            .shown_view_type    = shown_view_type,
+            .gcode_view_control = dependencies.gcode_view_control,
+        })
+    );
 
     for (const std::unique_ptr<Biz::Mcp::IToolGroup>& tool_group : m_tool_groups) {
         tool_group->register_tools(m_tool_registry);

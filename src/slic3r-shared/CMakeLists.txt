@@ -1343,6 +1343,10 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Mcp/SceneToolGroup.cpp
         src/Slic3r/App/Mcp/ToolJsonUtils.hpp
         src/Slic3r/App/Mcp/ToolJsonUtils.cpp
+        include/Slic3r/App/Mcp/SlicingToolGroup.hpp
+        src/Slic3r/App/Mcp/SlicingToolGroup.cpp
+        include/Slic3r/App/Mcp/ExportToolGroup.hpp
+        src/Slic3r/App/Mcp/ExportToolGroup.cpp
         include/Slic3r/App/Mcp/ProjectToolGroup.hpp
         src/Slic3r/App/Mcp/ProjectToolGroup.cpp
         include/Slic3r/App/Mcp/PresetToolGroup.hpp
@@ -1358,8 +1362,16 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Mcp/PaintingToolGroup.cpp
         include/Slic3r/App/Mcp/HeightRangeToolGroup.hpp
         src/Slic3r/App/Mcp/HeightRangeToolGroup.cpp
+        include/Slic3r/App/Mcp/GCodePreviewToolGroup.hpp
+        src/Slic3r/App/Mcp/GCodePreviewToolGroup.cpp
+        include/Slic3r/App/Mcp/ViewToolGroup.hpp
+        src/Slic3r/App/Mcp/ViewToolGroup.cpp
         include/Slic3r/App/Mcp/WindowFrame.hpp
         src/Slic3r/App/Mcp/WindowFrame.cpp
+        include/Slic3r/App/Mcp/GCodeViewToolGroup.hpp
+        src/Slic3r/App/Mcp/GCodeViewToolGroup.cpp
+        src/Slic3r/App/Mcp/BedLookup.hpp
+        src/Slic3r/App/Mcp/BedLookup.cpp
 
         src/Slic3r/App/Console/ConsoleInput.hpp
         src/Slic3r/App/Console/ConsoleInput.cpp
@@ -1686,12 +1698,17 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
             test/Slic3r/App/Mcp/ToolGroupFixture.hpp
             test/Slic3r/App/Mcp/SceneToolGroupTests.cpp
+            test/Slic3r/App/Mcp/SlicingToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ExportToolGroupTests.cpp
             test/Slic3r/App/Mcp/ProjectToolGroupTests.cpp
             test/Slic3r/App/Mcp/PresetToolGroupTests.cpp
             test/Slic3r/App/Mcp/ConfigToolGroupTests.cpp
             test/Slic3r/App/Mcp/ObjectConfigToolGroupTests.cpp
             test/Slic3r/App/Mcp/PaintingToolGroupTests.cpp
             test/Slic3r/App/Mcp/HeightRangeToolGroupTests.cpp
+            test/Slic3r/App/Mcp/GCodePreviewToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ViewToolGroupTests.cpp
+            test/Slic3r/App/Mcp/GCodeViewToolGroupTests.cpp
             test/Slic3r/App/Mcp/McpServerControllerTests.cpp
             test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
             test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp
