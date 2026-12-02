@@ -1337,6 +1337,16 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Mcp/McpServerFooter.cpp
         include/Slic3r/App/Mcp/McpServerKeyStore.hpp
         src/Slic3r/App/Mcp/McpServerKeyStore.cpp
+        include/Slic3r/App/Mcp/StateToolGroup.hpp
+        src/Slic3r/App/Mcp/StateToolGroup.cpp
+        include/Slic3r/App/Mcp/SceneToolGroup.hpp
+        src/Slic3r/App/Mcp/SceneToolGroup.cpp
+        src/Slic3r/App/Mcp/ToolJsonUtils.hpp
+        src/Slic3r/App/Mcp/ToolJsonUtils.cpp
+        include/Slic3r/App/Mcp/ProjectToolGroup.hpp
+        src/Slic3r/App/Mcp/ProjectToolGroup.cpp
+        src/Slic3r/App/Mcp/RecordingDialogProvider.hpp
+        src/Slic3r/App/Mcp/RecordingDialogProvider.cpp
         include/Slic3r/App/Mcp/WindowFrame.hpp
         src/Slic3r/App/Mcp/WindowFrame.cpp
 
@@ -1664,6 +1674,8 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
             test/Slic3r/App/Mcp/ToolGroupFixture.hpp
+            test/Slic3r/App/Mcp/SceneToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ProjectToolGroupTests.cpp
             test/Slic3r/App/Mcp/McpServerControllerTests.cpp
             test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
             test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp

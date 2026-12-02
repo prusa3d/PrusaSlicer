@@ -3,6 +3,9 @@
 #include <string_view>
 #include <utility>
 
+#include "Slic3r/App/Mcp/ProjectToolGroup.hpp"
+#include "Slic3r/App/Mcp/SceneToolGroup.hpp"
+#include "Slic3r/App/Mcp/StateToolGroup.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/Biz/Platform/IMainThreadDispatcher.hpp"
 #include "Slic3r/Log.hpp"
@@ -17,7 +20,7 @@ constexpr std::string_view server_name = "prusaslicer";
 
 constexpr std::string_view server_instructions =
     "This server controls a running PrusaSlicer, an application that prepares 3D models for "
-    "3D printing.";
+    "3D printing. Call get_state first to see what is open.";
 
 McpServerFailure
 to_server_failure(const Biz::Mcp::StreamableHttpTransportStartFailure start_failure)
@@ -128,6 +131,20 @@ void McpServerController::on_streamable_http_transport_stopped(const std::string
 
 void McpServerController::init_tool_groups(const McpServerDependencies& dependencies)
 {
+    Biz::ProjectInteractor& project_interactor = dependencies.project_interactor;
+
+    m_tool_groups.push_back(
+        std::make_unique<StateToolGroup>(project_interactor, dependencies.navigator)
+    );
+    m_tool_groups.push_back(
+        std::make_unique<ProjectToolGroup>(
+            project_interactor,
+            dependencies.project_saver,
+            dependencies.job_manager
+        )
+    );
+    m_tool_groups.push_back(std::make_unique<SceneToolGroup>(project_interactor));
+
     for (const std::unique_ptr<Biz::Mcp::IToolGroup>& tool_group : m_tool_groups) {
         tool_group->register_tools(m_tool_registry);
     }
