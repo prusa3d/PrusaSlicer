@@ -19,7 +19,7 @@ namespace Slic3r::Biz::Preset::PresetSelectionCheck {
 
 using PresetsSwitchStates = IPresetDialogManager::PresetsSwitchStates;
 
-/** @brief Get initial (without modifications) configuration for selected_preset.
+/** @brief Get initial (without modifications) presets for selected_preset.
  *
  * @param ignore_printer        If true, then modifications in printer will be ignored
  * @param ignore_print          If true, then modifications in print will be ignored
@@ -28,7 +28,7 @@ using PresetsSwitchStates = IPresetDialogManager::PresetsSwitchStates;
  * @param indices               Indices of the intended tools/materials for which the preset is
  *                              checked. Check all tool/materials, when indices are empty
  */
-static Domain::ConfigPack original_config(
+static SelectedPresetPtrs original_presets(
     const PresetInteractor& preset_interactor,
     bool ignore_printer         = false,
     bool ignore_print           = false,
@@ -91,12 +91,35 @@ static Domain::ConfigPack original_config(
         }
     }
 
-    const SelectedPresetPtrs presets{
+    return SelectedPresetPtrs{
         .printer   = ignore_printer ? &selected_preset.printer : &printer_preset_ref.get(),
         .print     = ignore_print ? &selected_preset.print : &print_preset_ref.get(),
         .tools     = std::move(tools),
         .materials = std::move(materials)
     };
+}
+
+/**
+ * @brief Get initial (without modifications) configuration for selected_preset, the parameters
+ * are those of original_presets().
+ */
+static Domain::ConfigPack original_config(
+    const PresetInteractor& preset_interactor,
+    bool ignore_printer         = false,
+    bool ignore_print           = false,
+    bool ignore_tool_print      = false,
+    bool ignore_tool_material   = false,
+    std::span<const size_t> indices = {}
+)
+{
+    const SelectedPresetPtrs presets = original_presets(
+        preset_interactor,
+        ignore_printer,
+        ignore_print,
+        ignore_tool_print,
+        ignore_tool_material,
+        indices
+    );
     return presets.config();
 }
 
@@ -539,6 +562,27 @@ bool can_remove_user_preset(PresetInteractor& preset_interactor, const UserPrese
     }
     // The removed material is switched in all the slots it is selected in.
     return can_select_material_presets(preset_interactor, plan.ids_to_select, mode);
+}
+
+const Domain::ConfigBox&
+original_box(const PresetInteractor& preset_interactor, const PresetSwitchKindId& preset)
+{
+    const SelectedPresetPtrs presets_original = original_presets(preset_interactor);
+    const std::size_t index                   = preset.id.value_or(0);
+    if (Domain::Preset::is_printer(preset.kind)) {
+        return presets_original.printer->config_box();
+    }
+
+    if (Domain::Preset::is_print(preset.kind)) {
+        return presets_original.print->config_box();
+    }
+
+    if (Domain::Preset::is_tool_print(preset.kind)) {
+        return presets_original.tools.at(index)->config_box();
+    }
+
+    ASSERT(Domain::Preset::is_material(preset.kind));
+    return presets_original.materials.at(index)->config_box();
 }
 
 } // namespace Slic3r::Biz::Preset::PresetSelectionCheck

@@ -105,6 +105,16 @@ bool can_remove_user_preset(
     const UserPresetRemovalPlan& plan
 );
 
+/**
+ * @brief Gives the values of the preset that a selected preset was selected from, without the
+ * changes made in the selected preset.
+ *
+ * @param preset The kind of the selected preset and the index of its tool or material slot,
+ * which must exist in the selected presets.
+ */
+const Domain::ConfigBox&
+original_box(const PresetInteractor& preset_interactor, const PresetSwitchKindId& preset);
+
 } // namespace PresetSelectionCheck
 
 } // namespace Slic3r::Biz::Preset
