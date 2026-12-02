@@ -247,6 +247,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/PresetUpdater/PresetUpdaterStatusNotification.cpp
         include/Slic3r/App/PresetUpdater/PresetUpdaterInstallNotification.hpp
         src/Slic3r/App/PresetUpdater/PresetUpdaterInstallNotification.cpp
+        include/Slic3r/App/AppVersion/AppVersionNotifier.hpp
+        src/Slic3r/App/AppVersion/AppVersionNotifier.cpp
         include/Slic3r/App/PresetUpdater/PresetUpdaterProblemNotification.hpp
         src/Slic3r/App/PresetUpdater/PresetUpdaterProblemNotification.cpp
         include/Slic3r/App/PresetUpdater/PresetUpdaterController.hpp
@@ -1088,6 +1090,9 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/Biz/ConnectPrinter/ConnectFavoriteMaterialService.hpp
         src/Slic3r/Biz/ConnectPrinter/ConnectFavoriteMaterialService.cpp
 
+        include/Slic3r/Biz/AppVersion/AppVersionCheck.hpp
+        src/Slic3r/Biz/AppVersion/AppVersionCheck.cpp
+
         include/Slic3r/Biz/SHA256.hpp
 
         include/Slic3r/Biz/AppInstance/AbstractAppInstanceMessageHandler.hpp
@@ -1835,6 +1840,8 @@ if(SLIC3R_BUILD_TESTS)
         test/Slic3r/Biz/Network/ServerTrustTests.cpp
         test/Slic3r/Biz/Network/UrlTests.cpp
         test/Slic3r/Biz/ConnectLocal/ConnectLocalDiscoveryTests.cpp
+
+        test/Slic3r/Biz/AppVersion/AppVersionCheckTests.cpp
 
         test/Slic3r/App/CustomGCodeMigrationTests.cpp
         test/Slic3r/Biz/MatDb/MatDbClientTests.cpp

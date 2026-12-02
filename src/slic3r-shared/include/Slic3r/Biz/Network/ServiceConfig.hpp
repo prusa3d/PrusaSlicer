@@ -257,6 +257,21 @@ public:
         return m_plugin_marketplace_url;
     }
 
+    const std::string& app_version_url() const
+    {
+        return m_app_version_url;
+    }
+
+    const std::string& app_download_page_url() const
+    {
+        return m_app_download_page_url;
+    }
+
+    const std::string& app_releases_page_url() const
+    {
+        return m_app_releases_page_url;
+    }
+
     static ServiceConfig& instance();
 
 private:
@@ -297,6 +312,9 @@ private:
     std::string m_preset_repo_url;
     std::string m_printables_url;
     std::string m_plugin_marketplace_url;
+    std::string m_app_version_url;
+    std::string m_app_download_page_url;
+    std::string m_app_releases_page_url;
     bool m_webdev_enabled{false};
 
     mutable std::shared_mutex m_mutex;

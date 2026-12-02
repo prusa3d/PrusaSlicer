@@ -792,6 +792,10 @@ void DesktopApp::finish_init()
 
     // Last: the application is up, so the check can report what it finds without being in the way.
     app_services.preset_updater_controller().start_background_check();
+
+    m_app_version_notifier =
+        std::make_unique<AppVersionNotifier>(Biz::Platform::PlatformServices::instance().timer_queue());
+    m_app_version_notifier->start();
 }
 
 DesktopApp::~DesktopApp()
@@ -814,6 +818,9 @@ DesktopApp::~DesktopApp()
     if (m_project_interactor) {
         m_project_interactor->file_opening_interactor().set_archive_dialog(nullptr);
     }
+
+    // Before Biz::Platform::close(), which tears down the timer queue and the job manager it uses.
+    m_app_version_notifier.reset();
 
     Biz::Platform::close();
     flush_logs();

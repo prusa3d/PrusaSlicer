@@ -43,7 +43,8 @@ enum class PopNotificationType
     BackupError,
     MeshErrors,
     MeshErrorsAutoRepaired,
-    McpServerProblem
+    McpServerProblem,
+    NewAppVersionAvailable
 };
 
 /*

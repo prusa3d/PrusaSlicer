@@ -99,6 +99,7 @@ TEST_CASE_METHOD(
           "enable_connect_local",
           "account_service",
           "enable_preset_update",
+          "enable_version_check",
           "open_hyperlink_policy",
           "translation_language"}) {
         INFO(key);

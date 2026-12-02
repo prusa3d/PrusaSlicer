@@ -1606,6 +1606,7 @@ void WelcomeDialog::sync_config() const
     }
 
     app_config_interactor.set("enable_preset_update", m_online);
+    app_config_interactor.set("enable_version_check", m_online);
 }
 
 } // namespace Slic3r::App

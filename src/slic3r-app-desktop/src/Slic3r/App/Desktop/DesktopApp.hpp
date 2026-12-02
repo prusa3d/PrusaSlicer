@@ -24,6 +24,7 @@
 #include <Slic3r/App/Undo/Store.hpp>
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/AppConfigInteractor.hpp"
+#include "Slic3r/App/AppVersion/AppVersionNotifier.hpp"
 
 #include "SplashScreen.hpp"
 
@@ -97,6 +98,7 @@ private:
     std::shared_ptr<Testing::TestDialogs> m_test_dialogs;
     std::unique_ptr<Testing::ModalHook> m_modal_hook;
     std::unique_ptr<Mcp::McpServerController> m_mcp_server_controller;
+    std::unique_ptr<AppVersionNotifier> m_app_version_notifier;
 
     std::shared_ptr<Plater::ThumbnailImageGenerator> m_thumbnail_image_generator;
     std::shared_ptr<App::ThumbnailStore> m_thumbnail_store;

@@ -525,6 +525,28 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->order = 2;
     def->init_fn = []() { return Domain::ConfigValue(true); };
 
+    def = defs.add("enable_version_check", typeid(bool));
+    def->location = Domain::AppConfigLocation{};
+    def->gui_type = GUIType::checkbox;
+    // TRN Label of a Preferences checkbox.
+    def->label = L("Notify about new versions");
+    // TRN Tooltip of the "Notify about new versions" Preferences checkbox.
+    def->tooltip = L("Periodically check online whether a new version of PrusaSlicer, including alpha and beta versions, is available.");
+    def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_General;
+    def->is_revertable = false;
+    def->init_fn = []() { return Domain::ConfigValue(true); }; // on by default, so users who already passed the wizard are notified too (added to 3.0.0-alpha16)
+
+    def = defs.add("skipped_app_version", typeid(std::string));
+    def->location = Domain::AppConfigLocation{};
+    def->category = Domain::ConfigItemDef::Category::Hidden;
+    def->init_fn = []() { return Domain::ConfigValue(std::string()); };
+
+    def = defs.add("skipped_app_prerelease_version", typeid(std::string));
+    def->location = Domain::AppConfigLocation{};
+    def->category = Domain::ConfigItemDef::Category::Hidden;
+    def->init_fn = []() { return Domain::ConfigValue(std::string()); };
+
     def = defs.add("layout_main_left_column_width", typeid(double));
     def->location = Domain::AppConfigLocation{};
     def->category = Domain::ConfigItemDef::Category::Hidden;
