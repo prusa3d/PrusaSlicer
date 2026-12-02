@@ -13,6 +13,12 @@
 #include "Slic3r/Domain/Project.hpp"
 #include "Slic3r/Domain/BedInstance.hpp"
 #include "Slic3r/App/Scene/CameraHelper.hpp"
+#include "Slic3r/App/Platform/CameraSynchData.hpp"
+#include "Slic3r/App/Scene/Camera.hpp"
+#include "Slic3r/App/Scene/CameraFrustumUpdater.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 #include "Slic3r/Assert.hpp"
 
@@ -38,7 +44,10 @@ Images ThumbnailRenderer::generate_thumbnails(const ThumbnailRendererParams& par
     // we need to modify the camera viewport, which changes for every thumbnail to produce
     // we may also modify the camera zoom, if params.zoom_aabb is set
     Scene::Scene* scene = const_cast<Scene::Scene*>(&params.scene);
-    Scene::MinimalSceneRenderCustomizer render_customizer;
+    Scene::MinimalSceneRenderCustomizer minimal_render_customizer;
+    Scene::ISceneRenderCustomizer* render_customizer = params.render_customizer != nullptr ?
+        params.render_customizer :
+        &minimal_render_customizer;
 
     for (const auto& size : params.sizes) {
         if (size.width * size.height > 0) {
@@ -75,7 +84,7 @@ Images ThumbnailRenderer::generate_thumbnails(const ThumbnailRendererParams& par
             cmd_buffer->set_viewport(viewport);
             cmd_buffer->clear_buffers(true, true);
 
-            scene->render(m_device, *cmd_buffer, &render_customizer, &camera);
+            scene->render(m_device, *cmd_buffer, render_customizer, &camera);
 
             if (fb_data.num_samples > 1) {
                 // resolve framebuffer if multisampling is enabled
@@ -318,6 +327,52 @@ Images ThumbnailRenderer::generate_gcode_thumbnails(
     mod_params.zoom_aabb               = world_aabb;
 
     return generate_thumbnails(mod_params, customizer.camera());
+}
+
+tl::expected<Image, std::string> ThumbnailRenderer::generate_view_image(
+    const Scene::Scene& scene,
+    Scene::ISceneRenderCustomizer& render_customizer,
+    const int longer_edge
+)
+{
+    const Render::Rect& view_rectangle = scene.camera().viewport();
+    if (scene.root().children().empty() || view_rectangle.width <= 0 || view_rectangle.height <= 0)
+    {
+        return tl::unexpected(std::string("The view shows nothing yet."));
+    }
+
+    const double scale =
+        static_cast<double>(longer_edge) / std::max(view_rectangle.width, view_rectangle.height);
+    const Domain::Size image_size{
+        std::max(1, static_cast<int>(std::lround(scale * view_rectangle.width))),
+        std::max(1, static_cast<int>(std::lround(scale * view_rectangle.height)))
+    };
+
+    // The image gets a camera of its own. The renderer changes the viewport of the camera
+    // that it draws with, and the listeners of the camera of the view must not see that.
+    Platform::CameraSynchData camera_data;
+    scene.camera().update_synch_data(camera_data);
+    Scene::Camera image_camera;
+    image_camera.set_viewport(Render::Rect{0, 0, image_size.width, image_size.height});
+    image_camera.synchronize_from(camera_data);
+    Scene::CameraFrustumUpdater camera_frustum_updater;
+    camera_frustum_updater.update_scene_aabb(scene);
+    camera_frustum_updater.update_camera_frustum(image_camera);
+
+    const ThumbnailRendererParams renderer_params{
+        .scene             = scene,
+        .pixel_format      = Domain::PixelFormat::RGBA8,
+        .sizes             = {image_size},
+        .render_customizer = &render_customizer,
+    };
+    Images images = generate_thumbnails(renderer_params, image_camera);
+    Image& image  = images.front();
+    // Blended objects leave the alpha below full, but the window shows the colors as opaque.
+    for (std::size_t alpha_index = 3; alpha_index < image.pixels.size(); alpha_index += 4) {
+        image.pixels[alpha_index] = 255;
+    }
+
+    return std::move(image);
 }
 
 } // namespace Slic3r::App::Plater

@@ -565,6 +565,7 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Scene/GeometryDataFactory.cpp
         include/Slic3r/App/Scene/ISceneProvider.hpp
         include/Slic3r/App/Scene/IProjectSceneProvider.hpp
+        include/Slic3r/App/Scene/IViewControl.hpp
         include/Slic3r/App/Scene/ScenePresenterProjectContext.hpp
         src/Slic3r/App/Scene/ScenePresenterProjectContext.cpp
         include/Slic3r/App/Scene/ScenePresenterBase.hpp

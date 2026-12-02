@@ -1,5 +1,7 @@
 #include "Slic3r/App/Preview/PreviewRenderModule.hpp"
 
+#include "Slic3r/App/Plater/ThumbnailRenderer.hpp"
+
 #include "Slic3r/App/Preview/PreviewCameraGizmo.hpp"
 #include "Slic3r/App/Preview/SidebarAutoReslice.hpp"
 #include "Slic3r/App/Render/Device.hpp"
@@ -501,6 +503,27 @@ void PreviewRenderModule::set_camera_synch_data(const Platform::CameraSynchData&
         m_scene_presenter->scene().camera_trackball()
     );
     m_scene_presenter->set_camera_synch_data(data);
+}
+
+std::optional<Scene::ViewCamera> PreviewRenderModule::view_camera()
+{
+    if (m_scene_presenter == nullptr) {
+        return std::nullopt;
+    }
+
+    Scene::Scene& scene = m_scene_presenter->scene();
+    return Scene::ViewCamera{scene.camera(), scene.camera_trackball(), *m_animation_manager};
+}
+
+tl::expected<Domain::Image, std::string>
+PreviewRenderModule::render_view_image(const int longer_edge)
+{
+    if (m_scene_presenter == nullptr) {
+        return tl::unexpected(std::string("The view shows nothing yet."));
+    }
+
+    return Plater::ThumbnailRenderer{*m_device}
+        .generate_view_image(m_scene_presenter->scene(), *m_scene_presenter, longer_edge);
 }
 
 void PreviewRenderModule::set_modal_dialog(ModalDialog modal_dialog)

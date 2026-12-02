@@ -9,6 +9,7 @@
 #include "Slic3r/App/InvalidDataDialog.hpp"
 #include "Slic3r/App/EffectiveValuesDialog.hpp"
 #include "Slic3r/App/RenderModuleBase.hpp"
+#include "Slic3r/App/Scene/IViewControl.hpp"
 #include "Slic3r/App/Preview/PreviewScenePresenter.hpp"
 #include "Slic3r/App/Scene/GizmoManager.hpp"
 #include "Slic3r/App/Preview/PreviewRenderLayout.hpp"
@@ -70,7 +71,8 @@ class PreviewRenderModule final :
     public Biz::ISLAObjectCacheChangedListener,
     public Biz::IStatusCacheChangedListener,
     public Biz::Scene::ISceneChangedListener,
-    public Biz::Scene::ISceneBedInstanceChangedListener
+    public Biz::Scene::ISceneBedInstanceChangedListener,
+    public Scene::IViewControl
 {
 public:
     PreviewRenderModule(
@@ -192,6 +194,14 @@ public:
     MsgBoxHandler* msg_box_handler() override;
 
     Yoga::RootItem& root_item() override;
+
+    /**
+     * @name Implementation of Scene::IViewControl public interface
+     * @{
+     */
+    std::optional<Scene::ViewCamera> view_camera() override;
+    tl::expected<Domain::Image, std::string> render_view_image(int longer_edge) override;
+    /**@}*/
 
 protected:
     /**
