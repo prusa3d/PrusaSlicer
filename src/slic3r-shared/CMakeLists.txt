@@ -1345,8 +1345,15 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Mcp/ToolJsonUtils.cpp
         include/Slic3r/App/Mcp/ProjectToolGroup.hpp
         src/Slic3r/App/Mcp/ProjectToolGroup.cpp
+        include/Slic3r/App/Mcp/PresetToolGroup.hpp
+        src/Slic3r/App/Mcp/PresetToolGroup.cpp
+        src/Slic3r/App/Mcp/PrinterUtils.hpp
         src/Slic3r/App/Mcp/RecordingDialogProvider.hpp
         src/Slic3r/App/Mcp/RecordingDialogProvider.cpp
+        include/Slic3r/App/Mcp/ConfigToolGroup.hpp
+        src/Slic3r/App/Mcp/ConfigToolGroup.cpp
+        include/Slic3r/App/Mcp/ObjectConfigToolGroup.hpp
+        src/Slic3r/App/Mcp/ObjectConfigToolGroup.cpp
         include/Slic3r/App/Mcp/WindowFrame.hpp
         src/Slic3r/App/Mcp/WindowFrame.cpp
 
@@ -1676,6 +1683,9 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Mcp/ToolGroupFixture.hpp
             test/Slic3r/App/Mcp/SceneToolGroupTests.cpp
             test/Slic3r/App/Mcp/ProjectToolGroupTests.cpp
+            test/Slic3r/App/Mcp/PresetToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ConfigToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ObjectConfigToolGroupTests.cpp
             test/Slic3r/App/Mcp/McpServerControllerTests.cpp
             test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
             test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp
