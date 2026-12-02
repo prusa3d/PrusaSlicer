@@ -69,6 +69,8 @@ add_library(slic3r-biz-algorithms STATIC
     include/Slic3r/Biz/Algorithms/SlaPoints.hpp
     src/Slic3r/Biz/Algorithms/FacetPainting.cpp
     include/Slic3r/Biz/Algorithms/FacetPainting.hpp
+    src/Slic3r/Biz/Algorithms/LayerConfigRanges.cpp
+    include/Slic3r/Biz/Algorithms/LayerConfigRanges.hpp
     src/Slic3r/Biz/Algorithms/Color.cpp
     include/Slic3r/Biz/Algorithms/Color.hpp
     include/Slic3r/Biz/Algorithms/StringUtils.hpp
@@ -154,6 +156,7 @@ if(SLIC3R_BUILD_TESTS)
         test/Slic3r/Biz/Algorithms/SlaPointsTests.cpp
         test/Slic3r/Biz/Algorithms/MirrorAxesTests.cpp
         test/Slic3r/Biz/Algorithms/FacetPaintingTests.cpp
+        test/Slic3r/Biz/Algorithms/LayerConfigRangesTests.cpp
 
     )
     target_include_directories(slic3r-biz-algorithms-tests PRIVATE test)
