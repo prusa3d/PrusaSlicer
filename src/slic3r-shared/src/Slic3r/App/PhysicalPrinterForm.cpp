@@ -255,7 +255,7 @@ void PhysicalPrinterForm::build_form()
     m_name->set_flex_shrink(0);
     m_name->callbacks().text_changed = [this] { update_save_button_state(); };
 
-    emplace_back<Text>(_u8L("Sheet"), Render::ImguiFontType::Bold);
+    m_sheet_label = emplace_back<Text>(_u8L("Sheet"), Render::ImguiFontType::Bold);
     m_combo_sheets =
         emplace_back<Yoga::ComboBoxListViewSelection<Domain::Preset::HwSheetConfigDef>>();
     m_combo_sheets->set_get_name_fn(
@@ -264,21 +264,16 @@ void PhysicalPrinterForm::build_form()
     m_combo_sheets->set_source_list(m_sheet_observable_list.get());
     m_combo_sheets->set_flex_shrink(0);
 
-    // TODO: @zaraka what is point of this callback, the hw_config we create in this form is not yet
-    // set to SelectedPreset, but this call updates SelectedPreset's hw_config's sheet
-    // m_combo_sheets->callbacks().selection_changed = [this](int sheet_index)
-    // {
-    //     if (sheet_index >= 0) {
-    //         m_project_interactor.preset_interactor().select_printer_sheet(
-    //             m_project_interactor.preset_interactor().sheet_items().items().at(sheet_index).id,
-    //             true
-    //         );
-    //     }
-    // };
+    m_combo_sheets->callbacks().selection_changed = [this](int sheet_index)
+    {
+        if (sheet_index >= 0) {
+            m_sheet_observable_list->set_selected_index(sheet_index);
+        }
+    };
 
-    Text* label = emplace_back<Text>(_u8L("Nozzles"), Render::ImguiFontType::Bold);
-    label->set_margin(Margins(0, 10_fpx, 0, 0));
-    label->set_flex_shrink(0);
+    m_nozzles_label = emplace_back<Text>(_u8L("Nozzles"), Render::ImguiFontType::Bold);
+    m_nozzles_label->set_margin(Margins(0, 10_fpx, 0, 0));
+    m_nozzles_label->set_flex_shrink(0);
 
     m_nozzle_list_view =
         emplace_back<NozzleListView>(NozzleListView::ViewFactoryType{m_tool_observable_list.get()});
@@ -584,7 +579,7 @@ PhysicalPrinterConfig PhysicalPrinterForm::edited_config(bool update_hw_config) 
         if (config.hw_config.value().technology == Domain::PrinterTechnology::FFF) {
             const auto& selected_sheet_def =
                 m_sheet_observable_list->items().at(m_sheet_observable_list->selected_index());
-            if (config.hw_config->sheet.id == selected_sheet_def.id) {
+            if (config.hw_config->sheet.id != selected_sheet_def.id) {
                 config.hw_config->sheet =
                     Preset::from_def(vendor_bundle.vendor_data, selected_sheet_def);
             }
@@ -630,6 +625,13 @@ void PhysicalPrinterForm::update_field_visibility()
     const bool is_local     = std::holds_alternative<FileSystemExport>(m_config.payload);
     const bool show_api_key = auth == Domain::PrintHostAuthType::ApiKey;
     const bool show_digest  = auth == Domain::PrintHostAuthType::Digest;
+    const bool is_fff       = m_config.hw_config.has_value()
+        && m_config.hw_config->technology == Domain::PrinterTechnology::FFF;
+
+    m_sheet_label->set_visible(is_fff);
+    m_combo_sheets->set_visible(is_fff);
+    m_nozzles_label->set_visible(is_fff);
+    m_nozzle_list_view->set_visible(is_fff);
 
     m_connection_box->set_visible(!is_local);
     m_api_key_group->set_visible(show_api_key);

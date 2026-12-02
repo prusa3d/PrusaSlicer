@@ -94,7 +94,9 @@ private:
 
     Yoga::InputTextField* m_name{nullptr};
 
+    Yoga::Text* m_sheet_label{nullptr};
     Yoga::ComboBoxListViewSelection<Domain::Preset::HwSheetConfigDef>* m_combo_sheets;
+    Yoga::Text* m_nozzles_label{nullptr};
     NozzleListView* m_nozzle_list_view{nullptr};
     WarningPanel* m_warning;
 
