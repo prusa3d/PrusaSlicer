@@ -14,6 +14,7 @@
 
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Preset/HwBundleEvaluator.hpp"
+#include "Slic3r/Biz/Preset/PrinterPresetSelector.hpp"
 
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterConfig.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigConnectJson.hpp"
@@ -120,4 +121,59 @@ TEST_CASE_METHOD(
         ++evaluated;
     }
     CHECK(evaluated == 3);
+}
+
+TEST_CASE_METHOD(
+    HwBundleEvaluatorFixture,
+    "Connect material types follow the printer's material slots, MMU slots included",
+    "[preset]"
+)
+{
+    Biz::Preset::HwBundleEvaluator hw_bundle_evaluator{workbench.preset_bundle()};
+    const auto evaluate = [&](const nlohmann::json& printer_json)
+    {
+        auto hw_config = Biz::PhysicalPrinter::hw_config_from_connect_json(printer_json.dump());
+        REQUIRE(hw_config.has_value());
+        auto evaluated = hw_bundle_evaluator.evaluate_config(hw_config.value());
+        REQUIRE(evaluated.has_value());
+        return evaluated.value();
+    };
+    const auto set_type =
+        [](nlohmann::json& printer_json, const std::string& key, const std::string& type)
+    {
+        printer_json["tools"][key]["material_package_instance"]["package"]["material"]["type"] =
+            type;
+    };
+
+    SECTION("Tools of an XL, the first one empty")
+    {
+        const nlohmann::json printer = nlohmann::json::parse(read_json("printer_4.json"));
+        CHECK(
+            Biz::Preset::PrinterPresetSelector::connect_material_types(printer, evaluate(printer))
+            == Biz::Preset::PreferredMaterialTypes{"", "PLA", "PLA", "PETG", "PLA"}
+        );
+    }
+
+    SECTION("Slots of an MMU3, keyed by their address on the tool")
+    {
+        // Tool "0" carries the MMU and has no material; its slots are "0.0" to "0.4"
+        nlohmann::json printer = nlohmann::json::parse(read_json("printer_6.json"));
+        const Domain::Preset::HwPrinterConfig hw_config = evaluate(printer);
+        set_type(printer, "0.1", "PETG");
+        set_type(printer, "0.4", "ASA");
+        CHECK(
+            Biz::Preset::PrinterPresetSelector::connect_material_types(printer, hw_config)
+            == Biz::Preset::PreferredMaterialTypes{"PLA", "PETG", "PLA", "PLA", "ASA"}
+        );
+
+        // A slot without a material, and keys that are no slot of the printer, are left out
+        printer["tools"]["0.2"].erase("material_package_instance");
+        set_type(printer, "0.9", "PC");
+        set_type(printer, "1.0", "PC");
+        set_type(printer, "x", "PC");
+        CHECK(
+            Biz::Preset::PrinterPresetSelector::connect_material_types(printer, hw_config)
+            == Biz::Preset::PreferredMaterialTypes{"PLA", "PETG", "", "PLA", "ASA"}
+        );
+    }
 }

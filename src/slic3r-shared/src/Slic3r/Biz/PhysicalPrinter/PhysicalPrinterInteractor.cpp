@@ -205,7 +205,7 @@ PhysicalPrinterInteractor::connect_material_types(const PhysicalPrinterConfig& p
     try {
         return Preset::PrinterPresetSelector::connect_material_types(
             nlohmann::json::parse(connect_printer->json),
-            printer.hw_config->material_slot_count()
+            *printer.hw_config
         );
     } catch (const nlohmann::json::exception& e) {
         SPDLOG_ERROR("Failed to parse Connect printer json: {}", e.what());
