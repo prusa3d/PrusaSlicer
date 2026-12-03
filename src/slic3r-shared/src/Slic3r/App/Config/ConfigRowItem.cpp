@@ -46,11 +46,7 @@ ConfigRowItem::ConfigRowItem(
     m_label->callbacks().action = [name{data.def().name}]()
     { AppServices::instance().navigator().open_effective_values_dialog(name); };
 
-    m_revert_button = m_left_side->emplace_back<LayoutButton>(
-        std::string{},
-        Render::Icon::UndoGizmo,
-        Biz::_u8L("Revert to the initial profile value")
-    );
+    m_revert_button = m_left_side->emplace_back<LayoutButton>(std::string{}, Render::Icon::UndoGizmo);
     m_revert_button->set_background_color(Platform::Color::ButtonTransparent);
     m_revert_button->set_icon_tint(m_theme->color_imgui(Platform::Color::AccentTertiary));
     m_revert_button->set_self_align(YGAlignCenter);

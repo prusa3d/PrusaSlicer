@@ -85,6 +85,7 @@ public:
 private:
     const Domain::ConfigDefinitions m_defs_appconfig;
     AppSettings m_app_settings;
+    const AppSettings m_default_app_settings;
     AppSettingsAdvanced m_app_settings_advanced;
     std::string m_filename;
     std::shared_ptr<bool> m_scheduled_save_token;

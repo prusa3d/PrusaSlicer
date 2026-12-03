@@ -5,17 +5,24 @@
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 
+#include "Slic3r/Assert.hpp"
+
 namespace Slic3r::App {
 
 namespace Network = Biz::Network;
 
 AppConfigInteractor::AppConfigInteractor() : m_app_config_cbi{nullptr, nullptr, m_cbi_accessor} {}
 
-void AppConfigInteractor::bind(AppConfig& app_config, Domain::ConfigBox& config_box)
+void AppConfigInteractor::bind(
+    AppConfig& app_config,
+    Domain::ConfigBox& config_box,
+    const Domain::ConfigBox* default_app_config_box
+)
 {
     m_app_config = &app_config;
     m_config_box = &config_box;
-    m_cbi_accessor.set_config_box(&config_box);
+    ASSERT(default_app_config_box);
+    m_cbi_accessor.set_config_box(&config_box, default_app_config_box);
 }
 
 Biz::ConfigBoxInteractor& AppConfigInteractor::app_config_cbi()
@@ -43,6 +50,39 @@ void AppConfigInteractor::set_item_value(
 
     invoke_listeners<IAppConfigChangedListener>([&](auto* l)
                                                 { l->on_app_config_changed(item.name()); });
+}
+
+void AppConfigInteractor::discard_item_changes(const Domain::ConfigItem& item, size_t index)
+{
+    discard_all_changes([&item](const Domain::ConfigItem& other)
+                        { return other.name() == item.name(); });
+}
+
+bool AppConfigInteractor::has_changes(const ItemFilterFn& filter) const
+{
+    return !find_changed_items(filter).empty();
+}
+
+void AppConfigInteractor::discard_all_changes(const ItemFilterFn& filter)
+{
+    for (const Biz::ConfigItemContext& item : find_changed_items(filter)) {
+        set_item_value(*item.config_item, item.original_config_item->value());
+    }
+}
+
+std::vector<Biz::ConfigItemContext>
+AppConfigInteractor::find_changed_items(const ItemFilterFn& filter) const
+{
+    std::vector<Biz::ConfigItemContext> items;
+    const std::shared_ptr<const Biz::ConfigBoxObservableList> list =
+        m_app_config_cbi.config_box_list().lock();
+    for (size_t index = 0; index < list->size(); ++index) {
+        const Biz::ConfigItemContext& item = list->at(index);
+        if ((!filter || filter(*item.config_item)) && item.is_dirty()) {
+            items.push_back(item);
+        }
+    }
+    return items;
 }
 
 void AppConfigInteractor::set_account_service(AccountService service)

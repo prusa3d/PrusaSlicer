@@ -4,6 +4,10 @@
 
 #include "Slic3r/App/IAppConfigChangedListener.hpp"
 
+#include <functional>
+#include <string>
+#include <vector>
+
 #include <optional>
 
 namespace Slic3r::Biz::Network {
@@ -29,8 +33,15 @@ public:
 
     AppConfigInteractor(AppConfigInteractor&&) = default;
 
-    /// @brief Attaches the config this interactor works with, see AppConfig::bind().
-    void bind(AppConfig& app_config, Domain::ConfigBox& config_box);
+    /* @brief Attaches the config this interactor works with, see AppConfig::bind().
+     * @param default_app_config_box The default values the items can be reverted to, see
+     * Domain::ConfigItemDef::is_revertable. Must outlive the interactor.
+     */
+    void bind(
+        AppConfig& app_config,
+        Domain::ConfigBox& config_box,
+        const Domain::ConfigBox* default_app_config_box
+    );
 
     Biz::ConfigBoxInteractor& app_config_cbi();
 
@@ -155,7 +166,33 @@ public:
     void set_item_override(const Domain::ConfigItem& item, bool enable, size_t index = 0) override {
     };
 
+    /**
+     * @brief Reverts the item to its default value, if it is revertable and differs from it.
+     * The listeners are notified as for any other change.
+     */
+    void discard_item_changes(const Domain::ConfigItem& item, size_t index = 0) override;
+
+    /** Selects the items has_changes() and discard_all_changes() work with. */
+    using ItemFilterFn = std::function<bool(const Domain::ConfigItem&)>;
+
+    /**
+     * @brief Whether any revertable item accepted by @p filter differs from its default value.
+     * All items are accepted when @p filter is empty.
+     */
+    bool has_changes(const ItemFilterFn& filter = {}) const;
+
+    /**
+     * @brief Reverts all revertable items accepted by @p filter that differ from their default
+     * values. All items are accepted when @p filter is empty.
+     * @note The items are collected before the first one is reverted, a listener may react to
+     * a reverted item by changing the list.
+     */
+    void discard_all_changes(const ItemFilterFn& filter = {});
+
 private:
+    /** @brief The items accepted by @p filter that differ from their default values. */
+    std::vector<Biz::ConfigItemContext> find_changed_items(const ItemFilterFn& filter) const;
+
     AppConfig* m_app_config{nullptr};
     Domain::ConfigBox* m_config_box{nullptr};
     Biz::ConfigBoxInteractor::SetAccessor m_cbi_accessor;

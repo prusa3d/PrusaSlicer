@@ -366,6 +366,8 @@ struct ConfigItemDef
 
     bool require_tool_parity = false; // Requires number of elements to be same as number of tools
 
+    bool is_revertable = true; ///< When false, the item is never dirty and cannot be reverted.
+
     // The backend expects a single option, but it can be specified multiple times on the frontend.
     // Hence a compatibility rule needs to be specified to obtain a single value from multiple.
     CompatibilityRule compatibility_rule = CompatibilityRule::Undefined;

@@ -348,7 +348,8 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip =
         L("Selection of the application language.\n"
           "Note: Language selection will be applied on the next application start.");
-    def->init_fn = Domain::init_with("en");
+    def->is_revertable = false;
+    def->init_fn       = Domain::init_with("en");
 
     def = defs.add("font_size", typeid(int));
     def->location = Domain::AppConfigLocation{};
@@ -370,9 +371,11 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip  = L(
         "Enables signing in to Prusa Account, the Connect tab with Prusa Connect and uploading files to it."
     );
-    def->category     = Domain::ConfigItemDef::Category::AppConfig_Services;
-    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
-    def->init_fn      = []() { return Domain::ConfigValue(false); };
+    def->category      = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group  = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
+    def->order         = 0;
+    def->is_revertable = false;
+    def->init_fn       = []() { return Domain::ConfigValue(false); };
 
     def           = defs.add("enable_connect_local", typeid(bool));
     def->location = Domain::AppConfigLocation{};
@@ -381,14 +384,17 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip  = L(
         "Enables signing into your own local Prusa Connect server, the Connect tab with its printers and uploading files to it. The server is set up in the Connect tab."
     );
-    def->category     = Domain::ConfigItemDef::Category::AppConfig_Services;
-    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
-    def->init_fn      = []() { return Domain::ConfigValue(true); };
+    def->category      = Domain::ConfigItemDef::Category::AppConfig_Services;
+    def->option_group  = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
+    def->order         = 1;
+    def->is_revertable = false;
+    def->init_fn       = []() { return Domain::ConfigValue(true); };
 
-    def           = defs.add("account_service", typeid(Domain::EnumWrapper));
-    def->location = Domain::AppConfigLocation{};
-    def->category = Domain::ConfigItemDef::Category::Hidden;
-    def->init_fn  = Domain::init_with(
+    def                = defs.add("account_service", typeid(Domain::EnumWrapper));
+    def->location      = Domain::AppConfigLocation{};
+    def->category      = Domain::ConfigItemDef::Category::Hidden;
+    def->is_revertable = false;
+    def->init_fn       = Domain::init_with(
         AccountService::PrusaAccount,
         {
             {int(AccountService::None), "none", "none"},
@@ -466,6 +472,8 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip = L("Enable Printables tab.");
     def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
+    def->order = 2;
+    def->is_revertable = false;
     def->init_fn = []() { return Domain::ConfigValue(false); };
 #endif
 
@@ -476,6 +484,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip = L("Let the preset updater contact online sources. When off, presets are still installed from the files that come with the application and from local sources.");
     def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_General;
+    def->is_revertable = false;
     def->init_fn = []() { return Domain::ConfigValue(false); }; // off by default, so it does not fire before wizard on the first run!
 
     def = defs.add("layout_main_left_column_width", typeid(double));
@@ -517,6 +526,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->full_width = true;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
+    def->order = 3;
     def->init_fn = []() { return Domain::ConfigValue(system_downloads_dir().string()); };
 
     // Settings for LayersDoubleSlider
@@ -624,6 +634,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->category     = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_General;
     def->gui_type     = GUIType::combobox;
+    def->is_revertable = false;
     // TRN Label of a Preferences combobox choosing what happens when a hyperlink is clicked.
     def->label        = L("Open hyperlinks in web browser");
     // TRN Tooltip of the "Open hyperlinks in web browser" Preferences combobox.
@@ -702,6 +713,8 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->tooltip = L("Automatically send crash reports to Prusa3D when the application crashes");
     def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
+    def->order = 4;
+    def->is_revertable = false;
     def->init_fn  = []() { return Domain::ConfigValue(false); };
 #endif
 
@@ -798,7 +811,8 @@ void AppConfig::handle_legacy_config(AppConfig& app_config)
 
 AppConfig::AppConfig() :
     m_defs_appconfig({Domain::AppConfigLocation{}}, appconfig_config_init_fn),
-    m_app_settings(m_defs_appconfig)
+    m_app_settings(m_defs_appconfig),
+    m_default_app_settings(m_app_settings)
 {
     m_app_settings_advanced.changed_callback = [this] { schedule_save(); };
 }
@@ -865,7 +879,7 @@ void AppConfig::schedule_save()
 
 void AppConfig::bind(AppConfigInteractor& interactor)
 {
-    interactor.bind(*this, m_app_settings);
+    interactor.bind(*this, m_app_settings, &m_default_app_settings);
 }
 
 std::string AppConfig::connect_local_trust_pem_path()

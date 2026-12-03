@@ -41,10 +41,11 @@ void ConfigBoxObservableList::set_config_box(
     m_items.clear();
     m_items.reserve(all_items.size());
     for (const Domain::ConfigItem& config_item : all_items) {
-        const Domain::ConfigItem* original_config_item =
-            original_config_box ? original_config_box->find(config_item.name()).item : nullptr;
-
-        m_items.emplace_back(config_item.name(), &config_item, original_config_item);
+        m_items.emplace_back(
+            config_item.name(),
+            &config_item,
+            find_original_config_item(config_item, original_config_box)
+        );
     }
 
     invoke_listeners<IListObserver<ConfigItemContext>>([&](IListObserver<ConfigItemContext>* l)
@@ -76,7 +77,7 @@ void ConfigBoxObservableList::set_original_config_box(const Domain::ConfigBox* o
 
     for (ConfigItemContext& item : m_items) {
         item.original_config_item =
-            original_config_box ? original_config_box->find(item.name).item : nullptr;
+            find_original_config_item(*item.config_item, original_config_box);
     }
 
     invoke_listeners<IListObserver<ConfigItemContext>>(
@@ -185,6 +186,17 @@ void ConfigBoxObservableList::update_effective_value_statuses(const Domain::Slic
                 [index](IListObserver<ConfigItemContext>* l) { l->on_updated(index); });
         }
     }
+}
+
+const Domain::ConfigItem* ConfigBoxObservableList::find_original_config_item(
+    const Domain::ConfigItem& config_item,
+    const Domain::ConfigBox* original_config_box
+) const
+{
+    if (!original_config_box || !config_item.def().is_revertable) {
+        return nullptr;
+    }
+    return original_config_box->find(config_item.name()).item;
 }
 
 const Domain::ConfigValue* ConfigBoxObservableList::find(const std::string& name) const
