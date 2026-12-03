@@ -86,6 +86,9 @@ Framebuffer::Framebuffer(Device& device, const FramebufferCreationData& data)
         glDrawBuffer(GL_NONE);
 #endif
         glCheck();
+        // Before OpenGL 4.1 a framebuffer without color attachments is incomplete unless its read buffer is none.
+        glReadBuffer(GL_NONE);
+        glCheck();
     }
     else {
         std::vector<GLenum> buffers(data.color_attachments.size());

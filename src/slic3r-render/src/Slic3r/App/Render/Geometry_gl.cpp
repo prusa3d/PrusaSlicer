@@ -23,6 +23,7 @@ PullGeometry::~PullGeometry() {
     auto& self{get_internal_as<GL::GLPullGeometryInternal>()};
     if (self.m_vao_id != 0) {
         glDeleteVertexArrays(1, &self.m_vao_id);
+        m_device.get_internal_as<GL::GLDeviceInternal>().forget_vao(self.m_vao_id);
     }
 }
 
@@ -38,6 +39,7 @@ Geometry::~Geometry()
     auto& self = get_internal_as<GL::GLGeometryInternal>();
     if (self.m_vao_id) {
         glDeleteVertexArrays(1, &self.m_vao_id);
+        m_device.get_internal_as<GL::GLDeviceInternal>().forget_vao(self.m_vao_id);
     }
 }
 
@@ -58,7 +60,8 @@ void Geometry::upload(
 
     auto& self = get_internal_as<GL::GLGeometryInternal>();
     auto& device = m_device.get_internal_as<GL::GLDeviceInternal>();
-    self.m_has_indices = index_count > 0;
+    const bool has_indices = index_data != nullptr && index_count > 0;
+    self.m_has_indices     = has_indices;
     if (use_vao) {
         if (self.m_vao_id == 0) {
             glGenVertexArrays(1, &self.m_vao_id);
@@ -76,13 +79,16 @@ void Geometry::upload(
     m_vertex_count = vertex_count;
     m_vertex_format = vertex_format;
 
-    if (index_data && index_count > 0) {
+    if (has_indices) {
         if (!m_ib)
             m_ib = m_device.create_index_buffer();
         m_ib->set_data(index_data, index_type_size(index_format) * index_count, m_index_usage);
         DEBUG_ASSERT_BOUND_IB(m_ib->get_internal_as<GL::GLBufferInternal>().m_id);
         m_index_count = index_count;
         m_index_type = index_format;
+    } else {
+        m_ib.reset();
+        m_index_count = 0;
     }
 //    if (use_vao)
 //        device.bind_vao(0);

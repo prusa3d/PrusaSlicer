@@ -20,6 +20,16 @@
 
 namespace Slic3r::App::Render::GL {
 
+namespace {
+
+/**
+ * @brief Whether the vertex attributes are specified for every draw, as a workaround for NVIDIA R620
+ * workstation drivers that can fetch from a stale buffer when a vertex array is only bound again.
+ */
+constexpr bool specify_vertex_attributes_for_every_draw = true;
+
+} // namespace
+
 GLDeviceInternal::GLDeviceInternal(Context& context): m_context(context)
 {
     m_bound_textures.resize(context.max_texture_units(), 0);
@@ -84,6 +94,15 @@ void GLDeviceInternal::unbind_texture(uint8_t unit, const Texture& t)
     glBindTexture(tex.m_target, 0);
     glCheck();
     m_bound_textures[unit] = 0;
+}
+
+void GLDeviceInternal::forget_texture(ResourceId texture)
+{
+    for (ResourceId& bound_texture : m_bound_textures) {
+        if (bound_texture == texture) {
+            bound_texture = 0;
+        }
+    }
 }
 
 #ifdef SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
@@ -246,6 +265,21 @@ void GLDeviceInternal::bind_texture_buffer(ResourceId tb)
 }
 #endif // SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
 
+void GLDeviceInternal::forget_buffer(ResourceId buffer)
+{
+    if (m_bound_vertex_buffer == buffer) {
+        m_bound_vertex_buffer = 0;
+    }
+    if (m_bound_index_buffer == buffer) {
+        m_bound_index_buffer = 0;
+    }
+#ifdef SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
+    if (m_bound_texture_buffer == buffer) {
+        m_bound_texture_buffer = 0;
+    }
+#endif // SLIC3R_RENDER_TEXTURE_BUFFER_SUPPORTED
+}
+
 void GLDeviceInternal::bind_vao(ResourceId vao)
 {
 #if RENDER_TRACE_LOG
@@ -260,9 +294,23 @@ void GLDeviceInternal::bind_vao(ResourceId vao)
     glCheck();
     m_bound_vao = vao;
 
+    if constexpr (specify_vertex_attributes_for_every_draw) {
+        // The element array buffer binding belongs to the vertex array,
+        // so the workaround binds it again after every vertex array change.
+        m_bound_index_buffer = 0;
+    }
+
     if (vao == 0)
     {
         m_bound_vertex_buffer = 0;
+        m_bound_index_buffer = 0;
+    }
+}
+
+void GLDeviceInternal::forget_vao(ResourceId vao)
+{
+    if (m_bound_vao == vao) {
+        m_bound_vao          = 0;
         m_bound_index_buffer = 0;
     }
 }
@@ -335,8 +383,15 @@ void GLDeviceInternal::bind_geometry(const Geometry& g, const Shader& shader)
     auto* index_buffer = g.index_buffer();
     bool needs_new_binding = !use_vao || geom.m_shader_id != shader_id;
 
-    if (needs_new_binding) {
-        bind_vertex_buffer(vb_id);
+    if (specify_vertex_attributes_for_every_draw || needs_new_binding) {
+        if constexpr (specify_vertex_attributes_for_every_draw) {
+            // The workaround always binds the vertex buffer instead of relying on the binding cache.
+            glBindBuffer(GL_ARRAY_BUFFER, vb_id);
+            glCheck();
+            m_bound_vertex_buffer = vb_id;
+        } else {
+            bind_vertex_buffer(vb_id);
+        }
 
         const VertexAttribsDesc& attrs = g.vertex_format();
         const size_t stride = vertex_attribs_stride(attrs);
@@ -537,6 +592,29 @@ void GLDeviceInternal::draw_instanced(PrimitiveType primitive, size_t offset, si
     else
         glDrawArraysInstanced(GL::type(primitive), offset, count, instances_count);
     glCheck();
+}
+
+void GLDeviceInternal::
+    draw_base_vertex(PrimitiveType primitive, size_t offset, size_t count, size_t base_vertex)
+{
+    // ImGui uses a base vertex only on OpenGL 3.2 and newer, so the other contexts keep the plain draw.
+    if (base_vertex == 0) {
+        draw(primitive, offset, count);
+        return;
+    }
+    DEBUG_ASSERT(m_bound_indices);
+#if SLIC3R_OPENGL_ES
+    PANIC("Not implemented yet");
+#else
+    glDrawElementsBaseVertex(
+        GL::type(primitive),
+        static_cast<GLsizei>(count),
+        type(m_bound_index_type),
+        reinterpret_cast<const void*>(index_type_size(m_bound_index_type) * offset),
+        static_cast<GLint>(base_vertex)
+    );
+    glCheck();
+#endif // SLIC3R_OPENGL_ES
 }
 
 void GLDeviceInternal::print_buffer_info(const char* action)

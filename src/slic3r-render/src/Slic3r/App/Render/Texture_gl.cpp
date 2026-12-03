@@ -29,9 +29,9 @@ Texture::Texture(Device& device, TextureTarget target) :
 Texture::~Texture()
 {
     auto& device = m_device.get_internal_as<GL::GLDeviceInternal>();
-    device.unbind_texture(0, *this);
     glDeleteTextures(1, &get_internal_as<GL::GLTextureInternal>().m_id);
     glCheck();
+    device.forget_texture(get_internal_as<GL::GLTextureInternal>().m_id);
 }
 
 void Texture::set_data(Domain::PixelFormat format, int level, int w, int h, const void* data, size_t data_size)

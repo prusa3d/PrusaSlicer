@@ -52,21 +52,15 @@ void CommandBuffer::bind_and_draw(const Geometry& g, const Material& material_ov
     if (!DEBUG_ASSERT_VAL(!cmds.empty()))
         return;
 
-    const auto* top_shader = material_override.shader();
-    bool top_shader_bound = false;
+    const Shader* vertex_inputs_shader = nullptr;
 
     for (const auto& cmd : cmds) {
         Material material = cmd.material;
         material.update(material_override);
-        // if command overrides shader
-        if (const auto* shader = cmd.material.shader()) {
-            bind_shader(*shader);
-            bind_geometry(g, *shader);
-            top_shader_bound = false;
-        } else if (!top_shader_bound) {
-            bind_shader(*DEBUG_ASSERT_VAL(top_shader));
-            bind_geometry(g, *top_shader);
-            top_shader_bound = true;
+        const Shader* drawing_shader = DEBUG_ASSERT_VAL(material.shader());
+        if (drawing_shader != vertex_inputs_shader) {
+            bind_geometry(g, *drawing_shader);
+            vertex_inputs_shader = drawing_shader;
         }
         bind_material(material);
         draw(cmd);
@@ -90,21 +84,15 @@ void CommandBuffer::bind_and_draw_instanced(const Geometry& g, const Material& m
     if (!DEBUG_ASSERT_VAL(!cmds.empty()))
         return;
 
-    const auto* top_shader = material_override.shader();
-    bool top_shader_bound = false;
+    const Shader* vertex_inputs_shader = nullptr;
 
     for (const auto& cmd : cmds) {
         Material material = cmd.material;
         material.update(material_override);
-        // if command overrides shader
-        if (const auto* shader = cmd.material.shader()) {
-            bind_shader(*shader);
-            bind_geometry(g, *shader);
-            top_shader_bound = false;
-        } else if (!top_shader_bound) {
-            bind_shader(*DEBUG_ASSERT_VAL(top_shader));
-            bind_geometry(g, *top_shader);
-            top_shader_bound = true;
+        const Shader* drawing_shader = DEBUG_ASSERT_VAL(material.shader());
+        if (drawing_shader != vertex_inputs_shader) {
+            bind_geometry(g, *drawing_shader);
+            vertex_inputs_shader = drawing_shader;
         }
         bind_material(material);
         draw_instanced(cmd, instances_count);
