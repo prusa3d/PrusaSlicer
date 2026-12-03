@@ -336,7 +336,7 @@ void SidebarPrint::on_preset_value_changed(
         }
     } else if (std::holds_alternative<Domain::SLAConfigLocation>(item.location())) {
         const auto location{std::get<Domain::SLAConfigLocation>(item.location())};
-        if (location != Domain::SLAConfigLocation::Print) {
+        if (location == Domain::SLAConfigLocation::Print) {
             refresh_print_combobox_label_color();
         }
     }

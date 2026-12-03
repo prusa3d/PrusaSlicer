@@ -216,12 +216,11 @@ PrintSettingsDialog::PrintSettingsDialog(
     m_revert_button->set_label_color(m_theme->color_imgui(Platform::Color::AccentTertiary));
     m_revert_button->callbacks().action = [this]
     {
-        m_project_interactor.preset_interactor().discard_selected_print_preset_changes();
-        size_t tool_index = m_project_interactor.preset_interactor().tool_items().size();
+        Preset::PresetInteractor& preset_interactor = m_project_interactor.preset_interactor();
+        preset_interactor.discard_selected_print_preset_changes();
+        size_t tool_index = preset_interactor.selected_printer_preset().tools.size();
         while (tool_index > 0) {
-            m_project_interactor.preset_interactor().discard_selected_tool_print_preset_changes(
-                --tool_index
-            );
+            preset_interactor.discard_selected_tool_print_preset_changes(--tool_index);
         }
     };
     m_revert_button->set_visible(false);
