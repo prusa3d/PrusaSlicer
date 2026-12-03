@@ -1495,7 +1495,6 @@ target_link_libraries(slic3r-shared PUBLIC
         TBB::tbb
         TBB::tbbmalloc
         pugixml::pugixml
-        range-v3::range-v3
         libcereal
         libdeflate::libdeflate_static
         PahoMqttCpp::paho-mqttpp3-static

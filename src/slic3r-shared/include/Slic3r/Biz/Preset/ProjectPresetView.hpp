@@ -1,12 +1,10 @@
 #pragma once
+#include <algorithm>
 #include <array>
+#include <functional>
 #include <ranges>
+#include <span>
 #include <utility>
-#include <range/v3/view/concat.hpp>
-#include <range/v3/view/map.hpp>
-#include <range/v3/view/filter.hpp>
-#include <range/v3/view/transform.hpp>
-#include <range/v3/algorithm/find_if.hpp>
 
 #include "Slic3r/Domain/Preset/Bundle.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp"
@@ -17,32 +15,124 @@ template <typename T>
 using PresetViewElement = std::pair<std::reference_wrapper<const T>, bool>;
 
 namespace Details {
-template <typename T, bool second_value>
-auto view_pack_as_pair()
+/**
+ * @brief Lazy view over bundle items (paired with false) followed by runtime items (paired with true).
+ * Replaces range-v3 views::concat, the library was dropped to save compilation time.
+ */
+template <typename T, std::ranges::view Bundle, std::ranges::view Runtime>
+class ConcatView : public std::ranges::view_interface<ConcatView<T, Bundle, Runtime>>
 {
-    return ranges::views::transform(
-        [](const T& v) -> PresetViewElement<T>
-        { return {v, second_value}; }
-    );
+public:
+    class Iterator
+    {
+    public:
+        using value_type      = PresetViewElement<T>;
+        using difference_type = std::ptrdiff_t;
+
+        Iterator() = default;
+
+        Iterator(
+            std::ranges::iterator_t<const Bundle> bundle,
+            std::ranges::iterator_t<const Bundle> bundle_end,
+            std::ranges::iterator_t<const Runtime> runtime
+        ) :
+            m_bundle(bundle),
+            m_bundle_end(bundle_end),
+            m_runtime(runtime)
+        {}
+
+        value_type operator*() const
+        {
+            return m_bundle != m_bundle_end ?
+                value_type{*m_bundle, false} :
+                value_type{*m_runtime, true};
+        }
+
+        Iterator& operator++()
+        {
+            if (m_bundle != m_bundle_end) {
+                ++m_bundle;
+            } else {
+                ++m_runtime;
+            }
+            return *this;
+        }
+
+        Iterator operator++(int)
+        {
+            Iterator copy = *this;
+            ++*this;
+            return copy;
+        }
+
+        bool operator==(const Iterator&) const = default;
+
+    private:
+        std::ranges::iterator_t<const Bundle> m_bundle;
+        std::ranges::iterator_t<const Bundle> m_bundle_end;
+        std::ranges::iterator_t<const Runtime> m_runtime;
+    };
+
+    ConcatView(Bundle bundle, Runtime runtime) :
+        m_bundle(std::move(bundle)),
+        m_runtime(std::move(runtime))
+    {}
+
+    Iterator begin() const
+    {
+        return {
+            std::ranges::begin(m_bundle),
+            std::ranges::end(m_bundle),
+            std::ranges::begin(m_runtime)
+        };
+    }
+
+    Iterator end() const
+    {
+        return {
+            std::ranges::end(m_bundle),
+            std::ranges::end(m_bundle),
+            std::ranges::end(m_runtime)
+        };
+    }
+
+    size_t size() const
+    {
+        return std::ranges::size(m_bundle) + std::ranges::size(m_runtime);
+    }
+
+    PresetViewElement<T> operator[](size_t index) const
+    {
+        const size_t bundle_size = std::ranges::size(m_bundle);
+        return index < bundle_size ?
+            PresetViewElement<T>{m_bundle[index], false} :
+            PresetViewElement<T>{m_runtime[index - bundle_size], true};
+    }
+
+private:
+    Bundle m_bundle;
+    Runtime m_runtime;
+};
+
+template <typename T, std::ranges::view Bundle, std::ranges::view Runtime>
+ConcatView<T, Bundle, Runtime> concat_items(Bundle bundle, Runtime runtime)
+{
+    return {std::move(bundle), std::move(runtime)};
 }
 
 template <typename Value>
-const Value* find_with_same_value(const auto items, const Value& v)
+const Value* find_with_same_value(const auto& items, const Value& v)
 {
-    const auto it = ranges::find_if(
-        items,
-        [&v](const auto& pair) { return pair.first.get().has_same_values(v); }
-    );
+    const auto it = std::ranges::
+        find_if(items, [&v](const auto& pair) { return pair.first.get().has_same_values(v); });
 
     return it == items.end() ? nullptr : &(*it).first.get();
 }
 
-bool has_conflicting_id(const auto items, const std::string& id)
+bool has_conflicting_id(const auto& items, const std::string& id)
 {
-    const auto it = ranges::find_if(
-        items,
-        [&id](const auto& pair) { return pair.first.get().id == id; }
-    );
+    const auto it =
+        std::ranges::find_if(items, [&id](const auto& pair) { return pair.first.get().id == id; });
 
     return it != items.end();
 }
@@ -80,9 +170,9 @@ public:
      */
     [[nodiscard]] auto items() const
     {
-        return ranges::views::concat(
-            ranges::views::values(m_bundle.printer_configs) | Details::view_pack_as_pair<Value, false>(),
-            ranges::views::values(m_runtime.printer_configs) | Details::view_pack_as_pair<Value, true>()
+        return Details::concat_items<Value>(
+            std::views::values(m_bundle.printer_configs),
+            std::views::values(m_runtime.printer_configs)
         );
     }
 
@@ -144,12 +234,10 @@ public:
         auto bundle_span = bundle_it == m_evaluated_presets.end() ? std::span<const ValueParent>{} : bundle_it->second;
         auto runtime_span = runtime_it == m_runtime.printer.end() ? std::span<const Value>{} : runtime_it->second;
 
-        auto bundle_view = bundle_span | ranges::views::transform(&Domain::Preset::EvaluatedPrinterPreset::preset);
+        auto bundle_view =
+            bundle_span | std::views::transform(&Domain::Preset::EvaluatedPrinterPreset::preset);
 
-        return ranges::views::concat(
-            bundle_view | Details::view_pack_as_pair<Value, false>(),
-            runtime_span | Details::view_pack_as_pair<Value, true>()
-        );
+        return Details::concat_items<Value>(bundle_view, runtime_span);
     }
 
     [[nodiscard]] const Value* find_with_same_values(const Value& v) const
@@ -213,12 +301,10 @@ public:
         auto bundle_span = bundle_printer == nullptr ? std::span<const ValueParent>{} : bundle_printer->prints;
         auto runtime_span = runtime_it == m_runtime.print.end() ? std::span<const Value>{} : runtime_it->second;
 
-        auto bundle_view = bundle_span | ranges::views::transform(&Domain::Preset::EvaluatedPrintPreset::preset);
+        auto bundle_view =
+            bundle_span | std::views::transform(&Domain::Preset::EvaluatedPrintPreset::preset);
 
-        return ranges::views::concat(
-            bundle_view | Details::view_pack_as_pair<Value, false>(),
-            runtime_span | Details::view_pack_as_pair<Value, true>()
-        );
+        return Details::concat_items<Value>(bundle_view, runtime_span);
     }
 
     [[nodiscard]] const Value* find_with_same_values(const Value& v) const
@@ -286,12 +372,10 @@ public:
         auto bundle_span = bundle_print == nullptr ? std::span<const ValueParent>{} : bundle_print->tools.at(m_tool_index);
         auto runtime_span = runtime_it == m_runtime.tool_print.end() ? std::span<const Value>{} : runtime_it->second.at(m_tool_index);
 
-        auto bundle_view = bundle_span | ranges::views::transform(&Domain::Preset::EvaluatedToolPrintPreset::preset);
+        auto bundle_view =
+            bundle_span | std::views::transform(&Domain::Preset::EvaluatedToolPrintPreset::preset);
 
-        return ranges::views::concat(
-            bundle_view | Details::view_pack_as_pair<Value, false>(),
-            runtime_span | Details::view_pack_as_pair<Value, true>()
-        );
+        return Details::concat_items<Value>(bundle_view, runtime_span);
     }
 
     [[nodiscard]] const Value* find_with_same_values(const Value& v) const
@@ -360,12 +444,10 @@ public:
         const auto bundle_span = bundle_print == nullptr ? std::span<const ValueParent>{} : bundle_print->materials.at(m_slot_index);
         const auto runtime_span = runtime_it == m_runtime.material.end() ? std::span<const Value>{} : runtime_it->second.at(m_slot_index);
 
-        auto bundle_view = bundle_span | ranges::views::transform(&Domain::Preset::EvaluatedMaterialPreset::preset);
+        auto bundle_view =
+            bundle_span | std::views::transform(&Domain::Preset::EvaluatedMaterialPreset::preset);
 
-        return ranges::views::concat(
-            bundle_view | Details::view_pack_as_pair<Value, false>(),
-            runtime_span | Details::view_pack_as_pair<Value, true>()
-        );
+        return Details::concat_items<Value>(bundle_view, runtime_span);
     }
 
     /**
@@ -382,18 +464,13 @@ public:
             std::span<const ValueParent>{} :
             bundle_print->materials.at(m_slot_index);
         return bundle_span
-            | ranges::views::
+            | std::views::
                 filter([](const ValueParent& material_preset)
                        { return material_preset.mat_db_match_rule.has_value(); })
-            | ranges::views::transform(
+            | std::views::transform(
                    [](const ValueParent& material_preset)
                        -> std::pair<const Value&, const Domain::Preset::MatDbMatchRule&>
-                   {
-                       return {
-                           material_preset.preset,
-                           material_preset.mat_db_match_rule.value()
-                       };
-                   }
+                   { return {material_preset.preset, material_preset.mat_db_match_rule.value()}; }
             );
     }
 

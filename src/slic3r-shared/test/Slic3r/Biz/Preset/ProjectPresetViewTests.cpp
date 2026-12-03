@@ -1,7 +1,6 @@
 #include "Slic3r/App/Preview/PreviewCameraGizmo.hpp"
 
 #include <catch2/catch_test_macros.hpp>
-#include <range/v3/range/conversion.hpp>
 #include "Slic3r/Biz/Preset/ProjectPresetView.hpp"
 
 using namespace Slic3r::Biz::Preset;
@@ -23,19 +22,19 @@ struct IsStdPairWithSecondBool<std::pair<T,bool>> : std::true_type {};
 template<typename R>
 std::vector<std::string> range_to_ids(R&& range)
 {
-    return ranges::to_vector(
-        range
-        | ranges::views::transform(
-            []<typename T>(const T& item) -> const std::string&
-            {
-                if constexpr (IsStdPairWithSecondBool<T>::value) {
-                    return item.first.get().id;
-                } else {
-                    return item.id;
-                }
-            }
-        )
-    );
+    const auto id = []<typename T>(const T& item) -> const std::string&
+    {
+        if constexpr (IsStdPairWithSecondBool<T>::value) {
+            return item.first.get().id;
+        } else {
+            return item.id;
+        }
+    };
+    std::vector<std::string> ids;
+    for (const auto& item : range) {
+        ids.push_back(id(item));
+    }
+    return ids;
 }
 
 }
@@ -94,7 +93,7 @@ TEST_CASE("PrinterPresetProjectView", "[preset]")
             RuntimePresets runtime;
             add_hw_config(preset_in_bundle ? bundle.printer_configs : runtime.printer_configs, "id1");
             PrinterPresetProjectView view{bundle, runtime, "id1"};
-            REQUIRE(ranges::empty(view.items()) == true);
+            REQUIRE(std::ranges::empty(view.items()) == true);
         }
     }
 
@@ -141,7 +140,7 @@ TEST_CASE("PrintPresetProjectView", "[preset]")
 
 
         PrintPresetProjectView view{bundle, runtime, "id1", "printer1"};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
@@ -192,7 +191,7 @@ TEST_CASE("ToolPrintPresetProjectView", "[preset]")
         add_hw_config(bundle.printer_configs, "id1");
 
         ToolPrintPresetProjectView view{bundle, runtime, "id1", "printer1", "print1", 0};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
@@ -249,7 +248,7 @@ TEST_CASE("MaterialPresetProjectView", "[preset]")
         add_hw_config(bundle.printer_configs, "id1");
 
         MaterialPresetProjectView view{bundle, runtime, "id1", "printer1", "print1", 0};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
