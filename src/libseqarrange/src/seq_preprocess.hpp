@@ -26,8 +26,13 @@ namespace Sequential
 
 /*----------------------------------------------------------------*/
 
-const coord_t SEQ_SLICER_SCALE_FACTOR = 100000;    
-const double SEQ_POLYGON_DECIMATION_GROW_FACTOR = 1.005;
+const double SEQ_POLYGON_DECIMATION_GROW_FACTOR   = 1.005;
+    
+const coord_t SEQ_SLICER_SCALE_FACTOR             =  100000;    
+const coord_t SEQ_WIPE_TOWER_PROTECTION_ZONE      = 2000000;    
+const coord_t SEQ_STANDARD_OBJECT_PROTECTION_ZONE =  500000;
+
+const int SEQ_OBJECT_ROTATION_STEPS = 360;
   
 
 /*----------------------------------------------------------------*/
@@ -108,7 +113,7 @@ Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Slic3r::Pol
 Slic3r::Polygon scaleUp_PolygonForSlicer(const Slic3r::Polygon &polygon, double x_pos, double y_pos);
 Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Slic3r::Polygon &polygon, double x_pos, double y_pos);
 
-Slic3r::Polygon truncate_PolygonAsSeenBySequentialSolver(coord_t scale_factor, const Slic3r::Polygon &polygon);
+Slic3r::Polygon truncate_PolygonAsSeenBySequentialSolver(coord_t scale_factor, const Slic3r::Polygon &polygon);    
     
 void ground_PolygonByBoundingBox(Slic3r::Polygon &polygon);
 void ground_PolygonByFirstPoint(Slic3r::Polygon &polygon);
@@ -155,6 +160,12 @@ void extend_PolygonConvexUnreachableZone(const SolverConfiguration          &sol
 					 const std::vector<Slic3r::Polygon> &extruder_polygons,
 					 std::vector<Slic3r::Polygon>       &unreachable_polygons);
 
+void extend_PolygonConvexProtectionZone(const Slic3r::Polygon &polygon,
+					Slic3r::Polygon       &extended_polygon);
+
+void extend_WipeTOwerProtectionZone(const Slic3r::Polygon &polygon,
+				    Slic3r::Polygon       &extended_polygon);
+
 void extend_PolygonBoxUnreachableZone(const SolverConfiguration          &solver_configuration,
 				      const Slic3r::Polygon              &polygon,
 				      const std::vector<Slic3r::Polygon> &extruder_polygons,
@@ -193,7 +204,24 @@ void prepare_UnreachableZonePolygons(const SolverConfiguration                  
 				     const std::vector<Slic3r::Polygon>               &box_level_polygons,
 				     const std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
 				     const std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
-				     std::vector<Slic3r::Polygon>                     &unreachable_polygons);    
+				     std::vector<Slic3r::Polygon>                     &unreachable_polygons);
+
+double prepare_ObjectPolygonsWithOptimalRotation(const SolverConfiguration                        &solver_configuration,
+						 const std::vector<Slic3r::Polygon>               &convex_level_polygons,
+						 const std::vector<Slic3r::Polygon>               &box_level_polygons,
+						 const std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
+						 const std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
+						 Slic3r::Polygon                                  &object_polygon,
+						 std::vector<Slic3r::Polygon>                     &unreachable_polygons);
+
+void prepare_ObjectPolygonsWithSpecificRotation(const SolverConfiguration                        &solver_configuration,
+						const std::vector<Slic3r::Polygon>               &convex_level_polygons,
+						const std::vector<Slic3r::Polygon>               &box_level_polygons,
+						const std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
+						const std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
+						Slic3r::Polygon                                  &object_polygon,
+						std::vector<Slic3r::Polygon>                     &unreachable_polygons,
+						double                                            yaw_angle);
 
 bool check_PolygonSizeFitToPlate(const SolverConfiguration &solver_configuration, const Slic3r::Polygon &polygon);
 bool check_PolygonPositionWithinPlate(const SolverConfiguration &solver_configuration, coord_t x, coord_t y, const Slic3r::Polygon &polygon);
