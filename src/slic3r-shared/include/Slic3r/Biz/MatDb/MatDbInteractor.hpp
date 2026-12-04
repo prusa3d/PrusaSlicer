@@ -35,6 +35,8 @@ struct MatDbItem
     PresetMatches preset_matches;
     bool is_favorite{false};
     bool is_selected{false};
+    /// The material is the one the query named as loaded in the printer.
+    bool is_loaded{false};
 };
 
 struct MatDbInteractorProjectContexts;
@@ -58,11 +60,13 @@ public:
     bool init_client(const std::string& matdb_path);
 
     const std::set<std::string>& types() const;
+    /// @param loaded_uuid Material loaded in the printer, listed at the top and marked as loaded.
     void query(
         size_t material_index,
         const std::string& q,
         const std::optional<std::string>& type,
-        bool only_favorites
+        bool only_favorites,
+        const std::optional<std::string>& loaded_uuid = std::nullopt
     );
 
     /**

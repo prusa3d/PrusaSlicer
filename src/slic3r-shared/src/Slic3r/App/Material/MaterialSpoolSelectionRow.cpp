@@ -2,6 +2,7 @@
 
 #include "Slic3r/Biz/I18N.hpp"
 
+#include "Slic3r/App/StatusIndicator.hpp"
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/ComboBox.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
@@ -51,6 +52,11 @@ MaterialSpoolSelectionRow::MaterialSpoolSelectionRow(
     m_spool_icon->set_width(64_fpx);
     m_spool_icon->set_height(32_fpx);
     m_spool_icon->set_fill_mode(Icon::FillMode::PreservedAspectCentered);
+
+    m_loaded_text = emplace_back<Text>(Biz::_u8L("Loaded in the printer"));
+    m_loaded_text->set_wrap_mode(Text::WrapMode::Wrap);
+    m_loaded_text->set_text_color(m_theme->color_imgui(Platform::Color::Success));
+    m_loaded_text->set_visible(false);
 
     const ImColor warning_color = m_theme->color_imgui(Platform::Color::Warning);
     m_warning = emplace_back<Item>();
@@ -108,7 +114,22 @@ MaterialSpoolSelectionRow::MaterialSpoolSelectionRow(
     m_confirm_button->set_checked(true);
     m_confirm_button->set_aspect_ratio(1);
 
+    m_status = emplace_back<StatusIndicator>();
+
     on_data_update();
+}
+
+void MaterialSpoolSelectionRow::update_status_indicator()
+{
+    m_status->set_status(
+        m_state->is_loaded ? std::optional{StatusIndicator::Status::Success} : std::nullopt
+    );
+    set_draw_flags(
+        m_state->is_loaded ?
+            ImDrawFlags_RoundCornersAll & ~ImDrawFlags_RoundCornersTopRight :
+            ImDrawFlags_RoundCornersAll
+    );
+    m_loaded_text->set_visible(m_state->is_loaded && checked());
 }
 
 void MaterialSpoolSelectionRow::on_data_update()
@@ -149,6 +170,7 @@ void MaterialSpoolSelectionRow::on_data_update()
     m_preset_combobox->set_items(presets);
     m_preset_combobox->set_current_index(0);
     update_warning();
+    update_status_indicator();
 }
 
 void MaterialSpoolSelectionRow::checked_updated_internal()
@@ -156,6 +178,7 @@ void MaterialSpoolSelectionRow::checked_updated_internal()
     RectangleButton::checked_updated_internal();
     set_background_border_width(checked() ? 2 : 0);
     update_warning();
+    update_status_indicator();
 }
 
 void MaterialSpoolSelectionRow::update_warning()

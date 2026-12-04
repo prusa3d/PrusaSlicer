@@ -540,6 +540,9 @@ PhysicalPrinterConfig PhysicalPrinterInteractor::create_connect_printer_config(
         hw_config.feeders[addr].slot_count = feeder.slot_count;
     }
 
+    std::get<ConnectUpload>(config.payload).loaded_materials =
+        loaded_materials_from_connect_json(printer.json, hw_config.material_slot_count());
+
     auto vendor_it = m_workbench.preset_bundle().vendor_bundles.find(full_hw_config->vendor_id);
     if (vendor_it != m_workbench.preset_bundle().vendor_bundles.end()) {
         hw_config.name       = suggest_name(hw_config, vendor_it->second.vendor_data, false);
@@ -590,12 +593,15 @@ void PhysicalPrinterInteractor::on_updated(const IndexRange& index_range)
         PhysicalPrinterConfig config =
             create_connect_printer_config(m_connect_printer_service.at(i));
         const PhysicalPrinterConfig& current = m_observable_list.at(CONNECT_PRINTERS_OFFSET + i);
+        const ConnectUpload& upload          = std::get<ConnectUpload>(config.payload);
+        const ConnectUpload& current_upload  = std::get<ConnectUpload>(current.payload);
         if (config.name != current.name
-            || std::get<ConnectUpload>(config.payload).state
-                != std::get<ConnectUpload>(current.payload).state
+            || upload.state != current_upload.state
+            || upload.loaded_materials != current_upload.loaded_materials
             || config.hw_config.has_value() != current.hw_config.has_value()
             || (config.hw_config.has_value()
-                && config.hw_config->printer_id != current.hw_config->printer_id))
+                && (config.hw_config->printer_id != current.hw_config->printer_id
+                    || config.hw_config->tools != current.hw_config->tools)))
         {
             const bool is_selected = config.uuid == m_selected_uuid;
             m_observable_list.set(std::move(config), CONNECT_PRINTERS_OFFSET + i);

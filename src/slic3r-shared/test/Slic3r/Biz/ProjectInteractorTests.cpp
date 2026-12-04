@@ -661,7 +661,22 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
         connect_message_handler().handle_select_printer_message(
             nlohmann::json{{"uuid", uuid}}.dump()
         );
+        dispatch_until(finished);
+    }
 
+    template <typename Predicate>
+    void refetch_connect_printers(Predicate&& finished)
+    {
+        physical_printers().connect_printer_service().fetch_printer_list(
+            [](const std::string&) {},
+            [](const std::string&) {}
+        );
+        dispatch_until(finished);
+    }
+
+    template <typename Predicate>
+    void dispatch_until(Predicate&& finished)
+    {
         const std::chrono::steady_clock::time_point deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!finished() && std::chrono::steady_clock::now() < deadline) {
@@ -717,9 +732,50 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
         return value->holds_alternative<std::string>() ? value->get<std::string>() : std::string{};
     }
 
+    nlohmann::json& connect_tool(size_t tool_index)
+    {
+        return printer_list["printers"][0]["tools"][std::to_string(tool_index)];
+    }
+
+    Slic3r::Biz::PhysicalPrinter::LoadedMaterial loaded_material(size_t slot)
+    {
+        return Slic3r::Biz::PhysicalPrinter::
+            loaded_material(physical_printers().selected_physical_printer_data(), slot);
+    }
+
+    Slic3r::Biz::PhysicalPrinter::ConnectMatch material_match(size_t slot)
+    {
+        return Slic3r::Biz::PhysicalPrinter::material_match(
+            physical_printers().selected_physical_printer_data(),
+            project_interactor->preset_interactor().selected_printer_preset(),
+            slot
+        );
+    }
+
+    Slic3r::Biz::PhysicalPrinter::ConnectMatch nozzle_match(size_t tool)
+    {
+        return Slic3r::Biz::PhysicalPrinter::nozzle_match(
+            physical_printers().selected_physical_printer_data(),
+            project_interactor->preset_interactor().selected_printer_preset(),
+            tool
+        );
+    }
+
     nlohmann::json printer_list{{"printers", nlohmann::json::array()}};
     std::vector<std::string> errors;
     std::vector<std::string> warnings;
+};
+
+struct PrinterUpdateCounter : public Slic3r::Biz::PhysicalPrinter::IPhysicalPrinterChangedListener
+{
+    void on_selected_physical_printer_changed() override {}
+
+    void on_selected_physical_printer_updated() override
+    {
+        ++count;
+    }
+
+    int count{0};
 };
 
 } // namespace
@@ -874,3 +930,194 @@ TEST_CASE_METHOD(
     CHECK(selected_filament_type(0) == filament_type);
 }
 
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match follows the material type loaded in the printer",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+    using Slic3r::Biz::PhysicalPrinter::IPhysicalPrinterChangedListener;
+
+    const std::string filament_type = selected_filament_type(0);
+    REQUIRE(!filament_type.empty());
+
+    CHECK(material_match(0) == ConnectMatch::None);
+    CHECK(nozzle_match(0) == ConnectMatch::None);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {filament_type});
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    CHECK(loaded_material(0).type == filament_type);
+    CHECK(loaded_material(0).matdb_uuid.empty());
+    CHECK(loaded_material(1).type.empty());
+    CHECK(material_match(0) == ConnectMatch::Match);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+    CHECK(material_match(1) == ConnectMatch::None);
+
+    PrinterUpdateCounter counter;
+    physical_printers().add_listener<IPhysicalPrinterChangedListener>(&counter);
+
+    connect_tool(0)["material_package_instance"]["package"]["material"]["type"] =
+        "UNKNOWN_FILAMENT";
+    refetch_connect_printers([&] { return counter.count > 0; });
+
+    CHECK(counter.count == 1);
+    CHECK(material_match(0) == ConnectMatch::Mismatch);
+
+    connect_tool(0)["material_package_instance"] = nullptr;
+    refetch_connect_printers([&] { return counter.count > 1; });
+
+    CHECK(material_match(0) == ConnectMatch::None);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+
+    physical_printers().remove_listener<IPhysicalPrinterChangedListener>(&counter);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match compares the material when the printer reports its uuid",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+
+    const std::string filament_type = selected_filament_type(0);
+    REQUIRE(!filament_type.empty());
+
+    const std::string uuid       = "c0ffee00-0000-0000-0000-000000000001";
+    const std::string spool_uuid = "f7bf0baf-0419-51ee-89ec-f6fc6020f7b6";
+    add_connect_printer(uuid, current_hw_config(), {filament_type});
+    connect_tool(0)["material_package_instance"]["package"]["material"]["uuid"] = spool_uuid;
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    CHECK(loaded_material(0).matdb_uuid == spool_uuid);
+    CHECK(material_match(0) == ConnectMatch::Mismatch);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, spool_uuid);
+
+    CHECK(material_match(0) == ConnectMatch::Match);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match follows the nozzle of the printer",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* other = find_other_tool_config();
+    REQUIRE(other != nullptr);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+
+    connect_tool(0)["features"] = other->tools.at(0).features;
+    refetch_connect_printers([&] { return nozzle_match(0) == ConnectMatch::Mismatch; });
+
+    CHECK(nozzle_match(0) == ConnectMatch::Mismatch);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect printer with a feeder gets loaded materials per slot",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* with_feeder = nullptr;
+    const auto& items = project_interactor->preset_interactor().printer_configs().items();
+    for (size_t i = 0, n = items.size(); i < n && with_feeder == nullptr; ++i) {
+        const auto& hw_config =
+            workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+        if (!hw_config.feeders.empty()) {
+            with_feeder = &hw_config;
+        }
+    }
+    REQUIRE(with_feeder != nullptr);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, *with_feeder);
+    for (const auto& [address, feeder] : with_feeder->feeders) {
+        connect_tool(address.at(0))["feeder"] = {
+            {"type", "MMU"},
+            {"model", feeder.model.model},
+            {"base_model", feeder.model.base_model},
+            {"num_slots", feeder.slot_count},
+        };
+    }
+
+    const auto& printers = physical_printers().observable_list();
+    refetch_connect_printers([&] { return printers.size() > 0 && printers.at(0).uuid == uuid; });
+
+    REQUIRE(printers.size() > 0);
+    const PhysicalPrinterConfig& printer = printers.at(0);
+    REQUIRE(printer.uuid == uuid);
+    REQUIRE_FALSE(has_unresolved_model(printer));
+    const size_t slot_count = with_feeder->material_slot_count();
+    CHECK(slot_count > with_feeder->tool_count);
+    CHECK(std::get<ConnectUpload>(printer.payload).loaded_materials.size() == slot_count);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Material loaded in the Connect printer is listed after the selected material",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    auto& matdb = project_interactor->matdb_interactor();
+    REQUIRE(matdb.init_client((Tests::get_datadir() / "matdb" / "matdb-mini.zip").string()));
+
+    const auto uuid_at = [&](size_t index) { return matdb.result().at(index).material.uuid; };
+    const auto query   = [&]
+    {
+        const std::string loaded_uuid = loaded_material(0).matdb_uuid;
+        matdb.query(
+            0,
+            {},
+            std::nullopt,
+            false,
+            loaded_uuid.empty() ? std::nullopt : std::optional{loaded_uuid}
+        );
+    };
+
+    query();
+    REQUIRE(matdb.result().size() >= 4);
+    const std::string loaded = uuid_at(2);
+    const std::string other  = uuid_at(3);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {selected_filament_type(0)});
+    connect_tool(0)["material_package_instance"]["package"]["material"]["uuid"] = loaded;
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(loaded_material(0).matdb_uuid == loaded);
+
+    query();
+    CHECK(uuid_at(0) == loaded);
+    CHECK(matdb.result().at(0).is_loaded);
+    CHECK_FALSE(matdb.result().at(0).is_selected);
+    CHECK_FALSE(matdb.result().at(1).is_loaded);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, other);
+    query();
+    CHECK(uuid_at(0) == other);
+    CHECK(matdb.result().at(0).is_selected);
+    CHECK_FALSE(matdb.result().at(0).is_loaded);
+    CHECK(uuid_at(1) == loaded);
+    CHECK(matdb.result().at(1).is_loaded);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, loaded);
+    query();
+    CHECK(uuid_at(0) == loaded);
+    CHECK(matdb.result().at(0).is_selected);
+    CHECK(matdb.result().at(0).is_loaded);
+    CHECK(uuid_at(1) != loaded);
+}

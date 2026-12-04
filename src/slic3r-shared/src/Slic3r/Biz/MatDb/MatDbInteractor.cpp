@@ -25,6 +25,7 @@ struct QueryState
     MatDbClient::Query query;
     size_t slot_index;
     bool only_favorites;
+    std::optional<std::string> loaded_uuid;
 };
 
 struct MatDbInteractorProjectContext
@@ -83,14 +84,15 @@ void MatDbInteractor::query(
     size_t material_index,
     const std::string& q,
     const std::optional<std::string>& type,
-    bool only_favorites
+    bool only_favorites,
+    const std::optional<std::string>& loaded_uuid
 )
 {
     MatDbClient::Query query = {q};
     if (type.has_value()) {
         query.types.push_back(type.value());
     }
-    m_projects->selected().query_state = {query, material_index, only_favorites};
+    m_projects->selected().query_state = {query, material_index, only_favorites, loaded_uuid};
     run_query(m_projects->selected_project_id());
 }
 
@@ -243,16 +245,27 @@ void MatDbInteractor::run_query(Domain::SelectionId project_id)
             has_selected = true;
         }
     }
+    const std::optional<std::string>& loaded_uuid = project_query->loaded_uuid;
+    if (loaded_uuid.has_value()
+        && *loaded_uuid != selected_preset().material_matdb_uuid(material_index))
+    {
+        std::erase_if(result, [&loaded_uuid](const auto& mat) { return mat.uuid == loaded_uuid; });
+        if (auto loaded = m_client.get_by_uuid(*loaded_uuid)) {
+            result.insert(result.begin() + (has_selected ? 1 : 0), std::move(*loaded));
+        }
+    }
     std::vector<MatDbItem> items;
     std::ranges::copy(
         result
             | std::views::transform(
-                [this, project_id, &sp, material_index](const Domain::MatDb::Material& mat)
+                [&](const Domain::MatDb::Material& mat)
                 {
                     return MatDbItem{
                         mat,
                         resolve_preset_matches(project_id, sp, material_index, mat),
-                        is_favorite(mat)
+                        is_favorite(mat),
+                        false,
+                        mat.uuid == loaded_uuid
                     };
                 }
             ),

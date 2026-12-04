@@ -71,22 +71,31 @@ void MaterialSelectionDialog::update_material_filter()
         std::nullopt :
         std::optional<std::string>{m_combobox_material_type->current_label()};
 
-    m_project_interactor.matdb_interactor()
-        .query(
-            m_material_index,
-            m_input_text_search_materials->text(),
-            material,
-            m_only_favorite_materials_button->checked()
-        );
+    const std::string loaded_uuid =
+        Biz::PhysicalPrinter::loaded_material(
+            m_project_interactor.physical_printer_interactor().selected_physical_printer_data(),
+            m_material_index
+        )
+            .matdb_uuid;
+
+    m_project_interactor.matdb_interactor().query(
+        m_material_index,
+        m_input_text_search_materials->text(),
+        material,
+        m_only_favorite_materials_button->checked(),
+        loaded_uuid.empty() ? std::nullopt : std::optional{loaded_uuid}
+    );
 }
 
-MaterialSelectionDialog::MaterialSelectionDialog(
-    Biz::ProjectInteractor& project_interactor,
-    Navigator& navigator
-) :
+MaterialSelectionDialog::
+    MaterialSelectionDialog(Biz::ProjectInteractor& project_interactor, Navigator& navigator) :
     Yoga::Dialog({Biz::_u8L("Profiles"), Biz::_u8L("Materials")}, "MaterialSelectionDialog"),
     m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this),
     m_selected_config_container_changed_listener_scope(project_interactor, *this),
+    m_physical_printer_changed_listener_scope(
+        project_interactor.physical_printer_interactor(),
+        *this
+    ),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
     m_material_presets(m_project_interactor.preset_interactor().material_presets()),
@@ -180,6 +189,7 @@ void MaterialSelectionDialog::set_material_index(size_t material_index)
     update_preset_list();
 
     update_material_filter();
+    update_row_status_indicators();
 }
 
 void MaterialSelectionDialog::on_list_selection_changed(Domain::SelectionId new_selection)
@@ -227,6 +237,7 @@ void MaterialSelectionDialog::close_action()
 void MaterialSelectionDialog::on_about_to_show()
 {
     m_project_interactor.connect_favorite_material_service().request_refresh();
+    update_row_status_indicators();
 }
 
 void MaterialSelectionDialog::on_tab_selected(int current_index)
@@ -386,36 +397,37 @@ void MaterialSelectionDialog::create_page_presets()
     scroll_area->set_flex_grow(1);
     scroll_area->set_min_height(0);
 
-    m_selection_row_list_view =
-        scroll_area->emplace_back<SelectionRowListView>(SelectionRowListViewFactory{
-            [this]() { m_navigator.set_opened_dialog(nullptr); },
-            [this](size_t index)
-            {
-                const Biz::Preset::PresetItem& preset_item =
-                    *m_selection_row_list_view->item_at(index)->state();
-                AppServices::instance()
-                    .app_config_interactor()
-                    .app_settings_advanced()
-                    .toggle_material_favorite_preset(preset_item.id);
-                m_material_filter->invalidate();
-                if (!is_favorite(preset_item) && m_only_favorites_button->checked()) {
-                    on_list_selection_changed(m_preset_list->selected_index());
-                }
-            },
-            [this](size_t index)
-            {
-                return index < m_selection_row_list_view->list_item_count()
-                    && is_favorite(*m_selection_row_list_view->item_at(index)->state());
-            },
-            [this]()
-            {
-                if (!m_material_settings_dialog->opened()) {
-                    m_navigator.set_opened_dialog(m_material_settings_dialog);
-                }
-            },
-            m_material_index,
-            m_project_interactor.preset_interactor()
-        });
+    m_selection_row_list_view = scroll_area->emplace_back<
+        SelectionRowListView>(SelectionRowListViewFactory{
+        [this]() { m_navigator.set_opened_dialog(nullptr); },
+        [this](size_t index)
+        {
+            const Biz::Preset::PresetItem& preset_item =
+                *m_selection_row_list_view->item_at(index)->state();
+            AppServices::instance()
+                .app_config_interactor()
+                .app_settings_advanced()
+                .toggle_material_favorite_preset(preset_item.id);
+            m_material_filter->invalidate();
+            if (!is_favorite(preset_item) && m_only_favorites_button->checked()) {
+                on_list_selection_changed(m_preset_list->selected_index());
+            }
+        },
+        [this](size_t index)
+        {
+            return index < m_selection_row_list_view->list_item_count()
+                && is_favorite(*m_selection_row_list_view->item_at(index)->state());
+        },
+        [this]()
+        {
+            if (!m_material_settings_dialog->opened()) {
+                m_navigator.set_opened_dialog(m_material_settings_dialog);
+            }
+        },
+        m_material_index,
+        m_project_interactor.preset_interactor(),
+        m_project_interactor.physical_printer_interactor()
+    });
     m_selection_row_list_view->set_orientation(Orientation::Vertical);
     m_selection_row_list_view->set_gap(5_fpx);
     m_selection_row_list_view->set_margin({0.f, 0.f, -10_fpx, 0.f});
@@ -532,6 +544,25 @@ void MaterialSelectionDialog::create_page_materials()
     m_spool_selection_row_list_view->set_source_list(
         &m_project_interactor.matdb_interactor().result()
     );
+}
+
+void MaterialSelectionDialog::on_selected_physical_printer_changed()
+{
+    update_row_status_indicators();
+    update_material_filter();
+}
+
+void MaterialSelectionDialog::on_selected_physical_printer_updated()
+{
+    update_row_status_indicators();
+    update_material_filter();
+}
+
+void MaterialSelectionDialog::update_row_status_indicators()
+{
+    for (size_t i = 0; i < m_selection_row_list_view->list_item_count(); ++i) {
+        m_selection_row_list_view->item_at(i)->update_status_indicator();
+    }
 }
 
 MaterialSettingsDialog& MaterialSelectionDialog::material_settings_dialog()

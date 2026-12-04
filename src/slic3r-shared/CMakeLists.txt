@@ -281,6 +281,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/SidebarToolHeadRow.cpp
         include/Slic3r/App/PrinterNozzleRow.hpp
         src/Slic3r/App/PrinterNozzleRow.cpp
+        include/Slic3r/App/StatusIndicator.hpp
+        src/Slic3r/App/StatusIndicator.cpp
         include/Slic3r/App/Search.hpp
         src/Slic3r/App/Search.cpp
         include/Slic3r/App/OverrideItemRow.hpp
@@ -1708,6 +1710,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/AccountServiceSwitcherTests.cpp
             test/Slic3r/App/DialogNavigationTests.cpp
             test/Slic3r/App/LoadingProgressDialogTests.cpp
+            test/Slic3r/App/StatusIndicatorTests.cpp
             test/Slic3r/App/AppSettingsAdvancedTests.cpp
             test/Slic3r/App/Browser/BrowserCookieTests.cpp
             test/Slic3r/App/Browser/ConnectPageAuthTests.cpp

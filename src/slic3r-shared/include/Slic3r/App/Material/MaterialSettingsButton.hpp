@@ -23,6 +23,8 @@ class ButtonGroup;
 
 namespace Slic3r::App {
 
+class StatusIndicator;
+
 class MaterialSettingsButton :
     public Yoga::RectangleButton,
     public Biz::DataObserver<Biz::Preset::PresetItemObservableList>,
@@ -72,6 +74,7 @@ public:
     void on_preset_bundles_reloaded() override;
 
     void on_selected_physical_printer_changed() override;
+    void on_selected_physical_printer_updated() override;
 
 protected:
     void on_data_update() override;
@@ -88,6 +91,7 @@ private:
     void update_spool_name();
     void update_cog_visibility();
     void update_nozzle_button_state();
+    void update_status_indicators();
 
 private:
     Biz::ListenerScope<
@@ -107,6 +111,8 @@ private:
     Yoga::Text* m_material_name{nullptr};
     Yoga::LayoutButton* m_cog_btn{nullptr};
     Yoga::LayoutButton* m_nozzle_btn{nullptr};
+    StatusIndicator* m_material_status{nullptr};
+    StatusIndicator* m_nozzle_status{nullptr};
     std::weak_ptr<Yoga::ButtonGroup> m_button_group;
     FnIndexClicked m_on_cog_clicked;
     FnIndexClicked m_on_nozzle_clicked;

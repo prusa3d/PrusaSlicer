@@ -1,5 +1,6 @@
 #include "Slic3r/App/Material/MaterialSettingsButton.hpp"
 
+#include "Slic3r/App/StatusIndicator.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/ColorPickerButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
@@ -73,7 +74,11 @@ MaterialSettingsButton::MaterialSettingsButton(
         );
     };
 
-    Item* name_column = emplace_back<Item>();
+    Item* material_column = emplace_back<Item>();
+    material_column->set_flex_grow(1);
+    material_column->set_gap(content_gap());
+
+    Item* name_column = material_column->emplace_back<Item>();
     name_column->set_flex_grow(1);
     name_column->set_gap(5_fpx);
     name_column->set_orientation(Orientation::Vertical);
@@ -88,11 +93,8 @@ MaterialSettingsButton::MaterialSettingsButton(
     m_material_name->set_wrap_mode(Text::WrapMode::WrapElide);
     m_material_name->set_width_percent(100);
 
-    m_cog_btn = emplace_back<LayoutButton>(
-        std::string{},
-        Render::Icon::Cog,
-        Biz::_u8L("Show material settings")
-    );
+    m_cog_btn = material_column->emplace_back<
+        LayoutButton>(std::string{}, Render::Icon::Cog, Biz::_u8L("Show material settings"));
     m_cog_btn->set_self_align(YGAlignCenter);
     m_cog_btn->set_margin(-2_fpx);
     m_cog_btn->set_width(height);
@@ -108,6 +110,9 @@ MaterialSettingsButton::MaterialSettingsButton(
     update_cog_visibility();
 
     m_cog_btn->callbacks().hovered_changed = [this](bool) { update_cog_visibility(); };
+
+    m_material_status = material_column->emplace_back<StatusIndicator>();
+    m_material_status->set_right(-content_gap());
 
     emplace_back<Separator>(Orientation::Vertical)
         ->set_fill(m_theme->color_imgui(Platform::Color::WindowBg));
@@ -125,6 +130,8 @@ MaterialSettingsButton::MaterialSettingsButton(
         }
     };
     update_nozzle_button_state();
+
+    m_nozzle_status = m_nozzle_btn->emplace_back<StatusIndicator>();
 
     on_data_update();
 
@@ -195,6 +202,7 @@ void MaterialSettingsButton::on_list_selection_changed(Domain::SelectionId new_s
     const Biz::Preset::ToolConfigItemObservableList& tool_config_item_ol =
         m_project_interactor.preset_interactor().tool_items().at(tool_index);
     set_nozzle(tool_config_item_ol.items().at(tool_config_item_ol.selected_index()).name);
+    update_status_indicators();
 }
 
 void MaterialSettingsButton::update_spool_name()
@@ -255,6 +263,7 @@ void MaterialSettingsButton::on_hw_item_selection_changed(
         const Biz::Preset::ToolConfigItemObservableList& tool_config_item_ol =
             m_project_interactor.preset_interactor().tool_items().at(tool_index);
         set_nozzle(tool_config_item_ol.items().at(tool_config_item_ol.selected_index()).name);
+        update_status_indicators();
     }
 }
 
@@ -324,6 +333,49 @@ void MaterialSettingsButton::update_cog_visibility()
 void MaterialSettingsButton::on_selected_physical_printer_changed()
 {
     update_nozzle_button_state();
+    update_status_indicators();
+}
+
+void MaterialSettingsButton::on_selected_physical_printer_updated()
+{
+    update_status_indicators();
+}
+
+void MaterialSettingsButton::update_status_indicators()
+{
+    using Biz::PhysicalPrinter::ConnectMatch;
+    const auto to_status = [](ConnectMatch match) -> std::optional<StatusIndicator::Status>
+    {
+        switch (match) {
+        case ConnectMatch::Match:
+            return StatusIndicator::Status::Success;
+        case ConnectMatch::Mismatch:
+            return StatusIndicator::Status::Warning;
+        case ConnectMatch::None:
+            break;
+        }
+        return std::nullopt;
+    };
+
+    const auto& preset = m_project_interactor.preset_interactor().selected_printer_preset();
+    if (m_index >= preset.materials.size()) {
+        return;
+    }
+    const auto tool_index =
+        Domain::Preset::MaterialIterator::from_slot_index(preset.hw_config, m_index).tool_index();
+    const auto* printer =
+        m_project_interactor.physical_printer_interactor().selected_physical_printer_data();
+    m_material_status->set_status(
+        to_status(Biz::PhysicalPrinter::material_match(printer, preset, m_index))
+    );
+    m_nozzle_status->set_status(
+        to_status(Biz::PhysicalPrinter::nozzle_match(printer, preset, tool_index))
+    );
+    m_nozzle_btn->set_draw_flags(
+        m_nozzle_status->status().has_value() ?
+            ImDrawFlags_RoundCornersBottomRight :
+            ImDrawFlags_RoundCornersRight
+    );
 }
 
 void MaterialSettingsButton::update_nozzle_button_state()
