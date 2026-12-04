@@ -185,9 +185,9 @@ Domain::Preset::HwPrinterConfig from_def(
 )
 {
     auto config = from_def(vendor_data, printer_def, nullptr);
-    if (config.technology == Domain::PrinterTechnology::FFF) {
-        config.tools.resize(config.tool_count, {});
-    }
+
+    config.tools.resize(config.tool_count, {});
+
     if (!printer_def.legacy_printer_model.empty()) {
         config.legacy_printer_model = printer_def.legacy_printer_model.front();
     }
@@ -230,7 +230,7 @@ new_scratch_config_from_legacy(const LegacyPresetMetadata& preset_metadata, Doma
                     {.model      = preset_metadata.printer_model,
                      .base_model = preset_metadata.printer_model},
                 .legacy_printer_model = {{preset_metadata.printer_model}},
-                .tool_count           = uint8_t(preset_metadata.tools.size())
+                .tool_count           = std::max<uint8_t>(1, preset_metadata.tools.size())
             };
             auto& defs = vendor_data.defs[preset_metadata.technology];
             defs.technology = preset_metadata.technology;
@@ -242,7 +242,8 @@ new_scratch_config_from_legacy(const LegacyPresetMetadata& preset_metadata, Doma
 
         const Domain::Preset::HwToolConfigDef& get_or_create_tool(const LegacyPresetMetadata& preset_metadata, uint8_t tool_idx)
         {
-            const auto& tool = preset_metadata.tools.at(tool_idx);
+            constexpr static LegacyHwToolConfig DEFAULT_TOOL;
+            const auto& tool = tool_idx < preset_metadata.tools.size() ? preset_metadata.tools.at(tool_idx) : DEFAULT_TOOL;
             std::string id   = preset_metadata.technology == Domain::PrinterTechnology::SLA ? "no-tool" : fmt::format(
                 "{}{}",
                 tool.nozzle_diameter.value_or(0.4),
@@ -305,7 +306,7 @@ new_scratch_config_from_legacy(const LegacyPresetMetadata& preset_metadata, Doma
     const auto& printer_def = factory.create_printer_def(preset_metadata);
     auto config = from_def(project_vendor_data, printer_def);
 
-    for (size_t i = 0; i < preset_metadata.tools.size(); ++i) {
+    for (size_t i = 0; i < std::max<size_t>(1, preset_metadata.tools.size()); ++i) {
         const auto& tool_def = factory.get_or_create_tool(preset_metadata, i);
         config.tools[i] = from_def(project_vendor_data, tool_def);
     }

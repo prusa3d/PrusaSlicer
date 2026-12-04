@@ -146,25 +146,31 @@ TEST_CASE("HwConfigEvaluator", "[preset]")
 
             REQUIRE(hw_config.technology == preset_metadata.technology);
             REQUIRE(hw_config.tools.size() == hw_config.tool_count);
-            REQUIRE(hw_config.tools.size() == preset_metadata.tools.size());
-            for (size_t i = 0; i < hw_config.tool_count; ++i) {
-                const auto& hw_tool = hw_config.tools.at(i);
-                const auto& legacy_tool = preset_metadata.tools.at(i);
-                REQUIRE(
-                    std::get<double>(hw_tool.features.at("nozzle_diameter"))
-                    == legacy_tool.nozzle_diameter.value_or(0.4)
-                );
-                REQUIRE(
-                    std::get<bool>(hw_tool.features.at("nozzle_high_flow"))
-                    == legacy_tool.nozzle_high_flow.value_or(false)
-                );
+            if (hw_config.technology == Domain::PrinterTechnology::SLA) {
+                // For SLA we require one tool created, preset_metadata has no tool set
+                REQUIRE(hw_config.tools.size() == 1);
+            } else {
+                REQUIRE(hw_config.tools.size() == preset_metadata.tools.size());
+
+                for (size_t i = 0; i < hw_config.tool_count; ++i) {
+                    const auto& hw_tool = hw_config.tools.at(i);
+                    const auto& legacy_tool = preset_metadata.tools.at(i);
+                    REQUIRE(
+                        std::get<double>(hw_tool.features.at("nozzle_diameter"))
+                        == legacy_tool.nozzle_diameter.value_or(0.4)
+                    );
+                    REQUIRE(
+                        std::get<bool>(hw_tool.features.at("nozzle_high_flow"))
+                        == legacy_tool.nozzle_high_flow.value_or(false)
+                    );
+                }
             }
 
             const auto& defs = project_vendor_bundle.vendor_data.defs.at(preset_metadata.technology);
             REQUIRE(defs.technology == preset_metadata.technology);
 
             if (is_sla) {
-                REQUIRE(defs.tools.size() == 0);
+                REQUIRE(defs.tools.size() == 1);
             } else {
                 std::set<std::string> tool_names;
                 std::ranges::copy(defs.tools | std::views::keys, std::inserter(tool_names, tool_names.end()));
