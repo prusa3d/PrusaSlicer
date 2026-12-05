@@ -175,6 +175,8 @@ public:
     bool is_legend_shown() const { return m_legend_params.is_shown(); }
 
     const libvgcode::Interval& layers_range() const { return m_viewer.layers_range(); }
+    size_t layers_count() const { return m_viewer.layers_count(); }
+    float layer_z(size_t layer_id) const { return m_viewer.layer_z(layer_id); }
     void set_layers_range(libvgcode::Interval::value_type min, libvgcode::Interval::value_type max);
 
     const libvgcode::GCodeEvents& gcode_events() const { return m_viewer.gcode_events(); }

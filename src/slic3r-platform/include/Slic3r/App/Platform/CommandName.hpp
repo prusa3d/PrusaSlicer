@@ -75,6 +75,7 @@ struct CommandName
 
     static constexpr const char* ZoomIn                 = "zoom-in";
     static constexpr const char* ZoomOut                = "zoom-out";
+    static constexpr const char* ZoomToSelection       = "zoom-to-selection";
     static constexpr const char* CameraProjectionSwitch = "camera-projection-switch";
     static constexpr const char* LookAtActiveBed        = "look-at-active-bed";
     static constexpr const char* CameraDefaultView      = "camera-default-view";

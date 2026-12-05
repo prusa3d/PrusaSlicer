@@ -280,6 +280,7 @@ void PreviewRenderModule::render_imgui(Render::CommandBuffer& cmd_buffer)
     }
 
     m_scene_presenter->render_imgui(m_screen_info);
+    render_camera_bed_hint(m_camera_gizmo->has_custom_rotation_center());
 
 #if ENABLED_SHORTCUTS_LIST
     imgui_shortcuts_list(m_command_registry);
@@ -760,7 +761,22 @@ void PreviewRenderModule::init_gizmos()
         m_workbench,
         m_project_interactor,
         *m_scene_presenter,
-        *m_animation_manager
+        *m_animation_manager,
+        [this]() -> std::optional<double> {
+            if (m_fdm_viewer.has_data()) {
+                if (m_fdm_viewer.layers_count() == 0)
+                    return std::nullopt;
+                const auto& range = m_fdm_viewer.layers_range();
+                return (m_fdm_viewer.layer_z(range[0]) + m_fdm_viewer.layer_z(range[1])) / 2.0;
+            }
+            if (m_sla_viewer.has_data()) {
+                if (m_sla_viewer.layers_count() == 0)
+                    return std::nullopt;
+                const auto& range = m_sla_viewer.layers_range();
+                return (m_sla_viewer.layer_z(range[0]) + m_sla_viewer.layer_z(range[1])) / 2.0;
+            }
+            return std::nullopt;
+        }
     );
     m_command_binding_manager.set_gizmos_command_registry(&m_gizmo_manager->command_registry());
 }

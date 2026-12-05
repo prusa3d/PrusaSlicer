@@ -1,14 +1,19 @@
 #include "Slic3r/App/Scene/AbstractCameraGizmo.hpp"
-#include "Slic3r/App/Scene/Plane.hpp"
 #include "Slic3r/App/Scene/CameraHelper.hpp"
+#include "Slic3r/App/Scene/Plane.hpp"
 #include "Slic3r/App/Platform/CommandName.hpp"
 #include "Slic3r/App/UIItemCommand.hpp"
 #include "Slic3r/App/Scene/ClickDetector.hpp"
 #include "Slic3r/Domain/Types.hpp"
+#include "Slic3r/Biz/Scene/SelectionExtents.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/App/Scene/MouseBindingScheme.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfigInteractor.hpp"
+#include "Slic3r/Domain/Bed.hpp"
+#include "Slic3r/Domain/BedInstance.hpp"
+#include "Slic3r/Domain/ConfigContainer.hpp"
+#include "Slic3r/Domain/Project.hpp"
 
 #include <tracy/Tracy.hpp>
 
@@ -76,11 +81,23 @@ void AbstractCameraGizmo::register_commands(Platform::CommandRegistry& registry)
         .register_command(
             std::make_unique<UIItemCommand>(
                 CommandName::LookAtActiveBed,
-                [this]() { center_camera_on_selected_bed(true); },
+                [this]() { center_camera_on_selected_bed(); },
                 UIItemCommandExtraOpts{
                     .keyboard_shortcuts =
                         Platform::KeyboardShortcuts{
                             Platform::KeyboardShortcut{0, Platform::KeyCode::B}
+                        }
+                }
+            )
+        )
+        .register_command(
+            std::make_unique<UIItemCommand>(
+                CommandName::ZoomToSelection,
+                [this]() { zoom_camera_to_selection(); },
+                UIItemCommandExtraOpts{
+                    .keyboard_shortcuts =
+                        Platform::KeyboardShortcuts{
+                            Platform::KeyboardShortcut{0, Platform::KeyCode::Z}
                         }
                 }
             )
@@ -254,15 +271,58 @@ bool AbstractCameraGizmo::pick_plane(double mouse_x, double mouse_y, const Rende
     return false;
 }
 
-void AbstractCameraGizmo::center_camera_on_selected_bed(bool animated)
+void AbstractCameraGizmo::center_camera_on_selected_bed()
 {
+    m_has_custom_rotation_center = false;
     Domain::SelectionId selected_project_id = m_project_interactor.selected_project_id();
     Domain::BedRef selected_bed = m_project_interactor.scene_interactor().bed_selection().last_selected_bed();
-    if (animated)
-        animated_center_camera_on_bed(m_workbench.project(selected_project_id), selected_bed,
-            m_scene_provider.scene().camera_trackball(), m_animation_manager);
-    else
-        center_camera_on_bed(m_workbench.project(selected_project_id), selected_bed, m_scene_provider.scene().camera_trackball());
+    const Domain::Project& project = m_workbench.project(selected_project_id);
+    const Domain::ConfigContainer* config_container = project.find_config_container(selected_bed.config_container_id);
+    DEBUG_ASSERT(config_container != nullptr);
+    const Domain::BedInstance& bed_instance = config_container->find_bed_instance(selected_bed.instance_id);
+    auto& scene = m_scene_provider.scene();
+    auto& trackball = scene.camera_trackball();
+    const Vec3d start_target = trackball.target();
+    center_camera_on_bed(project, selected_bed, trackball);
+
+    const auto& bed = config_container->bed();
+    const auto& bed_aabb = bed.contour_aabb();
+    const Vec3d offset = bed_instance.transformation.get_offset();
+    Eigen::AlignedBox3d bed_bounds;
+    bed_bounds.extend(Vec3d(bed_aabb.min.x() + offset.x(), bed_aabb.min.y() + offset.y(), -0.5));
+    bed_bounds.extend(Vec3d(bed_aabb.max.x() + offset.x(), bed_aabb.max.y() + offset.y(), 0.5));
+    zoom_to_box(scene.camera(), bed_bounds);
+
+    if (!start_target.isApprox(trackball.target())) {
+        trackball.set_target(start_target);
+        animated_center_camera_on_bed(project, selected_bed, trackball, m_animation_manager);
+    }
+}
+
+void AbstractCameraGizmo::zoom_camera_to_selection()
+{
+    const auto selection_extents = m_project_interactor.scene_interactor().selection_bounding_box();
+    if (!selection_extents)
+        return;
+
+    const auto obb = selection_extents->oriented_bounding_box();
+    const Vec3d half_dimensions = obb.dimensions.cwiseMax(Vec3d::Ones()) / 2.0;
+    Eigen::AlignedBox3d bounds;
+    for (int corner = 0; corner < 8; ++corner) {
+        const Vec3d local(
+            (corner & 1) ? half_dimensions.x() : -half_dimensions.x(),
+            (corner & 2) ? half_dimensions.y() : -half_dimensions.y(),
+            (corner & 4) ? half_dimensions.z() : -half_dimensions.z()
+        );
+        bounds.extend(obb.center + obb.rotation * local);
+    }
+
+    auto& scene = m_scene_provider.scene();
+    auto& trackball = scene.camera_trackball();
+    trackball.set_target(obb.center);
+    trackball.synchronize_pivot_with_target();
+    zoom_to_box(scene.camera(), bounds);
+    m_has_custom_rotation_center = true;
 }
 
 GizmoActivationState AbstractCameraGizmo::on_mouse(GizmoEventContext& ctx, bool only_active)
@@ -314,6 +374,13 @@ GizmoActivationState AbstractCameraGizmo::on_mouse(GizmoEventContext& ctx, bool 
         m_state  = pan ? State::Panning : State::Rotating;
         m_last_x = event.x();
         m_last_y = event.y();
+        if (rotate && m_has_custom_rotation_center && m_rotation_center_z) {
+            if (const std::optional<double> z = m_rotation_center_z()) {
+                Vec3d pivot = m_scene_provider.scene().camera_trackball().pivot();
+                pivot.z() = *z;
+                m_scene_provider.scene().camera_trackball().set_pivot(pivot);
+            }
+        }
     } else if (type == Platform::MouseEvent::Type::Move) {
         if (m_state == State::Inactive)
             return GizmoActivationState::Inactive;
@@ -344,8 +411,7 @@ GizmoActivationState AbstractCameraGizmo::on_mouse(GizmoEventContext& ctx, bool 
             if (pick_plane(event.x(), event.y(), ctx.screen_info(), current_mouse_world_pos)
                 && pick_plane(m_last_x, m_last_y, ctx.screen_info(), last_mouse_world_pos))
             {
-                bool shift_down = (ctx.mouse_event().key_modifiers() & Platform::KeyModifiers(Platform::KeyModifier::Shift)) != 0;
-                update_pan(last_mouse_world_pos - current_mouse_world_pos, shift_down);
+                update_pan(last_mouse_world_pos - current_mouse_world_pos);
             } else
                 return GizmoActivationState::Inactive;
         }
@@ -386,7 +452,7 @@ void AbstractCameraGizmo::render_scene(Render::CommandBuffer& cmd_buffer)
 #endif
 
 
-void AbstractCameraGizmo::update_pan(const Vec3d& delta, bool synchronize_cam_pivot)
+void AbstractCameraGizmo::update_pan(const Vec3d& delta)
 {
     auto& scene = m_scene_provider.scene();
     // auto& cam = scene.camera();
@@ -398,8 +464,15 @@ void AbstractCameraGizmo::update_pan(const Vec3d& delta, bool synchronize_cam_pi
     // double dist = trackball.cam_focal_dist();
     // trackball.set_focal_point(trackball.cam_focal() + right * -delta_x * dist + up * delta_y * dist);
     trackball.set_target(trackball.target() + delta);
-    if (synchronize_cam_pivot)
-        trackball.synchronize_pivot_with_target();
+    trackball.synchronize_pivot_with_target();
+    m_has_custom_rotation_center = true;
+    if (m_rotation_center_z) {
+        if (const std::optional<double> z = m_rotation_center_z()) {
+            Vec3d pivot = trackball.pivot();
+            pivot.z() = *z;
+            trackball.set_pivot(pivot);
+        }
+    }
 }
 
 void AbstractCameraGizmo::update_zoom(float wheel_delta_y)
