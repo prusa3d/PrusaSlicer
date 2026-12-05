@@ -25,4 +25,6 @@ void imgui_scenegraph_node_info(const Scene::Node& node);
 void imgui_shortcuts_list(Platform::CommandRegistry& command_registry);
 #endif
 
+void render_camera_bed_hint(bool visible);
+
 } // namespace Slic3r::App

@@ -1306,6 +1306,7 @@ void PlaterRenderModule::render_imgui(Render::CommandBuffer& cmd_buffer)
 
     m_scene_presenter->render_imgui(m_screen_info);
     m_gizmo_manager->render_imgui();
+    render_camera_bed_hint(m_camera_gizmo->has_custom_rotation_center());
 
 #if ENABLED_SHORTCUTS_LIST
     imgui_shortcuts_list(m_command_registry);

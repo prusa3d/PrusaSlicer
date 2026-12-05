@@ -1,15 +1,14 @@
 #include "Slic3r/App/RenderModuleHelper.hpp"
+#include "Slic3r/Biz/I18N/I18N.hpp"
+#include <imgui/imgui.h>
 #if ENABLED_DEBUG_OUTLINE
 #include "Slic3r/App/Scene/Node.hpp"
 #include "Slic3r/Domain/Types.hpp"
 
-#include <imgui/imgui.h>
 #endif // ENABLED_DEBUG_OUTLINE
 
 #if ENABLED_SHORTCUTS_LIST
 #include "Slic3r/App/Platform/CommandRegistry.hpp"
-#include <imgui/imgui.h>
-#include "Slic3r/Biz/I18N/I18N.hpp"
 #endif // ENABLED_DEBUG_OUTLINE
 
 namespace Slic3r::App {
@@ -127,5 +126,25 @@ void imgui_shortcuts_list(Platform::CommandRegistry& command_registry)
     ImGui::End();
 }
 #endif
+
+void render_camera_bed_hint(bool visible)
+{
+    if (!visible)
+        return;
+
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(
+        {viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y},
+        ImGuiCond_Always,
+        {0.5f, 1.0f}
+    );
+    ImGui::SetNextWindowBgAlpha(0.65f);
+    constexpr ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##camera_bed_hint", nullptr, flags))
+        ImGui::TextUnformatted(Biz::_u8L("Press B to show the entire bed").c_str());
+    ImGui::End();
+}
 
 } // namespace Slic3r::App

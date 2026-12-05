@@ -56,6 +56,8 @@ public:
     const libvgcode::Interval& view_enabled_range() const { return m_viewer.view_enabled_range(); }
 
     const libvgcode::Interval& layers_range() const { return m_viewer.layers_range(); }
+    size_t layers_count() const { return m_viewer.layers_count(); }
+    float layer_z(size_t layer_id) const { return m_viewer.layer_z(layer_id); }
     void set_layers_range(libvgcode::Interval::value_type min, libvgcode::Interval::value_type max);
 
 private:
