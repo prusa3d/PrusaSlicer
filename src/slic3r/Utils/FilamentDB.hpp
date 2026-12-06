@@ -9,6 +9,8 @@
 #include <vector>
 #include <functional>
 
+#include "libslic3r/GCode/CalibrationPAPostProcessor.hpp"
+
 namespace Slic3r {
 
 class DynamicPrintConfig;
@@ -53,6 +55,8 @@ struct FilamentCalibration {
     double retract_speed{-1};
     double retract_lift{-1};
     bool   found{false};
+    // The server didn't answer at all, as opposed to answering that it has no calibration.
+    bool   unreachable{false};
 };
 
 // Fetch calibration data for a filament at a specific nozzle diameter.
@@ -62,6 +66,32 @@ FilamentCalibration fetch_filament_calibration(
     const std::string &api_url,
     const std::string &filament_name,
     double nozzle_diameter
+);
+
+// Set what a calibration holds in a filament preset's config: volumetric flow, extrusion
+// multiplier, retraction, and the pressure advance in start_filament_gcode as the command pa_cmd
+// (see apply_pressure_advance_to_start_gcode). Values the calibration lacks stay as they are.
+void apply_filament_calibration(DynamicPrintConfig &config, const FilamentCalibration &cal, PACalibrationCommand pa_cmd);
+
+// A filament's calibration at a nozzle diameter, as fetch_filament_calibration() gets it from a
+// server.
+using FilamentCalibrationSource = std::function<FilamentCalibration(const std::string &filament_name, double nozzle_diameter)>;
+
+// Give the filament preset of each of the given extruders (0-based; every extruder of the edited
+// printer when empty) its calibration at that extruder's nozzle diameter. The bundle of presets
+// from Filament DB leaves the calibration out of a filament calibrated for one nozzle only, so
+// without this such a preset prints with no flow limit and no pressure advance.
+//
+// A preset holds one calibration: one that several extruders share gets it for the nozzle of the
+// first of them, whichever of them are given, so extruders with different nozzles need a preset
+// each. The stored preset changes and, for the preset being edited, its edited copy too, so it
+// doesn't show as modified. Nothing more is asked of a source once it reports unreachable.
+//
+// Returns the names of the presets that got a calibration.
+std::vector<std::string> apply_filament_calibrations(
+    PresetBundle &bundle,
+    const FilamentCalibrationSource &source,
+    const std::vector<int> &extruders = {}
 );
 
 // Detailed result of a sync attempt.

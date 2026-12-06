@@ -12,6 +12,7 @@
 #include <boost/algorithm/string/trim.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/filesystem.hpp>
+#include <algorithm>
 #include <sstream>
 #include <unordered_map>
 
@@ -206,6 +207,7 @@ FilamentCalibration fetch_filament_calibration(
         })
         .on_error([&](std::string body, std::string error, unsigned status) {
             BOOST_LOG_TRIVIAL(debug) << "FilamentDB: Calibration fetch failed: " << error;
+            result.unreachable = status == 0;
         })
         .perform_sync();
 
@@ -240,6 +242,91 @@ FilamentCalibration fetch_filament_calibration(
                             << " MVS=" << result.max_volumetric_speed
                             << " EM=" << result.extrusion_multiplier;
     return result;
+}
+
+void apply_filament_calibration(DynamicPrintConfig &config, const FilamentCalibration &cal, PACalibrationCommand pa_cmd)
+{
+    if (cal.max_volumetric_speed >= 0)
+        config.set_key_value("filament_max_volumetric_speed", new ConfigOptionFloats({cal.max_volumetric_speed}));
+    if (cal.extrusion_multiplier >= 0)
+        config.set_key_value("extrusion_multiplier", new ConfigOptionFloats({cal.extrusion_multiplier}));
+    if (cal.retract_length >= 0)
+        config.set_key_value("filament_retract_length", new ConfigOptionFloatsNullable({cal.retract_length}));
+    if (cal.retract_speed >= 0)
+        config.set_key_value("filament_retract_speed", new ConfigOptionFloatsNullable({cal.retract_speed}));
+    if (cal.retract_lift >= 0)
+        config.set_key_value("filament_retract_lift", new ConfigOptionFloatsNullable({cal.retract_lift}));
+    if (cal.pressure_advance >= 0) {
+        auto *gcode = config.option<ConfigOptionStrings>("start_filament_gcode");
+        if (gcode && !gcode->values.empty())
+            gcode->values[0] = apply_pressure_advance_to_start_gcode(gcode->values[0], pa_cmd, cal.pressure_advance);
+    }
+}
+
+std::vector<std::string> apply_filament_calibrations(
+    PresetBundle &bundle,
+    const FilamentCalibrationSource &source,
+    const std::vector<int> &extruders)
+{
+    const DynamicPrintConfig &printer   = bundle.printers.get_edited_preset().config;
+    const auto               *diameters = printer.option<ConfigOptionFloats>("nozzle_diameter");
+    if (!diameters || diameters->values.empty())
+        return {};
+
+    // The pressure advance command the edited printer understands, chosen as the PA calibration
+    // tools choose it
+    GCodeFlavor flavor = gcfRepRapFirmware;
+    std::string printer_notes;
+    if (const auto *fo = printer.option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor"))
+        flavor = fo->value;
+    if (const auto *no = printer.option<ConfigOptionString>("printer_notes"))
+        printer_notes = no->value;
+    const PACalibrationCommand pa_cmd = select_pa_command(flavor, printer_notes);
+
+    std::vector<int> idxs = extruders;
+    if (idxs.empty())
+        for (size_t i = 0; i < bundle.extruders_filaments.size(); ++i)
+            idxs.push_back(int(i));
+
+    // A preset holds one calibration, whichever extruders share it: that of the first of them,
+    // also when a later one is asked for. Otherwise selecting the preset for a second extruder
+    // with another nozzle would change what the first one prints with.
+    const auto first_extruder_with = [&bundle](const std::string &name) {
+        size_t i = 0;
+        while (bundle.extruders_filaments[i].get_selected_preset_name() != name)
+            ++i;
+        return i;
+    };
+
+    std::vector<std::string> asked;
+    std::vector<std::string> calibrated;
+    for (const int idx : idxs) {
+        if (idx < 0 || size_t(idx) >= bundle.extruders_filaments.size())
+            continue;
+        const std::string name = bundle.extruders_filaments[idx].get_selected_preset_name();
+        if (name.empty() || std::find(asked.begin(), asked.end(), name) != asked.end())
+            continue;
+        const double diameter = diameters->get_at(first_extruder_with(name));
+        if (diameter <= 0)
+            continue;
+        asked.push_back(name);
+
+        const FilamentCalibration cal = source(name, diameter);
+        if (cal.unreachable)
+            break;
+        if (!cal.found)
+            continue;
+
+        // The stored preset, not the edited copy that stands in for the selected one
+        Preset *stored = bundle.filaments.find_preset(name, false, false);
+        if (!stored)
+            continue;
+        apply_filament_calibration(stored->config, cal, pa_cmd);
+        if (Preset &edited = bundle.filaments.get_edited_preset(); edited.name == name)
+            apply_filament_calibration(edited.config, cal, pa_cmd);
+        calibrated.push_back(name);
+    }
+    return calibrated;
 }
 
 // Escape a string for JSON (handles quotes, backslashes, control chars)

@@ -228,6 +228,10 @@ void apply_plan(wxWindow* parent, const std::string& printer_name, const Plan& p
             bundle.extruders_filaments[active].select_filament(fil.get_edited_preset().name);
     }
 
+    // Every extruder, also the ones that keep their preset: a kept preset may have been
+    // calibrated in Filament DB since it was selected
+    apply_filamentdb_calibration();
+
     // Each extruder shows its filament's color: the presets carry the colors. Extruder colors live
     // in the printer preset; through the Printer tab it shows as modified
     bool colours_changed = false;

@@ -631,6 +631,12 @@ public:
 	bool 		supports_printer_technology(const PrinterTechnology tech) const override { return tech == ptSLA; }
 };
 
+// Gives the filament presets of the given extruders (0-based; all of them when empty) their
+// Filament DB calibration for those extruders' nozzles, and shows it in the Filament tab. For
+// when an extruder gets another filament or the printer another nozzle. Does nothing without a
+// Filament DB URL.
+void apply_filamentdb_calibration(const std::vector<int> &extruders = {});
+
 } // GUI
 } // Slic3r
 

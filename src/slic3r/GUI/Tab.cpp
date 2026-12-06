@@ -55,6 +55,7 @@
 #include <wx/settings.h>
 #include <wx/filedlg.h>
 
+#include <boost/algorithm/string/join.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/filesystem.hpp>
@@ -177,7 +178,9 @@ void Tab::create_preset_tab()
 
             // select preset
             std::string preset_name = m_presets_choice->GetString(selection).ToUTF8().data();
-            select_preset(Preset::remove_suffix_modified(preset_name));
+            const bool  selected    = select_preset(Preset::remove_suffix_modified(preset_name));
+            if (auto *filament_tab = dynamic_cast<TabFilament*>(this); selected && filament_tab)
+                apply_filamentdb_calibration({filament_tab->get_active_extruder()});
         }
     });
 
@@ -3849,78 +3852,34 @@ void TabPrinter::build_unregular_pages(bool from_initial_build/* = false*/)
     reload_config();
 }
 
-// this gets executed after preset is loaded and before GUI fields are updated
-// Apply FilamentDB calibration data for the given nozzle diameter to the
-// currently selected filament preset. Updates BOTH the saved preset and
-// the edited copy so PrusaSlicer doesn't flag the values as modified.
-static void apply_filamentdb_calibration(double nozzle_diameter)
+void apply_filamentdb_calibration(const std::vector<int> &extruders)
 {
     try {
-        std::string filamentdb_url = wxGetApp().app_config->get("filamentdb_url");
-        if (filamentdb_url.empty() || nozzle_diameter <= 0)
+        const std::string filamentdb_url = wxGetApp().app_config->get("filamentdb_url");
+        PresetBundle     *bundle         = wxGetApp().preset_bundle;
+        if (filamentdb_url.empty() || !bundle)
             return;
 
-        PresetBundle *bundle = wxGetApp().preset_bundle;
-        if (!bundle)
+        const std::vector<std::string> calibrated = apply_filament_calibrations(
+            *bundle,
+            [&filamentdb_url](const std::string &name, double nozzle_diameter) {
+                return fetch_filament_calibration(filamentdb_url, name, nozzle_diameter);
+            },
+            extruders);
+        if (calibrated.empty())
             return;
 
-        const std::string &filament_name = bundle->filaments.get_edited_preset().name;
-        auto cal = fetch_filament_calibration(filamentdb_url, filament_name, nozzle_diameter);
-        if (!cal.found)
-            return;
-
-        // PA goes into start_filament_gcode with the command the printer being loaded
-        // understands (M572 / M900 K / SET_PRESSURE_ADVANCE), chosen the same way as in the
-        // PA calibration tools.
-        const DynamicPrintConfig &printer_cfg = bundle->printers.get_edited_preset().config;
-        GCodeFlavor               flavor      = gcfRepRapFirmware;
-        std::string               printer_notes;
-        if (const auto *fo = printer_cfg.option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor"))
-            flavor = fo->value;
-        if (const auto *no = printer_cfg.option<ConfigOptionString>("printer_notes"))
-            printer_notes = no->value;
-        const PACalibrationCommand pa_cmd = select_pa_command(flavor, printer_notes);
-
-        // Helper: apply a calibration value to a DynamicPrintConfig
-        auto apply_cal = [&](DynamicPrintConfig &cfg) {
-            if (cal.max_volumetric_speed >= 0)
-                cfg.set_key_value("filament_max_volumetric_speed",
-                    new ConfigOptionFloats({cal.max_volumetric_speed}));
-            if (cal.extrusion_multiplier >= 0)
-                cfg.set_key_value("extrusion_multiplier",
-                    new ConfigOptionFloats({cal.extrusion_multiplier}));
-            if (cal.retract_length >= 0)
-                cfg.set_key_value("filament_retract_length",
-                    new ConfigOptionFloatsNullable({cal.retract_length}));
-            if (cal.retract_speed >= 0)
-                cfg.set_key_value("filament_retract_speed",
-                    new ConfigOptionFloatsNullable({cal.retract_speed}));
-            if (cal.retract_lift >= 0)
-                cfg.set_key_value("filament_retract_lift",
-                    new ConfigOptionFloatsNullable({cal.retract_lift}));
-            if (cal.pressure_advance >= 0) {
-                auto *gcode_opt = cfg.option<ConfigOptionStrings>("start_filament_gcode");
-                if (gcode_opt && !gcode_opt->values.empty())
-                    gcode_opt->values[0] = apply_pressure_advance_to_start_gcode(
-                        gcode_opt->values[0], pa_cmd, cal.pressure_advance);
-            }
-        };
-
-        // Apply to the saved preset AND the edited copy so no dirty flag
-        apply_cal(bundle->filaments.get_selected_preset().config);
-        apply_cal(bundle->filaments.get_edited_preset().config);
-
-        // Reload filament tab to reflect changes
+        // The Filament tab shows its preset's calibrated values
         if (auto *tab = wxGetApp().get_tab(Preset::TYPE_FILAMENT))
             tab->reload_config();
 
-        BOOST_LOG_TRIVIAL(info) << "FilamentDB: Applied calibration for '"
-                                << filament_name << "' @ " << nozzle_diameter << "mm nozzle";
+        BOOST_LOG_TRIVIAL(info) << "FilamentDB: Applied calibration to " << boost::algorithm::join(calibrated, ", ");
     } catch (const std::exception &ex) {
         BOOST_LOG_TRIVIAL(warning) << "FilamentDB auto-adjust failed: " << ex.what();
     }
 }
 
+// this gets executed after preset is loaded and before GUI fields are updated
 void TabPrinter::on_preset_loaded()
 {
     // update the extruders count field
@@ -3929,8 +3888,8 @@ void TabPrinter::on_preset_loaded()
     // update the GUI field according to the number of nozzle diameters supplied
     extruders_count_changed(extruders_count);
 
-    // Auto-adjust filament settings from FilamentDB calibration data
-    apply_filamentdb_calibration(nozzle_diameter->values[0]);
+    // Each extruder's filament gets its Filament DB calibration for the nozzle it now has
+    apply_filamentdb_calibration();
 }
 
 void TabPrinter::update_pages()
