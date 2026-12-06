@@ -21,6 +21,8 @@ jobs:
       SCCACHE_CACHE_SIZE: 2G
       MACOSX_DEPLOYMENT_TARGET: "14.0"
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      CMAKE_VERSION: "4.0.3"
+      CMAKE_SHA256: 4e85de4daf1c3e82d7dc6b8ba5683972944b466343aeb9c327a742437bb3ce9a
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,7 +37,24 @@ jobs:
           echo "Build ID: $BUILD_ID"
 
       - name: Install system dependencies
-        run: brew install automake cmake git gettext libtool texinfo m4 zlib
+        run: brew install automake git gettext libtool texinfo m4 zlib
+
+      # The runner image and Homebrew carry only the newest CMake, and the deps are built from
+      # scratch whenever their cache has expired. Boost 1.83 doesn't configure with CMake 4.5
+      # ("source_group ... is not a prefix of file"), so build with a fixed CMake.
+      - name: Install CMake
+        run: |
+          archive="cmake-${CMAKE_VERSION}-macos-universal"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/$archive.tar.gz" \
+            "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/$archive.tar.gz"
+          echo "${CMAKE_SHA256}  $RUNNER_TEMP/$archive.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$archive/CMake.app/Contents/bin" >> "$GITHUB_PATH"
+
+      - name: Check the CMake version
+        run: |
+          cmake --version
+          cmake --version | head -1 | grep -qx "cmake version ${CMAKE_VERSION}"
 
       - name: Get SDK version for cache key
         id: sdk
