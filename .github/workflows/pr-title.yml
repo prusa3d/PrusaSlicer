@@ -1,0 +1,54 @@
+name: PR title
+
+# Pull requests are squash-merged under their title, and the titles merged since the last release
+# decide the next version number (.github/CONTRIBUTING.md). So a title has to say what kind of
+# change it is, as a Conventional Commits subject.
+
+on:
+  pull_request:
+    # synchronize: a push makes a new head commit, which needs the check again
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          # From the environment, never pasted into the script: anyone can write a title
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|perf|refactor|docs|test|build|ci|chore|revert'
+          pattern="^(${types})(\([a-z0-9][a-z0-9._/-]*\))?(!)?: [^[:space:]].*[^.[:space:]]$"
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            {
+              echo "The title doesn't fit \`type(scope): Subject\`:"
+              echo
+              echo "    $TITLE"
+              echo
+              echo "- type: one of ${types//|/, }"
+              echo "- scope: optional, lowercase, in parentheses"
+              echo "- \`!\` before the colon for a breaking change"
+              echo "- a colon and one space, then the subject, without a period at the end"
+              echo
+              echo "For example \`fix(filamentdb): Apply calibration to every extruder's filament\`."
+              echo "See \"Pull request titles and version numbers\" in .github/CONTRIBUTING.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=PR title::\"$TITLE\" doesn't fit \"type(scope): Subject\"; see .github/CONTRIBUTING.md"
+            exit 1
+          fi
+          if [[ -n "${BASH_REMATCH[3]}" ]]; then
+            step='a major version step (breaking change)'
+          elif [[ "${BASH_REMATCH[1]}" == feat ]]; then
+            step='a minor version step'
+          else
+            step='a patch version step at most'
+          fi
+          echo "\`${BASH_REMATCH[1]}\`: asks for ${step} in the next release." >> "$GITHUB_STEP_SUMMARY"

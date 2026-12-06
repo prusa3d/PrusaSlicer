@@ -19,3 +19,31 @@ Please make sure only to include one issue per report. If you encounter multiple
 
 Simon Tatham has written an excellent on article on [How to Report Bugs Effectively](http://www.chiark.greenend.org.uk/~sgtatham/bugs.html) which is well worth reading, although it is not specific to PrusaSlicer.
 
+
+## Pull request titles and version numbers (Filament Edition)
+
+Pull requests are squash-merged, so a pull request's title becomes its commit on `master`, and the titles merged since the last release decide the next version number. Titles follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+    type(scope): Subject
+
+* `type` is one of:
+    * `feat`: something a user can newly do, or that now works differently
+    * `fix`: something that didn't work as intended
+    * `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert`
+* `scope` is optional: the area in lowercase, such as `printer-sync`, `filamentdb`, `calibration`, `gui` or `macos`.
+* `Subject` says what the change does, in the imperative, without a period at the end.
+* `!` before the colon marks a breaking change: `feat(presets)!: Store filament presets per nozzle`.
+
+The **PR title** check fails on a title that doesn't fit.
+
+The Filament Edition number (`1.17.6` in `PrusaSlicer-2.9.7-Filament-Edition-1.17.6`) follows [Semantic Versioning](https://semver.org/), whatever PrusaSlicer release it is based on. A release takes the largest step that any pull request merged since the last release asks for:
+
+| Merged since the last release | Step | From 1.17.6 |
+|---|---|---|
+| A breaking change (`!`): projects, presets or settings from the last release no longer work as they did unless the user acts | major | 2.0.0 |
+| A `feat`, which includes porting a new PrusaSlicer release (`feat(upstream): Port PrusaSlicer 2.9.8`) | minor | 1.18.0 |
+| Only `fix`, `perf` and the other types | patch | 1.17.7 |
+
+Changes of the types `docs`, `test`, `build`, `ci` and `chore` alone don't need a release.
+
+The pull request that sets the number changes only `version.inc` and is titled `chore(release): Bump version to Filament-Edition-X.Y.Z`. The release is tagged `vX.Y.Z-filament-edition` on its merge commit.
