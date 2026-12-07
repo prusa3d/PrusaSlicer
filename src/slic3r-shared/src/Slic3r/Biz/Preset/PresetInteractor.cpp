@@ -2210,6 +2210,7 @@ void PresetInteractor::fill_config_container_with_selected_preset(
         resize_tool_dependant_presets(hw_config, selected_preset.tools);
         resize_tool_dependant_presets(hw_config, selected_preset.materials);
         resize_tool_dependant_presets(hw_config, selected_preset.material_matdb_uuids);
+        selected_preset.resize_enabled_extruders(hw_config.material_slot_count());
 
         // Set transferred values after switch to new selected preset
         process_operation_from_unsaved_changes(selected_preset, PresetDiffOperation::Transfer, bag, kind);
@@ -3556,6 +3557,19 @@ void PresetInteractor::set_material_matdb_uuid(size_t material_index, const std:
             );
         }
     );
+}
+
+void PresetInteractor::set_enabled_extruders(std::vector<bool> enabled, bool user)
+{
+    ASSERT(std::ranges::any_of(enabled, std::identity{}));
+    mutable_selected_printer_preset().enabled_extruders = std::move(enabled);
+    const auto cc_id = m_project_contexts.at(m_selected_project_id).selected_config_container_id;
+    invoke_listeners<IPresetChangedListener>(
+        [&](auto* l) { l->on_enabled_extruders_changed(m_selected_project_id, cc_id); }
+    );
+    if (user) {
+        m_backup_store.invalidate_backup(m_selected_project_id);
+    }
 }
 
 bool PresetInteractor::change_hw_config_and_validate(

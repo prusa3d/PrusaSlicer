@@ -17,6 +17,7 @@ struct SelectedPresetMetadata
     EvaluatedPresetMetadatas tools;
     EvaluatedPresetMetadatas materials;
     MatDbUuids material_matdb_uuids;
+    std::vector<bool> enabled_extruders;
 };
 
 struct SelectedPreset
@@ -27,6 +28,8 @@ struct SelectedPreset
     std::vector<EvaluatedToolPrintPreset::Preset> tools;
     std::vector<EvaluatedMaterialPreset::Preset> materials;
     MatDbUuids material_matdb_uuids;
+    /// Enabled material slots; empty means the default, only the first one.
+    std::vector<bool> enabled_extruders;
     MacroOverridesMap macro_overrides;
 
     PrinterTechnology technology() const
@@ -41,6 +44,10 @@ struct SelectedPreset
 
     void set_material_matdb_uuid(size_t slot_index, std::string_view material_matdb_uuid);
     std::string_view material_matdb_uuid(size_t slot_index) const;
+
+    bool is_extruder_enabled(size_t slot_index) const;
+    /// @brief Fits the enabled extruders to @p slot_count, keeping at least one enabled.
+    void resize_enabled_extruders(size_t slot_count);
 
     static SelectedPreset make(const SelectedPresetMetadata& metadata, const ConfigPack& config);
     SelectedPresetMetadata metadata() const;

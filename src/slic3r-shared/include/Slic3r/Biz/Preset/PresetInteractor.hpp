@@ -399,6 +399,13 @@ public:
 
     void set_material_matdb_uuid(size_t material_index, const std::string& uuid);
 
+    /**
+     * @brief Sets which material slots are enabled, at least one has to be.
+     * @param user - set this to true if action came from user (e.g. clicking a button)
+     * so this would invalidate Project in a BackupStore
+     */
+    void set_enabled_extruders(std::vector<bool> enabled, bool user = false);
+
     using ConfigItemModifyFn = std::function<void(Domain::ConfigItem&)>;
 
     void set_preset_value(

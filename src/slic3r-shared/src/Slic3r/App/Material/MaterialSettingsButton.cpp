@@ -2,6 +2,7 @@
 
 #include "Slic3r/App/StatusIndicator.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
+#include "Slic3r/App/Yoga/ToggleButton.hpp"
 #include "Slic3r/App/Yoga/ColorPickerButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/ButtonGroup.hpp"
@@ -23,6 +24,7 @@ MaterialSettingsButton::MaterialSettingsButton(
     std::weak_ptr<ButtonGroup> button_group,
     FnIndexClicked on_cog_clicked,
     FnIndexClicked on_nozzle_clicked,
+    FnEnabledChanged on_enabled_changed,
     Biz::ProjectInteractor& project_interactor
 ) :
     RectangleButton(),
@@ -35,6 +37,7 @@ MaterialSettingsButton::MaterialSettingsButton(
     m_button_group(button_group),
     m_on_cog_clicked(on_cog_clicked),
     m_on_nozzle_clicked(on_nozzle_clicked),
+    m_on_enabled_changed(on_enabled_changed),
     m_project_interactor(project_interactor)
 {
     set_object_name("MaterialSettingsButton");
@@ -48,6 +51,13 @@ MaterialSettingsButton::MaterialSettingsButton(
 
     // invalidate vertical padding to use whole button height for separators
     set_content_padding({5_fpx, 0.f, 0.f, 0.f});
+
+    m_enabled_toggle = emplace_back<ToggleButton>();
+    m_enabled_toggle->set_object_name("ExtruderEnabledToggle");
+    m_enabled_toggle->set_self_align(YGAlignCenter);
+    m_enabled_toggle->set_visible(false);
+    m_enabled_toggle->callbacks().checked_changed = [this](bool checked)
+    { m_on_enabled_changed(m_index, checked); };
 
     Text* text_index = emplace_back<Text>(std::to_string(index + 1));
     text_index->set_self_align(YGAlignCenter);
@@ -135,6 +145,10 @@ MaterialSettingsButton::MaterialSettingsButton(
 
     on_data_update();
 
+    const bool enabled =
+        project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(index);
+    set_extruder_state(false, enabled, enabled);
+
     m_button_group.lock()->insert_button(this);
 
     project_interactor.preset_interactor().add_listener<Preset::IPresetChangedListener>(this);
@@ -145,6 +159,14 @@ MaterialSettingsButton::~MaterialSettingsButton()
     if (!m_button_group.expired()) {
         m_button_group.lock()->remove_button(this);
     }
+}
+
+void MaterialSettingsButton::set_extruder_state(bool editing, bool enabled, bool locked)
+{
+    m_enabled_toggle->set_visible(editing);
+    m_enabled_toggle->set_checked(enabled);
+    m_enabled_toggle->set_enabled(!locked);
+    set_visible(editing || enabled);
 }
 
 void MaterialSettingsButton::set_color(const ImColor& color)

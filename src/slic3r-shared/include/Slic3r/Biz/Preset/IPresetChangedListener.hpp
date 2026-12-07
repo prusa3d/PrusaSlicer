@@ -51,6 +51,12 @@ public:
     )
     {}
 
+    virtual void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    )
+    {}
+
     /**
      * @brief Called whenever the preset bundle gets reloaded with one or more project loaded.
      */

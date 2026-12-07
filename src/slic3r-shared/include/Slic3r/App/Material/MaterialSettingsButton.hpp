@@ -19,6 +19,7 @@ namespace Slic3r::App::Yoga {
 class Text;
 class ColorPickerButton;
 class ButtonGroup;
+class ToggleButton;
 } // namespace Slic3r::App::Yoga
 
 namespace Slic3r::App {
@@ -34,16 +35,24 @@ class MaterialSettingsButton :
     public Biz::PhysicalPrinter::IPhysicalPrinterChangedListener
 {
 public:
-    using FnIndexClicked = std::function<void(size_t)>;
+    using FnIndexClicked   = std::function<void(size_t)>;
+    using FnEnabledChanged = std::function<void(size_t index, bool enabled)>;
     MaterialSettingsButton(
         size_t index,
         const Biz::Preset::PresetItemObservableList& state,
         std::weak_ptr<Yoga::ButtonGroup> button_group,
         FnIndexClicked on_cog_clicked,
         FnIndexClicked on_nozzle_clicked,
+        FnEnabledChanged on_enabled_changed,
         Biz::ProjectInteractor& project_interactor
     );
     ~MaterialSettingsButton();
+
+    /**
+     * @brief Shows the enable toggle while @p editing, otherwise hides the row of a disabled
+     * extruder. A @p locked toggle cannot be changed.
+     */
+    void set_extruder_state(bool editing, bool enabled, bool locked);
 
     void on_list_selection_changed(Domain::SelectionId new_selection) override;
 
@@ -106,6 +115,7 @@ private:
         MaterialSettingsButton>
         m_physical_printer_changed_listener_scope;
 
+    Yoga::ToggleButton* m_enabled_toggle{nullptr};
     Yoga::ColorPickerButton* m_color_marker{nullptr};
     Yoga::Text* m_spool_name{nullptr};
     Yoga::Text* m_material_name{nullptr};
@@ -116,6 +126,7 @@ private:
     std::weak_ptr<Yoga::ButtonGroup> m_button_group;
     FnIndexClicked m_on_cog_clicked;
     FnIndexClicked m_on_nozzle_clicked;
+    FnEnabledChanged m_on_enabled_changed;
     Biz::ProjectInteractor& m_project_interactor;
 
     std::string m_material_preset_name{};

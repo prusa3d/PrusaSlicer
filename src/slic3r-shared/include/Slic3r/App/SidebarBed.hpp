@@ -72,6 +72,14 @@ public:
         Domain::SelectionId config_container_id,
         Biz::Preset::PresetItemType type
     ) override;
+    void on_config_container_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
     void on_preset_bundles_reloaded() override;
 
     void on_selected_physical_printer_changed() override;
@@ -88,6 +96,8 @@ private:
     void update_color_mix_visibility();
     void update_purging_volumes_button_visibility();
     void update_printer_button();
+    /// @brief Switches the extruder rows between show and edit mode, dropping unconfirmed edits.
+    void set_extruders_editing(bool editing);
 
 private:
     using PresetComboBox = Yoga::ComboBoxListViewSelection<Biz::Preset::PresetItem>;
@@ -98,6 +108,7 @@ private:
         std::weak_ptr<Yoga::ButtonGroup>,
         MaterialSettingsButton::FnIndexClicked,
         MaterialSettingsButton::FnIndexClicked,
+        MaterialSettingsButton::FnEnabledChanged,
         Biz::ProjectInteractor&>;
     using MaterialListView = Yoga::ListView<
         MaterialSettingsButton,
@@ -126,6 +137,9 @@ private:
     Yoga::LayoutButton* m_purging_volumes_button{nullptr};
 
     MaterialListView* m_list_view{nullptr};
+    Yoga::LayoutButton* m_edit_extruders_button{nullptr};
+    Yoga::LayoutButton* m_confirm_extruders_button{nullptr};
+    std::vector<bool> m_edited_extruders;
     PrinterSettingsDialog* m_printer_settings_dialog{nullptr};
     PrinterAdvancedSettingsDialog* m_advanced_dialog{nullptr};
     PrinterAddDialog* m_printer_add_dialog{nullptr};

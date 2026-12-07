@@ -1121,3 +1121,131 @@ TEST_CASE_METHOD(
     CHECK(matdb.result().at(0).is_loaded);
     CHECK(uuid_at(1) != loaded);
 }
+
+namespace {
+
+struct EnabledExtrudersFixture :
+    public PhysicalPrinterFromProjectFixture,
+    public Slic3r::Biz::Preset::IPresetChangedListener
+{
+    EnabledExtrudersFixture()
+    {
+        REQUIRE(current_hw_config().material_slot_count() == 1);
+        single_slot_id = current_hw_config().id;
+
+        const auto& items = presets().printer_configs().items();
+        for (size_t i = 0, n = items.size(); i < n && multi_slot_id.empty(); ++i) {
+            const auto& hw_config =
+                workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+            if (hw_config.material_slot_count() > 1
+                && !std::ranges::empty(presets().get_printer_presets(hw_config.id)))
+            {
+                multi_slot_id = hw_config.id;
+            }
+        }
+        REQUIRE_FALSE(multi_slot_id.empty());
+        presets().select_printer_config(multi_slot_id);
+        presets().add_listener<Slic3r::Biz::Preset::IPresetChangedListener>(this);
+    }
+
+    ~EnabledExtrudersFixture()
+    {
+        presets().remove_listener<Slic3r::Biz::Preset::IPresetChangedListener>(this);
+    }
+
+    void on_enabled_extruders_changed(SelectionId, SelectionId) override
+    {
+        ++change_count;
+    }
+
+    Slic3r::Biz::Preset::PresetInteractor& presets()
+    {
+        return project_interactor->preset_interactor();
+    }
+
+    const Slic3r::Domain::Preset::SelectedPreset& selected_preset()
+    {
+        return selected_config_container().selected_preset();
+    }
+
+    /// Only the second extruder enabled.
+    std::vector<bool> second_only()
+    {
+        std::vector<bool> enabled(selected_preset().materials.size());
+        enabled.at(1) = true;
+        return enabled;
+    }
+
+    std::string single_slot_id;
+    std::string multi_slot_id;
+    size_t change_count{0};
+};
+
+} // namespace
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Only the first extruder is enabled by default",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    CHECK(selected_preset().is_extruder_enabled(0));
+    for (size_t slot = 1; slot < selected_preset().materials.size(); ++slot) {
+        CHECK_FALSE(selected_preset().is_extruder_enabled(slot));
+    }
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Setting enabled extruders notifies the listeners",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().set_enabled_extruders(second_only());
+
+    CHECK(change_count == 1);
+    CHECK_FALSE(selected_preset().is_extruder_enabled(0));
+    CHECK(selected_preset().is_extruder_enabled(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Enabled extruders survive a 3MF round trip",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().select_printer_config(single_slot_id);
+
+    SECTION("set by the user")
+    {
+        presets().set_enabled_extruders({true});
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true});
+    }
+
+    SECTION("project without them gets the default")
+    {
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders.empty());
+        CHECK(selected_preset().is_extruder_enabled(0));
+    }
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Printer with fewer extruders keeps one enabled",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().set_enabled_extruders(second_only());
+
+    presets().select_printer_config(single_slot_id);
+    CHECK(selected_preset().is_extruder_enabled(0));
+
+    presets().select_printer_config(multi_slot_id);
+    CHECK(selected_preset().is_extruder_enabled(0));
+    CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+}

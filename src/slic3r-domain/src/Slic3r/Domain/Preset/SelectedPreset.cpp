@@ -1,5 +1,8 @@
 #include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 
+#include <algorithm>
+#include <functional>
+
 namespace Slic3r::Domain::Preset {
 std::string SelectedPreset::bed_model() const
 {
@@ -62,6 +65,22 @@ std::string_view SelectedPreset::material_matdb_uuid(size_t slot_index) const
     return material_matdb_uuids.at(slot_index);
 }
 
+bool SelectedPreset::is_extruder_enabled(size_t slot_index) const
+{
+    if (enabled_extruders.empty()) {
+        return slot_index == 0;
+    }
+    return slot_index < enabled_extruders.size() && enabled_extruders[slot_index];
+}
+
+void SelectedPreset::resize_enabled_extruders(size_t slot_count)
+{
+    enabled_extruders.resize(slot_count);
+    if (std::ranges::none_of(enabled_extruders, std::identity{})) {
+        enabled_extruders.clear();
+    }
+}
+
 SelectedPreset SelectedPreset::make(const SelectedPresetMetadata& metadata, const ConfigPack& config)
 {
     return std::visit(
@@ -106,6 +125,8 @@ SelectedPreset SelectedPreset::make(const SelectedPresetMetadata& metadata, cons
                 }
 
                 ret.material_matdb_uuids = metadata.material_matdb_uuids;
+                ret.enabled_extruders    = metadata.enabled_extruders;
+                ret.resize_enabled_extruders(ret.materials.size());
 
                 return ret;
             },
@@ -140,11 +161,12 @@ SelectedPreset SelectedPreset::make(const SelectedPresetMetadata& metadata, cons
 
 SelectedPresetMetadata SelectedPreset::metadata() const
 {
-    SelectedPresetMetadata ret {
-        .hw_config = hw_config,
-        .printer = printer.metadata(),
-        .print = print.metadata(),
-        .material_matdb_uuids = material_matdb_uuids
+    SelectedPresetMetadata ret{
+        .hw_config            = hw_config,
+        .printer              = printer.metadata(),
+        .print                = print.metadata(),
+        .material_matdb_uuids = material_matdb_uuids,
+        .enabled_extruders    = enabled_extruders
     };
 
     for (const auto& tool : tools)
