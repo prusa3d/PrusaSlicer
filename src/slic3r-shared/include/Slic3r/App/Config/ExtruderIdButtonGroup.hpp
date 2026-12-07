@@ -110,7 +110,7 @@ public:
 
     /**
      * @return True if the extruder id passed to the last set_selected_extruder() call exceeds
-     * the current tool count (no button is checked in that case).
+     * the current tool count or is disabled (no button is checked in that case).
      */
     bool is_selected_extruder_out_of_range() const;
 
@@ -127,6 +127,7 @@ private:
         Biz::Preset::PresetItemObservableList,
         ExtruderButtonListViewFactory>;
 
+    Biz::ProjectInteractor& m_project_interactor;
     bool m_auto_enabled{false};
 
     std::shared_ptr<Yoga::ButtonGroup> m_button_group;

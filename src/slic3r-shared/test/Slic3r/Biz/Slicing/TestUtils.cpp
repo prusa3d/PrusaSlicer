@@ -79,6 +79,8 @@ ModelOnBed::ModelOnBed(Domain::Model&& model, ConfigPack&& input_config)
         auto config_fdm{std::get<Domain::ConfigPackFDM>(this->config)};
         preset_metadata.hw_config =
             create_dummy_hw_config(config_fdm.tool.size(), 0.4, Domain::PrinterTechnology::FFF);
+        preset_metadata.enabled_extruders
+            .assign(preset_metadata.hw_config.material_slot_count(), true);
     } else if (std::holds_alternative<Domain::ConfigPackSLA>(this->config)) {
         preset_metadata.hw_config =create_dummy_hw_config(0, 0.0, Domain::PrinterTechnology::SLA);
     } else {

@@ -125,6 +125,7 @@ void ExtruderIdButton::update_color_from_slots(const std::vector<Domain::ColorRG
 
 ExtruderIdButtonGroup::
     ExtruderIdButtonGroup(Biz::ProjectInteractor& project_interactor, bool auto_enabled) :
+    m_project_interactor(project_interactor),
     m_auto_enabled(auto_enabled),
     m_button_group(std::make_shared<Yoga::ButtonGroup>())
 {
@@ -154,7 +155,11 @@ ExtruderIdButtonGroup::
 void ExtruderIdButtonGroup::set_selected_extruder(int extruder_id)
 {
     m_selected_extruder_out_of_range =
-        extruder_id > static_cast<int>(m_list_view->list_item_count());
+        extruder_id > static_cast<int>(m_list_view->list_item_count())
+        || (extruder_id > 0
+            && !m_project_interactor.preset_interactor()
+                    .selected_printer_preset()
+                    .is_extruder_enabled(extruder_id - 1));
     if (extruder_id == 0) {
         if (m_auto_enabled) {
             m_auto_button->set_checked(true);

@@ -17,7 +17,10 @@ namespace Slic3r::App {
 
 class Navigator;
 
-class ExtruderOptionRow : public Biz::DataObserver<Biz::PrintToolItem>, public Yoga::Item
+class ExtruderOptionRow :
+    public Biz::DataObserver<Biz::PrintToolItem>,
+    public Yoga::Item,
+    public Biz::Preset::IPresetChangedListener
 {
 public:
     ExtruderOptionRow(
@@ -27,11 +30,21 @@ public:
         Biz::ProjectInteractor& project_interactor
     );
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
 protected:
     void on_data_update() override;
 
 private:
     Biz::IConfigBoxSetter& m_cb_setter;
+    Biz::ListenerScope<
+        Biz::Preset::IPresetChangedListener,
+        Biz::Preset::PresetInteractor,
+        ExtruderOptionRow>
+        m_preset_changed_listener_scope;
 
     Yoga::Text* m_name{nullptr};
     ExtruderIdButtonGroup* m_value{nullptr};

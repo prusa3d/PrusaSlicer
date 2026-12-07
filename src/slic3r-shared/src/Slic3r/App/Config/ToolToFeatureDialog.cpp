@@ -50,7 +50,8 @@ ExtruderOptionRow::ExtruderOptionRow(
     Biz::ProjectInteractor& project_interactor
 ) :
     Biz::DataObserver<Biz::PrintToolItem>(index, data),
-    m_cb_setter(cb_setter)
+    m_cb_setter(cb_setter),
+    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
     set_object_name("ExtruderOption");
     set_orientation(Orientation::Vertical);
@@ -81,6 +82,11 @@ ExtruderOptionRow::ExtruderOptionRow(
         }
     };
 
+    on_data_update();
+}
+
+void ExtruderOptionRow::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
     on_data_update();
 }
 

@@ -125,13 +125,6 @@ void Print::clear()
 
 using Domain::FullConfigFDMPtr;
 
-// Extruders are indexed from 1.
-bool in_range(const Domain::ConfigItem& extruder_item, int min, int max)
-{
-    const int extruder{extruder_item.get<int>()};
-    return min <= extruder && extruder <= max;
-}
-
 static std::optional<Biz::Slicing::Error>
 check_extruder_offset(const Domain::Model& model, const Domain::ConfigPackFDM& config) {
     const size_t tool_count{config.tool.size()};
@@ -229,18 +222,36 @@ static void check_virtual_extruder_roles(
 static std::optional<Biz::Slicing::Error> check_extruders(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    const std::vector<bool>& enabled_extruders
 )
 {
     const int slot_count{static_cast<int>(hw_config.material_slot_count())};
 
+    // Extruders are indexed from 1, 0 stands for the default one.
+    const auto is_enabled = [&](const unsigned int extruder)
+    {
+        return extruder == 0
+            || (enabled_extruders.empty() ?
+                    extruder == 1 :
+                    extruder <= enabled_extruders.size() && enabled_extruders[extruder - 1]);
+    };
+    const auto in_range = [&](const ConfigItem& extruder_item, const int min, const int max)
+    {
+        const int extruder{extruder_item.get<int>()};
+        return min <= extruder && extruder <= max && is_enabled(extruder);
+    };
+
     const auto accepts_extruder = [&](const ConfigItem& item, const int min_value)
     {
+        const auto extruder{static_cast<unsigned int>(item.get<int>())};
         return in_range(item, min_value, slot_count)
-            || is_virtual_extruder(
-                   static_cast<unsigned int>(item.get<int>()),
-                   config.virtual_extruders
-            );
+            || (is_virtual_extruder(extruder, config.virtual_extruders)
+                && std::ranges::all_of(
+                    Biz::Algorithms::VirtualExtruder::
+                        expand_virtual_extruders_1based({extruder}, config.virtual_extruders),
+                    is_enabled
+                ));
     };
 
     std::vector<std::string> result;
@@ -361,7 +372,8 @@ check_virtual_extruders(const ConfigPackFDM& config, const HwPrinterConfig& hw_c
 std::vector<Biz::Slicing::Error> validate_input(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    const std::vector<bool>& enabled_extruders
 )
 {
     using Biz::Slicing::Error;
@@ -388,7 +400,7 @@ std::vector<Biz::Slicing::Error> validate_input(
             errors.push_back(std::move(*error));
         }
 
-        if (auto error{check_extruders(model, config, hw_config)}) {
+        if (auto error{check_extruders(model, config, hw_config, enabled_extruders)}) {
             errors.push_back(std::move(*error));
         }
     }
@@ -468,7 +480,7 @@ Biz::Slicing::UpdateResult Print::update(
                     get_extruder_candidates(model, config_fdm, bed, config_fdm.virtual_extruders)};
 
         std::vector<Biz::Slicing::Error> errors{
-            validate_input(model, config_fdm, metadata.hw_config)
+            validate_input(model, config_fdm, metadata.hw_config, metadata.enabled_extruders)
         };
         if (!errors.empty()) {
             m_invalid = true;
