@@ -1475,6 +1475,12 @@ void PlaterRenderModule::on_preset_selection_changed(
     this->update_toolbar_visibility();
 }
 
+void PlaterRenderModule::
+    on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    this->update_toolbar_visibility();
+}
+
 void PlaterRenderModule::close_all_menus()
 {
     for (Yoga::Menu* menu :

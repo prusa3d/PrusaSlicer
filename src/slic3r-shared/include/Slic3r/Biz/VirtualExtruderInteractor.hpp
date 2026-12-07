@@ -34,6 +34,16 @@ public:
     ) const;
 
     /**
+     * @brief Tells whether the 1-based extruder is enabled. A virtual extruder is enabled when
+     * all the extruders it mixes are.
+     */
+    bool is_extruder_enabled(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        unsigned int extruder_id
+    ) const;
+
+    /**
      * @brief Replaces the whole virtual extruder list of a printer group.
      *
      * Normalizes the input, then runs the structural checks (unique ids, id inside the

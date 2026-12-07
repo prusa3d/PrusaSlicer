@@ -409,12 +409,21 @@ void ComboBox::set_current_index(int current_index)
 
 int ComboBox::wheel_index(int step) const
 {
-    const int last = static_cast<int>(m_items.size()) - 1;
+    const int last           = static_cast<int>(m_items.size()) - 1;
+    const auto skip_disabled = [&](int index)
+    {
+        while (index >= 0 && index <= last && !item_enabled(index)) {
+            index += step;
+        }
+        return index <= last ? index : -1;
+    };
     if (overridden()) {
-        return step > 0 ? 0 : last;
+        return skip_disabled(step > 0 ? 0 : last);
     }
     if (!m_current_number) {
-        return m_current_index >= 0 ? std::clamp(m_current_index + step, 0, last) : -1;
+        return m_current_index >= 0 ?
+            skip_disabled(std::clamp(m_current_index + step, 0, last)) :
+            -1;
     }
 
     const auto distance = [&](double number)
@@ -426,6 +435,11 @@ int ComboBox::wheel_index(int step) const
     return nearest != m_item_numbers.end() && std::isfinite(distance(*nearest)) ?
         static_cast<int>(nearest - m_item_numbers.begin()) :
         -1;
+}
+
+bool ComboBox::item_enabled(int index) const
+{
+    return !m_item_factory || m_item_factory(index)->enabled();
 }
 
 bool ComboBox::overridden() const

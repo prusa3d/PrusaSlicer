@@ -38,7 +38,8 @@ protected:
 class ExtruderIdButton :
     public Biz::DataObserver<Biz::Preset::PresetItemObservableList>,
     public TransparentLabeledButton,
-    public Biz::IColorsChangedListener
+    public Biz::IColorsChangedListener,
+    public Biz::Preset::IPresetChangedListener
 {
 public:
     ExtruderIdButton(
@@ -60,6 +61,14 @@ public:
         const std::vector<Domain::ColorRGB>& colors
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
+protected:
+    void on_data_update() override;
+
 private:
 
     void update_color_from_slots(const std::vector<Domain::ColorRGB>& colors);
@@ -69,6 +78,11 @@ private:
 
     Biz::ListenerScope<Biz::IColorsChangedListener, Biz::ProjectSettingsInteractor, ExtruderIdButton>
         m_colors_changed_listener_scope;
+    Biz::ListenerScope<
+        Biz::Preset::IPresetChangedListener,
+        Biz::Preset::PresetInteractor,
+        ExtruderIdButton>
+        m_preset_changed_listener_scope;
 };
 
 /**

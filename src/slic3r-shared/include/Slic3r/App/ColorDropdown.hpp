@@ -68,6 +68,11 @@ public:
         Domain::SelectionId config_container_id
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
 protected:
     void reload();
 private:

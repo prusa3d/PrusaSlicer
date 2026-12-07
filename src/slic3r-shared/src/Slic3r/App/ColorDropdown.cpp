@@ -159,6 +159,16 @@ void ColorDropdown::
     this->reload_items();
 }
 
+void
+ColorDropdown::on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    if (config_container_id != m_project_interactor.selected_config_container_id()) {
+        return;
+    }
+
+    this->reload_items();
+}
+
 void ColorDropdown::reload_items()
 {
     const std::optional<int> selected_extruder_id = this->selected_item_extruder_id();
@@ -476,6 +486,15 @@ Yoga::ItemPtr ColorDropdown::make_entry(std::optional<std::size_t> index)
     }
 
     auto entry{std::make_unique<Yoga::Item>()};
+    const int extruder_id{index ? extruder_id_at(*index) : 0};
+    entry->set_enabled(
+        extruder_id == 0
+        || m_project_interactor.virtual_extruder_interactor().is_extruder_enabled(
+            m_project_interactor.selected_project_id(),
+            m_project_interactor.selected_config_container_id(),
+            extruder_id
+        )
+    );
     entry->set_flex_grow(1);
     entry->set_align_items(YGAlignCenter);
     entry->set_gap(6_fpx);

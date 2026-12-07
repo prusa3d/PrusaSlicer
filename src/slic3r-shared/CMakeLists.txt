@@ -1819,6 +1819,7 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/Biz/ArrangeInteractorTests.cpp
             test/Slic3r/Biz/ProjectSettingsInteractorTests.cpp
+            test/Slic3r/Biz/VirtualExtruderInteractorTests.cpp
             test/Slic3r/Biz/VolumeReloadLogicTests.cpp
 
             test/Slic3r/Biz/Utils/PathComponentTests.cpp

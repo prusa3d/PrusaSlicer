@@ -59,8 +59,10 @@ ExtruderIdButton::ExtruderIdButton(
     TransparentLabeledButton(std::to_string(index + 1)),
     m_button_group(button_group),
     m_project_interactor(project_interactor),
-    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this)
+    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this),
+    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
+    on_data_update();
     update_color_from_slots(project_interactor.project_settings_interactor().get_colors(
         project_interactor.selected_project_id(),
         project_interactor.selected_config_container_id()
@@ -91,6 +93,20 @@ void ExtruderIdButton::on_colors_changed(
     }
 
     update_color_from_slots(colors);
+}
+
+void ExtruderIdButton::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    on_data_update();
+}
+
+void ExtruderIdButton::on_data_update()
+{
+    set_visible(
+        m_project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(
+            m_index
+        )
+    );
 }
 
 void ExtruderIdButton::update_color_from_slots(const std::vector<Domain::ColorRGB>& colors)

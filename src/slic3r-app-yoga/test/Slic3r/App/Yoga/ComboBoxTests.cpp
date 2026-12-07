@@ -283,6 +283,28 @@ TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: mouse wheel at the bound does 
     REQUIRE(changed_count == 1);
 }
 
+TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: mouse wheel skips items with disabled content")
+{
+    ComboBox* combo = make_combo(*this, {"alpha", "beta", "gamma", "delta"});
+    combo->set_item_factory(
+        [&](int index) -> ItemPtr
+        {
+            auto item = std::make_unique<Text>(combo->items()[index]);
+            item->set_enabled(index == 0 || index == 2);
+            return item;
+        }
+    );
+    std::vector<int> changed_indices;
+    combo->callbacks().selection_changed = [&](int index) { changed_indices.push_back(index); };
+
+    hover(combo);
+    mouse_wheel(1.f);
+    mouse_wheel(1.f);
+    mouse_wheel(-1.f);
+
+    REQUIRE(changed_indices == std::vector<int>{2, 0});
+}
+
 TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: mouse wheel on Mixed selects first or last item")
 {
     ComboBox* combo = make_combo(*this, {"alpha", "beta", "gamma"});

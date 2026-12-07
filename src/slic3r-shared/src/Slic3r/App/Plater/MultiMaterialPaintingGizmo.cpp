@@ -136,9 +136,8 @@ bool MultiMaterialPaintingGizmo::enabled() const
         return false;
     }
 
-    const size_t slot_count = config_container->selected_preset().hw_config.material_slot_count();
-
-    return slot_count > 1 && config_container->print_technology() == PrinterTechnology::FFF;
+    return std::ranges::count(config_container->selected_preset().enabled_extruders, true) > 1
+        && config_container->print_technology() == PrinterTechnology::FFF;
 }
 
 void MultiMaterialPaintingGizmo::register_commands(Platform::CommandRegistry& registry)
@@ -187,7 +186,7 @@ void MultiMaterialPaintingGizmo::register_commands(Platform::CommandRegistry& re
                 "multi-material-painting-gizmo-select-primary-color-" + std::to_string(index),
                 [this, index]()
                 {
-                    if (index >= m_painting_colors.size()) {
+                    if (index >= m_painting_colors.size() || !m_painting_colors[index].enabled) {
                         return;
                     }
 
@@ -330,6 +329,13 @@ PaintingPalette MultiMaterialPaintingGizmo::create_painting_colors() const
         palette.push_back({to_rgba(color_rgb), virtual_extruder.id});
     }
 
+    for (PaletteEntry& entry : palette) {
+        entry.enabled = m_project_interactor.virtual_extruder_interactor().is_extruder_enabled(
+            m_project_interactor.selected_project_id(),
+            config_container_id,
+            entry.state
+        );
+    }
     return palette;
 }
 
@@ -339,22 +345,28 @@ void MultiMaterialPaintingGizmo::update_painting_dialog_tools()
         return;
     }
 
-    const auto& selected{m_project_interactor.preset_interactor().selected_printer_preset()};
-    const std::size_t slot_count{selected.hw_config.material_slot_count()};
+    PaintingPalette palette{create_painting_colors()};
 
-    if (slot_count <= 1) {
+    std::vector<std::size_t> enabled;
+    for (std::size_t index{}; index < palette.size(); ++index) {
+        if (palette[index].enabled) {
+            enabled.push_back(index);
+        }
+    }
+    if (enabled.size() <= 1) {
         return;
     }
-
-    PaintingPalette palette{create_painting_colors()};
 
     const bool count_changed{m_painting_colors.size() != palette.size()};
 
     m_painting_colors = std::move(palette);
 
-    if (count_changed) {
-        m_first_brush_color_idx  = 0;
-        m_second_brush_color_idx = 1;
+    if (count_changed
+        || !m_painting_colors[m_first_brush_color_idx].enabled
+        || !m_painting_colors[m_second_brush_color_idx].enabled)
+    {
+        m_first_brush_color_idx  = enabled[0];
+        m_second_brush_color_idx = enabled[1];
     }
 
     m_dialog->set_painting_colors(m_painting_colors);
@@ -388,6 +400,12 @@ void MultiMaterialPaintingGizmo::
 
 void MultiMaterialPaintingGizmo::
     on_virtual_extruders_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    this->update_painting_tools_and_geometry();
+}
+
+void MultiMaterialPaintingGizmo::
+    on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
 {
     this->update_painting_tools_and_geometry();
 }

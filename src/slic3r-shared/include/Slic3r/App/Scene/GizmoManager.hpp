@@ -75,6 +75,10 @@ public:
         Domain::SelectionId config_container_id,
         Biz::Preset::PresetItemType type
     ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
 
     template<typename G, typename... ArgsT>
     G& add_base_gizmo(ArgsT&&... args)

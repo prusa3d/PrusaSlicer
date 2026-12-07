@@ -121,6 +121,7 @@ protected:
 
 private:
     int wheel_index(int step) const;
+    bool item_enabled(int index) const;
     std::optional<double> item_number(int index) const;
     void show_label(const std::string& label);
     void select(int index);

@@ -74,6 +74,28 @@ const VirtualExtruders& VirtualExtruderInteractor::
     return config_container->virtual_extruders();
 }
 
+bool VirtualExtruderInteractor::is_extruder_enabled(
+    SelectionId project_id,
+    SelectionId config_container_id,
+    unsigned int extruder_id
+) const
+{
+    const Project* project = m_workbench.find_project_by_id(project_id);
+    const ConfigContainer* config_container =
+        project ? project->find_config_container(config_container_id) : nullptr;
+    if (config_container == nullptr) {
+        return false;
+    }
+
+    const std::vector<unsigned int> physical_ids = Algorithms::VirtualExtruder::
+        expand_virtual_extruders_1based({extruder_id}, config_container->virtual_extruders());
+    return std::ranges::all_of(
+        physical_ids,
+        [&](unsigned int id)
+        { return id > 0 && config_container->selected_preset().is_extruder_enabled(id - 1); }
+    );
+}
+
 tl::expected<void, std::string> VirtualExtruderInteractor::set_virtual_extruders(
     SelectionId project_id,
     SelectionId config_container_id,
