@@ -1033,6 +1033,27 @@ ConfigSubstitutions PresetBundle::load_config_file(const std::string &path, Forw
     return ConfigSubstitutions{};
 }
 
+// A project, a config file or a G-code may name a bed texture or a bed model on a network share.
+// The file is accessed as soon as the printer preset is applied, which on Windows authenticates
+// to the server named by an UNC path. Drop such a path unless an installed printer preset refers
+// to the same file, so that loading the external config does not connect anywhere.
+static void clear_remote_bed_files(const PrinterPresetCollection &printers, DynamicPrintConfig &config)
+{
+    for (const char *key : { "bed_custom_texture", "bed_custom_model" }) {
+        ConfigOptionString *opt = config.option<ConfigOptionString>(key);
+        if (opt == nullptr || is_local_path(opt->value))
+            continue;
+        const bool installed = std::any_of(printers.begin(), printers.end(), [key, opt](const Preset &preset) {
+            const ConfigOptionString *installed_opt = preset.config.option<ConfigOptionString>(key);
+            return ! preset.is_external && installed_opt != nullptr && installed_opt->value == opt->value;
+        });
+        if (! installed) {
+            BOOST_LOG_TRIVIAL(warning) << "Ignoring " << key << " \"" << opt->value << "\" of an external config, it is not a local path.";
+            opt->value.clear();
+        }
+    }
+}
+
 // Load a config file from a boost property_tree. This is a private method called from load_config_file.
 // is_external == false on if called from ConfigWizard
 void PresetBundle::load_config_file_config(const std::string &name_or_path, bool is_external, DynamicPrintConfig &&config)
@@ -1040,6 +1061,9 @@ void PresetBundle::load_config_file_config(const std::string &name_or_path, bool
     PrinterTechnology printer_technology = Preset::printer_technology(config);
 
     tmp_installed_presets.clear();
+
+    if (is_external)
+        clear_remote_bed_files(this->printers, config);
 
     // The "compatible_printers" field should not have been exported into a config.ini or a G-code anyway, 
     // but some of the alpha versions of Slic3r did.
@@ -1233,7 +1257,7 @@ ConfigSubstitutions PresetBundle::load_config_file_config_bundle(
 
     // 2) Extract active configs from the config bundle, copy them and activate them in this bundle.
     ConfigSubstitutions config_substitutions;
-    auto load_one = [&path, &bundle_name, &presets_substitutions = presets_substitutions, &config_substitutions](
+    auto load_one = [this, &path, &bundle_name, &presets_substitutions = presets_substitutions, &config_substitutions](
             PresetCollection &collection_dst, PresetCollection &collection_src, const std::string &preset_name_src, bool activate) -> std::string {
         // If there are substitutions reported for this preset, move them to config_substitutions.
         if (auto it = std::find_if(presets_substitutions.begin(), presets_substitutions.end(), [&preset_name_src](const PresetConfigSubstitutions& subs){ return subs.preset_name == preset_name_src; });
@@ -1242,6 +1266,10 @@ ConfigSubstitutions PresetBundle::load_config_file_config_bundle(
         Preset *preset_src = collection_src.find_preset(preset_name_src, false);
         Preset *preset_dst = collection_dst.find_preset(preset_name_src, false);
         assert(preset_src != nullptr);
+        // The bundle is an external file like a single config: its printer preset must not make the bed
+        // access a network path either (PD-31239).
+        if (collection_dst.type() == Preset::TYPE_PRINTER)
+            clear_remote_bed_files(this->printers, preset_src->config);
         std::string preset_name_dst;
         if (preset_dst != nullptr && preset_dst->is_default) {
             // No need to copy a default preset, it always exists in collection_dst.
