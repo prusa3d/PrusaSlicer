@@ -489,12 +489,10 @@ void write_svg_files(ZipArchive &archive, const Domain::Model &model) {
             if (!es.svg_file.has_value())
                 continue;
             const EmbossShape::SvgFile &svg = *es.svg_file;
-            std::shared_ptr<std::string> file_data = svg.file_data; // copy pointer
-            if (file_data == nullptr && !svg.path.empty()) {
-                file_data = Biz::Emboss::read_from_disk(svg.path);
-                if (file_data == nullptr)
-                    SPDLOG_WARN("Can't load svg file from path: {}", svg.path);
-            }
+            // Store only the data already in memory (loaded from the 3MF archive or from a file the user picked).
+            // Never fall back to reading svg.path from disk: a crafted project could make us embed an arbitrary
+            // local file into the saved 3MF (PD-31239).
+            const std::shared_ptr<std::string> &file_data = svg.file_data;
             if (file_data == nullptr)
                 continue; // Text configuration do not have svg file
 
@@ -510,7 +508,8 @@ json to_json(const EmbossShape &es) {
     json result = json::object();
     // path_in_3mf .. empty mean shape is EmbossedText OR unwanted store .svg file into .3mf
     // (protection of copyRight)
-    if (es.svg_file.has_value() && !es.svg_file->path_in_3mf.empty()) {
+    // Without data, the file is not stored by write_svg_files: do not reference it (PD-31239).
+    if (es.svg_file.has_value() && !es.svg_file->path_in_3mf.empty() && es.svg_file->file_data != nullptr) {
         const EmbossShape::SvgFile &svg = *es.svg_file;
         if (!svg.path.empty())
             result[SVG_FILE_PATH] = boost::filesystem::path(svg.path).generic_string();

@@ -707,6 +707,8 @@ void publish(Domain::Model& model, IMessageDialogProvider* messager) {
             if (!mv->emboss_shape->svg_file.has_value())
                 continue; // do not contain svg file
             SvgFile* svg = &(*mv->emboss_shape->svg_file);
+            if (svg->file_data == nullptr)
+                continue; // Nothing to store, e.g. the SVG was missing in the loaded project (PD-31239).
             if (svg->path_in_3mf.empty())
                 exist_new_svg = true;
             svgs.push_back(svg);

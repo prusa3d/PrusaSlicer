@@ -8,8 +8,12 @@
 #include "Slic3r/Domain/Project.hpp"
 #include "Slic3r/Biz/Config/3mf_legacy.hpp"
 #include "Slic3r/Biz/Config/ConfigLegacy.hpp"
+#include "Slic3r/Biz/Emboss/Emboss.hpp"
+#include "Slic3r/Domain/EmbossShape.hpp"
+#include "Slic3r/Utils.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -643,4 +647,88 @@ TEST_CASE("3MF store into a missing directory throws Store3mfException with the 
         Slic3r::Store3mfException,
         Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(std::generic_category().message(ENOENT)))
     );
+}
+
+namespace {
+
+// Returns true if any entry of the zip archive contains the needle.
+bool zip_contains(const fs::path& zip_path, const std::string& needle)
+{
+    Algorithms::ZipArchive archive =
+        Algorithms::ZipArchive::open(zip_path.string(), Algorithms::ZipArchive::Mode::Read);
+    REQUIRE(archive.is_open());
+    for (int i = 0; i < archive.get_num_files(); ++i) {
+        mz_zip_archive_file_stat stat;
+        REQUIRE(archive.stat_file(i, stat));
+        std::string data(static_cast<size_t>(stat.m_uncomp_size), '\0');
+        if (!data.empty() && archive.extract_entry_to(static_cast<mz_uint>(i), data.data(), data.size()) &&
+            data.find(needle) != std::string::npos)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+// PD-31239: The local SVG path stored in a project must not be read from disk without user action.
+TEST_CASE("3MF store does not read the local path of an embossed SVG", "[3mf]")
+{
+    const fs::path temp_dir = fs::temp_directory_path() / fs::unique_path("slic3r-3mf-test-%%%%-%%%%");
+    fs::create_directories(temp_dir);
+    ScopeGuard cleanup([&temp_dir]() { boost::system::error_code ec; fs::remove_all(temp_dir, ec); });
+
+    // A local file which must not end up in any saved 3MF.
+    const std::string secret = "PD-31239 local file which must not be embedded";
+    const fs::path secret_path = temp_dir / "secret.txt";
+    {
+        boost::nowide::ofstream f(secret_path.string());
+        f << secret;
+    }
+    const fs::path file_path = temp_dir / "svg.3mf";
+
+    Project project;
+    project.model() = Test::generate_cubes(1, 1);
+    ModelVolume* volume  = project.model().objects.front()->volumes.front();
+    volume->emboss_shape = Domain::EmbossShape{};
+
+    SECTION("svg without data in memory is not read from its path")
+    {
+        // This is the state a crafted project used to produce: the entry named by path_in_3mf is missing
+        // in the archive, so file_data stays empty.
+        volume->emboss_shape->svg_file =
+            Domain::EmbossShape::SvgFile{.path = secret_path.string(), .path_in_3mf = "3D/missing.svg"};
+        store_3mf(file_path.string(), project);
+        CHECK_FALSE(zip_contains(file_path, secret));
+
+        // Neither by creating the shape, which happens when the SVG gizmo is opened.
+        CHECK(
+            Slic3r::Biz::Emboss::read_shape_from_file(*volume->emboss_shape, {}, {}) ==
+            Slic3r::Biz::Emboss::ReadShapeResult::file_inaccessible
+        );
+        CHECK(volume->emboss_shape->svg_file->file_data == nullptr);
+    }
+
+    SECTION("svg data in memory and the local path are stored")
+    {
+        const std::string svg_data =
+            R"(<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 0 L10 10 Z"/></svg>)";
+        volume->emboss_shape->svg_file = Domain::EmbossShape::SvgFile{
+            .path        = secret_path.string(),
+            .path_in_3mf = "3D/shape.svg",
+            .file_data   = std::make_shared<std::string>(svg_data)
+        };
+        store_3mf(file_path.string(), project);
+
+        const Loaded3MF loaded = load_3mf(file_path.string());
+        REQUIRE(loaded.model.objects.size() == 1);
+        REQUIRE(loaded.model.objects.front()->volumes.size() == 1);
+        const std::optional<Domain::EmbossShape>& es = loaded.model.objects.front()->volumes.front()->emboss_shape;
+        REQUIRE(es.has_value());
+        REQUIRE(es->svg_file.has_value());
+        REQUIRE(es->svg_file->file_data != nullptr);
+        CHECK(*es->svg_file->file_data == svg_data);
+        CHECK(es->svg_file->path_in_3mf == "3D/shape.svg");
+        // The local path is kept, so that the user can reload the file.
+        CHECK(fs::path(es->svg_file->path) == secret_path);
+    }
 }
