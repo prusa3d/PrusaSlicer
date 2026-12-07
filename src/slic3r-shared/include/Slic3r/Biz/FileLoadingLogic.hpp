@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Slic3r/Domain/ConfigPack.hpp"
 #include "Slic3r/Domain/ElementRef.hpp"
 #include "Slic3r/Domain/Project.hpp"
 #include "Slic3r/Domain/Model.hpp"
@@ -30,6 +31,18 @@ struct ProjectLoadData
     Domain::Project project;
     Domain::Preset::VendorBundles vendor_bundles;
 };
+
+/**
+ * @brief Drops a bed texture and a bed model that are not on a local path from the printer
+ * settings of a loaded project, unless a system or user printer preset of @p bundle refers to the
+ * same file.
+ *
+ * The bed opens these files as soon as it is shown, which on Windows authenticates to the server
+ * named by an UNC path. Opening a project shall not connect anywhere.
+ *
+ * @see Utils::is_local_path()
+ */
+void clear_remote_bed_files(Domain::ConfigPack& config_pack, const Domain::Preset::Bundle& bundle);
 
 /**
  * Loading project from file.
