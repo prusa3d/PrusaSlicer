@@ -880,7 +880,8 @@ Domain::ElementRefs SceneInteractor::add_volume(
         Domain::ElementRef(obj->id().id, instance_id, volume->id().id)
     };
 
-    auto changes = m_bed_tracking.update_instances_bed_placement(p, updated);
+    // All instances of the object share the new volume.
+    auto changes = m_bed_tracking.update_instances_bed_placement(p, obj->instances);
     invoke_listeners<ISceneChangedListener>([&](auto* l) {
         l->on_volume_added(project_id, updated, changes);
     });
@@ -1200,7 +1201,7 @@ ElementRefs SceneInteractor::change_volume_meshes(VolumeMeshReplacements&& repla
     for (size_t object_id : object_ids)
         project.find_object_by_id(object_id)->invalidate_bounding_box();
 
-    const auto changes = m_bed_tracking.update_instances_bed_placement(project, updated_ids);
+    const auto changes = update_elements_bed_placement(updated_ids, true, true);
     invoke_listeners<ISceneChangedListener>(
         [&removed_ids, &updated_ids, &changes, project_id = m_selected_project_id](auto* l)
         {
