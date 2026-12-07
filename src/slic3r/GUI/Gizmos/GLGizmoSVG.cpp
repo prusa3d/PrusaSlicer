@@ -21,6 +21,7 @@
 #include "libslic3r/NSVGUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ClipperUtils.hpp" // union_ex
+#include "libslic3r/Utils.hpp" // is_local_path
 
 #include "imgui/imgui_stdlib.h" // using std::string for inputs
 #include "nanosvg/nanosvg.h"    // load SVG file
@@ -1502,7 +1503,9 @@ void GLGizmoSVG::draw_filename(){
     bool file_changed = false;
 
     // Re-Load button
-    bool can_reload = !m_volume_shape.svg_file->path.empty();
+    // The path may come from a project file: it is only read on explicit user request and never when its access
+    // may connect to a remote server (PD-31239).
+    bool can_reload = !m_volume_shape.svg_file->path.empty() && is_local_path(m_volume_shape.svg_file->path);
     if (can_reload) {
         ImGui::SameLine();
         if (clickable(get_icon(m_icons, IconType::refresh), get_icon(m_icons, IconType::refresh_hover))) {
@@ -2238,7 +2241,10 @@ EmbossShape select_shape(std::string_view filepath, double tesselation_tolerance
         return {};
     }
 
-    if(init_image(svg) == nullptr) {
+    // The path was chosen by the user (file dialog, drag & drop or reload button), read it here.
+    // init_image() does not read from disk on its own (PD-31239).
+    svg.file_data = read_from_disk(svg.path);
+    if (svg.file_data == nullptr || init_image(svg) == nullptr) {
         show_error(nullptr, GUI::format(_u8L("Nano SVG parser can't load from file (%1%)."), svg.path));
         return {};
     }

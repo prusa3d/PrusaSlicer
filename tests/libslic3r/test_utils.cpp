@@ -2,6 +2,7 @@
 
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/miniz_extension.hpp"
+#include "libslic3r/Utils.hpp"
 
 SCENARIO("Test fast_round_up()") {
     using namespace Slic3r;
@@ -62,5 +63,32 @@ TEST_CASE("stays_inside_destination rejects archive entries escaping the destina
     // Backslash and colon are ordinary file name characters on POSIX.
     CHECK(stays_inside_destination(path("..\\file.ini")));
     CHECK(stays_inside_destination(path("C:file.ini")));
+#endif
+}
+
+TEST_CASE("is_local_path refuses paths whose access may connect to a remote server", "[Utils]") {
+    using Slic3r::is_local_path;
+
+    CHECK(is_local_path(""));
+    CHECK(is_local_path("model.stl"));
+    CHECK(is_local_path("dir/model.stl"));
+#ifdef _WIN32
+    CHECK(is_local_path("C:\\Users\\user\\model.stl"));
+    CHECK(is_local_path("C:/Users/user/model.stl"));
+    CHECK(is_local_path("C:model.stl"));
+    CHECK(is_local_path("dir\\model.stl"));
+    CHECK_FALSE(is_local_path("\\\\server\\share\\model.stl"));
+    CHECK_FALSE(is_local_path("//server/share/model.stl"));
+    CHECK_FALSE(is_local_path("\\/server/share/model.stl"));
+    CHECK_FALSE(is_local_path("\\\\server@SSL\\DavWWWRoot\\model.stl"));
+    CHECK_FALSE(is_local_path("\\\\?\\UNC\\server\\share\\model.stl"));
+    CHECK_FALSE(is_local_path("\\\\.\\pipe\\name"));
+    CHECK_FALSE(is_local_path("\\??\\UNC\\server\\share\\model.stl"));
+    CHECK_FALSE(is_local_path(" \\\\server\\share\\model.stl"));
+    CHECK_FALSE(is_local_path("\\Users\\user\\model.stl"));
+#else
+    // Not checked on other platforms.
+    CHECK(is_local_path("/home/user/model.stl"));
+    CHECK(is_local_path("//server/share/model.stl"));
 #endif
 }
