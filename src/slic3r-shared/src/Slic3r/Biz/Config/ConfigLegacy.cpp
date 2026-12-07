@@ -709,7 +709,7 @@ ConfigPack convert_dynamic_print_config_to_new(Slic3rLegacy::DynamicPrintConfig&
             }
 
             fill_config_box_from_legacy(cfg, out.printer, legacy_data);
-            fill_config_box_from_legacy(cfg, out.print, legacy_data);
+            fill_config_box_from_legacy(cfg, out.print, legacy_data, extruder_num == 1 ? 0 : -1);
 
             for (int i = 0; i < extruder_num; ++i) {
                 fill_config_box_from_legacy(cfg, out.tool[i], legacy_data, i, extruder_num > 1);
@@ -919,8 +919,7 @@ std::string serialize_as_legacy_config(
                 }
             }
             if (item) {
-                if (hw_config.material_slot_count() != hw_config.tool_count
-                    && item->def().overrides_in.contains(FDMConfigLocation::Tool))
+                if (filament_id == -1 && item->def().overrides_in.contains(FDMConfigLocation::Tool))
                 {
                     for (std::size_t i{}; i < hw_config.material_slot_count(); ++i) {
                         convert_new_to_old(*item, opt, *cfg_old->def()->get(key), i);
