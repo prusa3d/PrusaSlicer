@@ -19,6 +19,8 @@ jobs:
       SCCACHE_VERSION: v0.14.0
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
       SCCACHE_CACHE_SIZE: 2G
+      CMAKE_VERSION: "4.4.5"
+      CMAKE_SHA256: 326c826486d46a23cf9d5a1c9ee3a567d427bdd02c4a34071937a2a675cff004
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,6 +40,28 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+
+      # The deps are built from scratch whenever their cache has expired, with the CMake the runner
+      # image carries. Boost 1.83 doesn't configure with CMake 4.5 ("source_group ... is not a
+      # prefix of file"), so build with a fixed CMake. The Visual Studio 2026 generator needs
+      # CMake 4.2 or newer.
+      - name: Install CMake
+        shell: pwsh
+        run: |
+          $archive = "cmake-${env:CMAKE_VERSION}-windows-x86_64"
+          $zip = Join-Path $env:RUNNER_TEMP "$archive.zip"
+          Invoke-WebRequest -Uri "https://github.com/Kitware/CMake/releases/download/v${env:CMAKE_VERSION}/$archive.zip" -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 5
+          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:CMAKE_SHA256) { throw "CMake archive SHA-256 is $hash, expected $env:CMAKE_SHA256" }
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP "$archive\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Check the CMake version
+        shell: pwsh
+        run: |
+          cmake --version
+          $first = cmake --version | Select-Object -First 1
+          if ($first -ne "cmake version $env:CMAKE_VERSION") { throw "Expected CMake $env:CMAKE_VERSION, got: $first" }
 
       - name: Cache dependencies
         id: cache-deps
