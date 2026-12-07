@@ -6,6 +6,7 @@
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 
 #include "Slic3r/App/ObjectList/BedSlicedInfo.hpp"
+#include "Slic3r/App/ObjectList/InstanceItem.hpp"
 #include "Slic3r/App/ObjectListItem.hpp"
 
 #include "Slic3r/App/Plater/BedThumbnailTexture.hpp"
@@ -46,6 +47,8 @@ ObjectListWindow::ObjectListWindow(Biz::ProjectInteractor& project_interactor, b
 
     if (mode == ObjectListItem::Mode::Preview) {
         m_sliced_info = content()->emplace_back<ObjectList::BedSlicedInfo>(project_interactor);
+    } else {
+        content()->emplace_back<ObjectList::ExtractInstancesDropArea>(project_interactor);
     }
 }
 

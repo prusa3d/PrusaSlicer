@@ -355,17 +355,18 @@ void SceneInteractor::set_object_selection(const ObjectSelection& raw_selection)
     set_object_selection(raw_selection, m_selected_project_id);
 }
 
-void SceneInteractor::set_object_selection(
+ObjectSelection SceneInteractor::normalized_object_selection(
     const ObjectSelection& raw_selection,
-    Domain::SelectionId project_id) 
+    Domain::SelectionId project_id
+) const
 {
     const auto it = m_projects.find(project_id);
     ASSERT(it != m_projects.end());
 
     ObjectSelection selection = raw_selection;
-    normalize_object_selection(selection);
+    normalize_object_selection(selection, project_id);
 
-    auto& project_context = it->second;
+    const auto& project_context = it->second;
     ObjectSelection sel{.mode = selection.mode};
     for (const auto& e : selection.elements) {
         if (e.has_instance() || e.is_wipe_tower()) {
@@ -379,6 +380,18 @@ void SceneInteractor::set_object_selection(
     }
 
     DEBUG_ASSERT(sel.is_valid());
+    return sel;
+}
+
+void SceneInteractor::set_object_selection(
+    const ObjectSelection& raw_selection,
+    Domain::SelectionId project_id) 
+{
+    const auto it = m_projects.find(project_id);
+    ASSERT(it != m_projects.end());
+
+    auto& project_context = it->second;
+    const ObjectSelection sel = normalized_object_selection(raw_selection, project_id);
 
     if (project_context.object_selection == sel) {
         return;
@@ -587,10 +600,13 @@ bool SceneInteractor::reload_object_selection_reference_frame(SelectionReference
     return changed;
 }
 
-void SceneInteractor::normalize_object_selection(ObjectSelection& selection) const
+void SceneInteractor::normalize_object_selection(
+    ObjectSelection& selection,
+    Domain::SelectionId project_id
+) const
 {
-    ASSERT(m_selected_project_id != Domain::INVALID_ID);
-    const auto it = m_projects.find(m_selected_project_id);
+    ASSERT(project_id != Domain::INVALID_ID);
+    const auto it = m_projects.find(project_id);
     ASSERT(it != m_projects.end());
 
     selection.mode = SelectionMode::Volume;
@@ -1654,7 +1670,11 @@ void SceneInteractor::extract_selected_instances()
 
 bool SceneInteractor::can_extract_selected_instances() const
 {
-    const Biz::Scene::ObjectSelection& selection = object_selection();
+    return can_extract_instances(object_selection());
+}
+
+bool SceneInteractor::can_extract_instances(const ObjectSelection& selection) const
+{
     if (!selection.empty()
         && selection.mode == Slic3r::Biz::Scene::SelectionMode::Instance
         && selection.only_single_object())

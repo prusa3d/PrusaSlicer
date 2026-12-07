@@ -3,6 +3,7 @@
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/Namespace.hpp"
+#include "Slic3r/App/Yoga/Text.hpp"
 
 #include "Slic3r/App/ExtruderIcon.hpp"
 #include "Slic3r/App/ContextMenu.hpp"
@@ -123,6 +124,40 @@ LeafButton::LeafButton(NodeLevel level) : RectangleButton()
     set_height(default_height);
 }
 
+GhostItem::GhostItem(Render::Icon icon, size_t count)
+{
+    set_object_name("GhostItem");
+    set_position_type(YGPositionTypeAbsolute);
+    set_left(0_fpx);
+    set_top(0_fpx);
+    set_align_items(YGAlignCenter);
+    set_gap(5_fpx);
+    set_padding(Paddings({8_fpx, 4_fpx, 8_fpx, 4_fpx}));
+    // Filled as a selected row.
+    set_fill(
+        m_theme->color_imgui(Platform::Color::ButtonTransparent, Platform::ColorGroup::Active)
+    );
+    set_apply_window_alpha(true);
+
+    add_icon(this, icon);
+    if (count > 1) {
+        emplace_back<Text>(std::to_string(count));
+    }
+}
+
+void GhostItem::render(const Vec2f& pos, const Vec2f& size) {}
+
+void GhostItem::render_at(const Vec2f& pos)
+{
+    const Vec2f size(width(), height());
+    if (!(size.x() > 0.f && size.y() > 0.f)) {
+        return;
+    }
+
+    ImGui::Dummy(to_im(size));
+    Rectangle::render(pos, size);
+}
+
 ActionButton* add_printable_button(
     Item* parent,
     PrintableItem item,
@@ -197,15 +232,20 @@ ExtruderIcon* add_extruder_icon(Item* parent, Unit size)
     return icon;
 }
 
-void select_row(Biz::ProjectInteractor& project_interactor, const Biz::ObjectList::ListRow& row)
+Biz::ObjectList::ClickModifier held_click_modifier()
 {
     using Biz::ObjectList::ClickModifier;
 
     const ImGuiIO& io = ImGui::GetIO();
-    const ClickModifier modifier = io.KeyCtrl ?
+    return io.KeyCtrl ?
         ClickModifier::Ctrl :
         (io.KeyShift ? ClickModifier::Shift : ClickModifier::None);
-    project_interactor.scene_interactor().object_list_interactor().select_row(row, modifier);
+}
+
+void select_row(Biz::ProjectInteractor& project_interactor, const Biz::ObjectList::ListRow& row)
+{
+    project_interactor.scene_interactor().object_list_interactor()
+        .select_row(row, held_click_modifier());
 }
 
 void request_context_menu(
@@ -215,23 +255,12 @@ void request_context_menu(
     const Biz::ObjectList::ListRow& row
 )
 {
-    using Kind = Biz::ObjectList::ListRow::Kind;
     Biz::Scene::SceneInteractor& scene_interactor = project_interactor.scene_interactor();
 
-    // A checked row can also mean "a child of this row is selected" (e.g. a volume of the object),
-    // so the current selection is kept only when it is in the same mode as the row's selection.
-    const Biz::Scene::SelectionMode row_mode =
-        row.kind == Kind::Volume || row.kind == Kind::Volumes || row.kind == Kind::Connectors ?
-        Biz::Scene::SelectionMode::Volume :
-        Biz::Scene::SelectionMode::Instance;
-    const bool keep_selection =
-        row_checked && scene_interactor.object_selection().mode == row_mode;
-    if (!keep_selection) {
-        scene_interactor.object_list_interactor()
-            .select_row(row, Biz::ObjectList::ClickModifier::None);
-        if (scene_interactor.object_selection().empty()) {
-            return;
-        }
+    scene_interactor.object_list_interactor()
+        .select_row_unless_selected(row, row_checked, Biz::ObjectList::ClickModifier::None);
+    if (scene_interactor.object_selection().empty()) {
+        return;
     }
 
     const ImVec2 mouse_pos = ImGui::GetMousePos();

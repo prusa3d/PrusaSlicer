@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <Slic3r/App/Yoga/AbstractButton.hpp>
+#include <Slic3r/App/Yoga/LambdaItem.hpp>
 
 #include <Slic3r/App/Yoga/TestUtils/YogaComponentFixture.hpp>
 
@@ -211,6 +212,262 @@ TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: action fires on keyboard
     btn->set_enabled(false);
     key_tap(ImGuiKey_Enter);
     REQUIRE(call_count == 3);
+}
+
+namespace {
+/** @brief Renders a preview of its own instead of the button while dragged. */
+class PreviewButton : public AbstractButton
+{
+public:
+    int preview_count{0};
+
+protected:
+    void render_drag_preview(const Vec2f& pos, const Vec2f& size) override
+    {
+        ++preview_count;
+        ImGui::Dummy(to_im(Vec2f(120.f, 90.f)));
+    }
+};
+
+/** @brief Makes @p btn a 200 x 40 drag source placed at (200, 200). */
+void make_draggable(AbstractButton* btn)
+{
+    btn->set_width(200.f);
+    btn->set_height(40.f);
+    btn->set_margin(Margins(200.f, 200.f, 0.f, 0.f));
+    btn->set_draggable(true);
+    btn->set_dnd_payload(DnDPayload{.type{"Key"}});
+}
+
+/** @brief Moves the pressed mouse beyond the drag threshold, staying over a 200 px wide button. */
+void drag_from(YogaComponentFixture& f, float x, float y)
+{
+    for (float offset = 20.f; offset <= 60.f; offset += 20.f) {
+        f.mouse_move(x + offset, y);
+        f.render();
+    }
+}
+} // namespace
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: dragged while its payload is dragged")
+{
+    AbstractButton* btn = window->emplace_back<AbstractButton>();
+    make_draggable(btn);
+
+    int action_count        = 0;
+    btn->callbacks().action = [&] { ++action_count; };
+
+    render();
+    const Vec2f pos = btn->get_global_pos();
+    const float cx  = pos.x() + btn->width() * 0.5f;
+    const float cy  = pos.y() + btn->height() * 0.5f;
+
+    mouse_move(cx, cy);
+    render();
+    mouse_down();
+    render();
+    // Pressed, but not dragged yet.
+    REQUIRE(btn->pressed());
+    REQUIRE_FALSE(btn->dragged());
+
+    drag_from(*this, cx, cy);
+    REQUIRE(btn->dragged());
+
+    mouse_up();
+    render();
+    render();
+    REQUIRE_FALSE(btn->dragged());
+    REQUIRE(action_count == 0); // a drag is not a click
+}
+
+TEST_CASE_METHOD(
+    YogaComponentFixture,
+    "AbstractButton: the button itself is rendered at the cursor while dragged"
+)
+{
+    AbstractButton* btn = window->emplace_back<AbstractButton>();
+    make_draggable(btn);
+
+    int content_count = 0;
+    Vec2f content_pos{0.f, 0.f};
+    LambdaItem* content = btn->emplace_back<LambdaItem>(
+        [&](Vec2f pos, Vec2f)
+        {
+            ++content_count;
+            content_pos = pos;
+        }
+    );
+    content->set_width(50.f);
+    content->set_height(20.f);
+
+    render();
+    const Vec2f in_place_pos = content_pos;
+    const Vec2f pos          = btn->get_global_pos();
+    const float cx           = pos.x() + btn->width() * 0.5f;
+    const float cy           = pos.y() + btn->height() * 0.5f;
+
+    mouse_move(cx, cy);
+    render();
+    mouse_down();
+    render();
+    drag_from(*this, cx, cy);
+    REQUIRE(btn->dragged());
+
+    // Rendered once per frame: at the cursor, not in its place.
+    const int dragged_content_count = content_count;
+    mouse_move(cx + 80.f, cy + 80.f);
+    render();
+    REQUIRE(content_count == dragged_content_count + 1);
+    REQUIRE((content_pos - in_place_pos).norm() > 1.f);
+
+    mouse_up();
+    render();
+    render();
+    REQUIRE((content_pos - in_place_pos).norm() < 1.f);
+}
+
+TEST_CASE_METHOD(
+    YogaComponentFixture,
+    "AbstractButton: a derived button renders its own drag preview"
+)
+{
+    PreviewButton* btn = window->emplace_back<PreviewButton>();
+    make_draggable(btn);
+
+    int content_count = 0;
+    btn->emplace_back<LambdaItem>([&](Vec2f, Vec2f) { ++content_count; });
+
+    render();
+    const Vec2f pos = btn->get_global_pos();
+    const float cx  = pos.x() + btn->width() * 0.5f;
+    const float cy  = pos.y() + btn->height() * 0.5f;
+
+    mouse_move(cx, cy);
+    render();
+    mouse_down();
+    render();
+    REQUIRE(btn->preview_count == 0);
+
+    drag_from(*this, cx, cy);
+    REQUIRE(btn->dragged());
+
+    const int dragged_content_count = content_count;
+    const int dragged_preview_count = btn->preview_count;
+    mouse_move(cx + 80.f, cy + 80.f);
+    render();
+    REQUIRE(content_count == dragged_content_count);
+    REQUIRE(btn->preview_count == dragged_preview_count + 1);
+
+    // Rendered in its place again after the drag.
+    mouse_up();
+    render();
+    render();
+    REQUIRE(content_count > dragged_content_count);
+    REQUIRE(btn->preview_count == dragged_preview_count + 1);
+}
+
+TEST_CASE_METHOD(
+    YogaComponentFixture,
+    "AbstractButton: a press made not draggable stays a click"
+)
+{
+    AbstractButton* btn = window->emplace_back<AbstractButton>();
+    make_draggable(btn);
+
+    int action_count        = 0;
+    btn->callbacks().action = [&] { ++action_count; };
+
+    render();
+    const Vec2f pos = btn->get_global_pos();
+    const float cx  = pos.x() + btn->width() * 0.5f;
+    const float cy  = pos.y() + btn->height() * 0.5f;
+
+    // Pressed and moved beyond the drag threshold, but released still over the button.
+    const auto press_move_release = [&](bool draggable)
+    {
+        mouse_move(cx, cy);
+        render();
+        mouse_down();
+        render();
+        // Decided during the press, before the drag starts.
+        btn->set_draggable(draggable);
+        drag_from(*this, cx, cy);
+        const bool dragged = btn->dragged();
+        mouse_up();
+        render();
+        render();
+        return dragged;
+    };
+
+    REQUIRE_FALSE(press_move_release(false));
+    REQUIRE(action_count == 1);
+
+    REQUIRE(press_move_release(true));
+    REQUIRE(action_count == 1);
+}
+
+TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: a click is not a drag")
+{
+    PreviewButton* btn = window->emplace_back<PreviewButton>();
+    make_draggable(btn);
+
+    int action_count        = 0;
+    btn->callbacks().action = [&] { ++action_count; };
+
+    render();
+    const Vec2f pos = btn->get_global_pos();
+    const float cx  = pos.x() + btn->width() * 0.5f;
+    const float cy  = pos.y() + btn->height() * 0.5f;
+
+    simulate_click(cx, cy);
+
+    REQUIRE(action_count == 1);
+    REQUIRE(btn->preview_count == 0);
+    REQUIRE_FALSE(btn->dragged());
+}
+
+TEST_CASE_METHOD(
+    YogaComponentFixture,
+    "AbstractButton: dragged payload is accepted by a drop target"
+)
+{
+    AbstractButton* source = window->emplace_back<AbstractButton>();
+    make_draggable(source);
+
+    AbstractButton* target = window->emplace_back<AbstractButton>();
+    target->set_width(200.f);
+    target->set_height(40.f);
+    target->set_droppable(true);
+    target->set_accepted_keys({"Key"});
+
+    std::vector<std::string> events;
+    target->callbacks().dnd_accepted = [&](const DnDPayload& payload)
+    { events.push_back("accepted " + payload.type); };
+
+    render();
+    const Vec2f source_pos = source->get_global_pos();
+    const Vec2f target_pos = target->get_global_pos();
+    const float sx         = source_pos.x() + source->width() * 0.5f;
+    const float sy         = source_pos.y() + source->height() * 0.5f;
+    const float tx         = target_pos.x() + target->width() * 0.5f;
+    const float ty         = target_pos.y() + target->height() * 0.5f;
+
+    mouse_move(sx, sy);
+    render();
+    mouse_down();
+    render();
+    mouse_move(sx + 30.f, sy + 30.f);
+    render();
+    mouse_move(tx, ty);
+    render();
+    render();
+    REQUIRE(source->dragged());
+    REQUIRE(events.empty());
+
+    mouse_up();
+    render();
+
+    REQUIRE(events == std::vector<std::string>{"accepted Key"});
 }
 
 TEST_CASE_METHOD(YogaComponentFixture, "AbstractButton: Enter and Space press the navigated button")

@@ -106,8 +106,7 @@ void AbstractButton::render(const Vec2f& pos, const Vec2f& size)
             // Render Dragged item
             was_rendered = true;
             Vec2f pos    = from_im(ImGui::GetCursorScreenPos());
-            ImGui::Dummy(to_im(size));
-            render_item_end(pos, size);
+            render_drag_preview(pos, size);
 
             ImGui::EndDragDropSource();
         }
@@ -264,6 +263,11 @@ bool AbstractButton::pressed() const
     return m_pressed_primary;
 }
 
+bool AbstractButton::dragged() const
+{
+    return m_drag_source_active;
+}
+
 void AbstractButton::set_pressed_primary(bool pressed)
 {
     if (m_pressed_primary != pressed) {
@@ -406,6 +410,12 @@ void AbstractButton::pressed_secondary_updated_internal() {}
 void AbstractButton::action_internal() {}
 
 void AbstractButton::secondary_action_internal() {}
+
+void AbstractButton::render_drag_preview(const Vec2f& pos, const Vec2f& size)
+{
+    ImGui::Dummy(to_im(size));
+    render_item_end(pos, size);
+}
 
 void AbstractButton::dnd_accepted_internal(const DnDPayload& dnd_payload) {}
 

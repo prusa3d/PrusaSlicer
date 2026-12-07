@@ -397,6 +397,12 @@ public:
     bool selected_instances_printable() const;
     void extract_selected_instances();
     bool can_extract_selected_instances() const;
+    /**
+     * @return Whether extract_selected_instances() would be possible with @p selection being the
+     * object selection.
+     * @param selection Normalized, see normalized_object_selection().
+     */
+    bool can_extract_instances(const ObjectSelection& selection) const;
 
     bool can_split_selection_to_objects() const;
     void split_selection_to_objects();
@@ -524,6 +530,13 @@ public:
     const ObjectSelection& object_selection(Domain::SelectionId project_id) const;
     void set_object_selection(const ObjectSelection& object_selection);
     void set_object_selection(const ObjectSelection& object_selection, Domain::SelectionId project_id);
+    /**
+     * @return @p object_selection as set_object_selection() would store it, nothing is changed.
+     */
+    ObjectSelection normalized_object_selection(
+        const ObjectSelection& object_selection,
+        Domain::SelectionId project_id
+    ) const;
     /*
     * Return an equivalent selection but for Volume mode from single instance selection
     */
@@ -689,7 +702,10 @@ private:
     );
     void invoke_slicing_input_changed(const Domain::BedRef& bed_instance);
     void update_config_container_bed(Domain::SelectionId project_id, Domain::SelectionId config_container_id);
-    void normalize_object_selection(ObjectSelection& object_selection) const;
+    void normalize_object_selection(
+        ObjectSelection& object_selection,
+        Domain::SelectionId project_id
+    ) const;
 
     /**
      * Update BedInstance::wipe_tower_is_outside for wipe towers in `elements`.

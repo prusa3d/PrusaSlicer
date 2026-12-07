@@ -64,6 +64,11 @@ public:
 
     bool pressed() const;
 
+    /**
+     * @return Whether this button's DragNDrop payload is being dragged right now.
+     */
+    bool dragged() const;
+
     bool allow_overlap() const;
     void set_allow_overlap(bool allow_overlap);
 
@@ -98,6 +103,11 @@ protected:
     virtual void pressed_secondary_updated_internal();
     virtual void action_internal();
     virtual void secondary_action_internal();
+    /**
+     * @brief Renders what is shown at the cursor while this button is dragged, the button itself
+     * by default.
+     */
+    virtual void render_drag_preview(const Vec2f& pos, const Vec2f& size);
     virtual void dnd_accepted_internal(const DnDPayload& dnd_payload);
     virtual void dnd_key_accepted_changed_internal(bool could_accept);
     virtual void dnd_could_accept_changed_internal(bool could_accept);

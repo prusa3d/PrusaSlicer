@@ -74,6 +74,19 @@ public:
      */
     void select_row(const ListRow& row, ClickModifier modifier);
 
+    /**
+     * @brief Makes sure @p row is selected before an action applied to the whole selection, see
+     * ObjectListSelector::modifier_to_select() for the rules and the parameters.
+     */
+    void select_row_unless_selected(const ListRow& row, bool row_checked, ClickModifier modifier);
+
+    /**
+     * @brief Selects @p row as select_row_unless_selected() does, but only if the instances
+     * selected then can be extracted to a separate object.
+     * @return false if they can't be extracted, the selection is left as it is then.
+     */
+    bool select_row_for_extraction(const ListRow& row, bool row_checked, ClickModifier modifier);
+
     // IConfigContainerListChangedListener
     void on_config_container_list_changed(Domain::SelectionId project_id) override;
     void on_config_container_bed_list_changed(
@@ -86,6 +99,7 @@ public:
 
 private:
     ObjectListProjectContext& context(Domain::SelectionId project_id);
+    ObjectListSelector selector(Domain::SelectionId project_id);
     void refresh(Domain::SelectionId project_id);
 
     Scene::SceneInteractor& m_scene_interactor;

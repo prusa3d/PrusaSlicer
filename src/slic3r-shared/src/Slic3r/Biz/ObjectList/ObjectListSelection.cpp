@@ -99,20 +99,66 @@ void ObjectListSelector::select(
     std::optional<ListRow>& anchor
 )
 {
+    // Everything is collected before applying it: the selection change refreshes the lists the
+    // slots point into.
+    const ClickResult result = click_result(row, modifier, anchor);
+
+    Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
+    if (result.select_beds) {
+        result.select_beds(scene_interactor.bed_selection());
+    }
+    if (result.object_selection) {
+        scene_interactor.set_object_selection(*result.object_selection);
+    }
+    if (result.sets_anchor) {
+        anchor = row;
+    }
+}
+
+std::optional<Scene::ObjectSelection> ObjectListSelector::object_selection_after(
+    const ListRow& row,
+    ClickModifier modifier,
+    const std::optional<ListRow>& anchor
+) const
+{
+    return click_result(row, modifier, anchor).object_selection;
+}
+
+std::optional<ClickModifier> ObjectListSelector::modifier_to_select(
+    const Scene::ObjectSelection& selection,
+    const ListRow& row,
+    bool row_checked,
+    ClickModifier modifier
+)
+{
+    // A checked row can also mean "a child of this row is selected" (e.g. a volume of the object),
+    // so the selection is kept only when it is in the same mode as the row's selection.
+    const Scene::SelectionMode row_mode =
+        is_volume_row(row) ? Scene::SelectionMode::Volume : Scene::SelectionMode::Instance;
+    const bool same_mode = selection.mode == row_mode;
+    if (row_checked && same_mode) {
+        return std::nullopt;
+    }
+
+    // A modifier does not select the row when the selection is of the other mode.
+    const bool combinable = selection.empty() || same_mode;
+    return combinable ? modifier : ClickModifier::None;
+}
+
+ObjectListSelector::ClickResult ObjectListSelector::click_result(
+    const ListRow& row,
+    ClickModifier modifier,
+    const std::optional<ListRow>& anchor
+) const
+{
     switch (modifier) {
     case ClickModifier::Ctrl:
-        if (toggle(row)) {
-            anchor = row;
-        }
-        return;
+        return ctrl_click(row);
     case ClickModifier::Shift:
         if (anchor && slot_index(*anchor) && is_selected(*anchor)) {
-            if (is_volume_row(*anchor)) {
-                select_volume_range(*anchor, row);
-            } else {
-                select_range(*anchor, row);
-            }
-            return;
+            return is_volume_row(*anchor) ?
+                volume_range_click(*anchor, row) :
+                range_click(*anchor, row);
         }
         // No usable anchor - acts as a plain click.
         break;
@@ -120,63 +166,62 @@ void ObjectListSelector::select(
         break;
     }
 
-    select_one(row);
-    anchor = row;
+    return plain_click(row);
 }
 
-void ObjectListSelector::select_one(const ListRow& row)
+ObjectListSelector::ClickResult ObjectListSelector::plain_click(const ListRow& row) const
 {
-    Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
+    ClickResult result{.sets_anchor = true};
 
     if (row.kind == Kind::Bed) {
         if (const std::optional<size_t> index = slot_index(row)) {
-            scene_interactor.bed_selection().select_one(
-                *m_slots[*index].bed,
-                Scene::CameraActionOnBedSelection::CenterOnBed
-            );
+            result.select_beds = [bed = *m_slots[*index].bed](Scene::BedSelection& bed_selection)
+            { bed_selection.select_one(bed, Scene::CameraActionOnBedSelection::CenterOnBed); };
         }
-        return;
+        return result;
     }
 
     Domain::ElementRefs refs = elements(row);
-    if (refs.empty()) {
-        return;
+    if (!refs.empty()) {
+        const Scene::SelectionMode mode =
+            is_volume_row(row) ? Scene::SelectionMode::Volume : Scene::SelectionMode::Instance;
+        result.object_selection = Scene::ObjectSelection{mode, std::move(refs)};
     }
-    const Scene::SelectionMode mode =
-        is_volume_row(row) ? Scene::SelectionMode::Volume : Scene::SelectionMode::Instance;
-    scene_interactor.set_object_selection({mode, std::move(refs)});
+    return result;
 }
 
-bool ObjectListSelector::toggle(const ListRow& row)
+ObjectListSelector::ClickResult ObjectListSelector::ctrl_click(const ListRow& row) const
 {
-    Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
-    const Scene::ObjectSelection& selection  = scene_interactor.object_selection();
+    const Scene::ObjectSelection& selection =
+        m_project_interactor.scene_interactor().object_selection();
 
     // Volumes can be combined only with volumes of the same object, other rows only with each
     // other (beds are always selected, so a volume can't be added to a bed selection either).
     const bool volume_selection =
         !selection.empty() && selection.mode == Scene::SelectionMode::Volume;
     if (volume_selection != is_volume_row(row)) {
-        return false;
+        return {};
     }
     if (volume_selection && row.object_id != selection.elements.front().object_id) {
-        return false;
+        return {};
     }
 
     const std::optional<size_t> index = slot_index(row);
     if (!index) {
-        return false;
+        return {};
     }
     if (row.kind == Kind::Bed) {
-        scene_interactor.bed_selection()
-            .toggle(*m_slots[*index].bed, Scene::CameraActionOnBedSelection::CenterOnBed);
-        return true;
+        return {
+            .select_beds = [bed = *m_slots[*index].bed](Scene::BedSelection& bed_selection)
+            { bed_selection.toggle(bed, Scene::CameraActionOnBedSelection::CenterOnBed); },
+            .sets_anchor = true,
+        };
     }
 
     const size_t instance_id = volume_selection ? selection.elements.front().instance_id : 0;
     const Domain::ElementRefs refs = elements(row, instance_id);
     if (refs.empty()) {
-        return false;
+        return {};
     }
 
     Scene::ObjectSelection new_selection = selection;
@@ -194,16 +239,16 @@ bool ObjectListSelector::toggle(const ListRow& row)
     } else {
         add(new_selection.elements, refs);
     }
-    scene_interactor.set_object_selection(new_selection);
-    return true;
+    return {.object_selection = std::move(new_selection), .sets_anchor = true};
 }
 
-void ObjectListSelector::select_range(const ListRow& anchor, const ListRow& row)
+ObjectListSelector::ClickResult
+ObjectListSelector::range_click(const ListRow& anchor, const ListRow& row) const
 {
     const std::optional<size_t> anchor_index = slot_index(anchor);
     const std::optional<size_t> row_index    = slot_index(row);
     if (!anchor_index || !row_index) {
-        return;
+        return {};
     }
 
     Domain::BedRefs beds;
@@ -221,8 +266,7 @@ void ObjectListSelector::select_range(const ListRow& anchor, const ListRow& row)
                 add(refs, bed_instances(*slot.object));
             }
         }
-        apply_range(std::move(beds), std::move(refs), m_slots[*row_index].bed);
-        return;
+        return range_result(std::move(beds), std::move(refs), m_slots[*row_index].bed);
     }
 
     // Every object of the range adds only the instances listed under its bed.
@@ -257,42 +301,44 @@ void ObjectListSelector::select_range(const ListRow& anchor, const ListRow& row)
         }
     }
 
-    apply_range(
+    return range_result(
         std::move(beds),
         std::move(refs),
         m_slots[row.kind == Kind::Bed ? *row_index : *anchor_index].bed
     );
 }
 
-void ObjectListSelector::apply_range(
+ObjectListSelector::ClickResult ObjectListSelector::range_result(
     Domain::BedRefs beds,
     Domain::ElementRefs refs,
     const std::optional<Domain::BedRef>& last_bed
 )
 {
-    // Everything is collected before applying it: the selection change refreshes the lists the
-    // slots point into.
-    Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
+    ClickResult result;
     if (!beds.empty() && last_bed) {
-        scene_interactor.bed_selection().set_state(
-            std::move(beds),
-            *last_bed,
-            Scene::CameraActionOnBedSelection::CenterOnBed
-        );
+        result.select_beds =
+            [beds = std::move(beds), last_bed = *last_bed](Scene::BedSelection& bed_selection)
+        {
+            bed_selection
+                .set_state(beds, last_bed, Scene::CameraActionOnBedSelection::CenterOnBed);
+        };
     }
-    scene_interactor.set_object_selection({Scene::SelectionMode::Instance, std::move(refs)});
+    result.object_selection =
+        Scene::ObjectSelection{Scene::SelectionMode::Instance, std::move(refs)};
+    return result;
 }
 
-void ObjectListSelector::select_volume_range(const ListRow& anchor, const ListRow& row)
+ObjectListSelector::ClickResult
+ObjectListSelector::volume_range_click(const ListRow& anchor, const ListRow& row) const
 {
     if ((row.kind != Kind::Volume && row.kind != Kind::Volumes)
         || row.object_id != anchor.object_id)
     {
-        return;
+        return {};
     }
 
-    Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
-    const Scene::ObjectSelection& selection  = scene_interactor.object_selection();
+    const Scene::ObjectSelection& selection =
+        m_project_interactor.scene_interactor().object_selection();
     const size_t instance_id =
         !selection.empty() && selection.mode == Scene::SelectionMode::Volume ?
         selection.elements.front().instance_id :
@@ -302,7 +348,7 @@ void ObjectListSelector::select_volume_range(const ListRow& anchor, const ListRo
     if (anchor.kind == Kind::Volume && row.kind == Kind::Volume) {
         const std::optional<size_t> index = slot_index(row);
         if (!index) {
-            return;
+            return {};
         }
         const VolumeObservableList& volumes = *m_slots[*index].object->volumes_list.operator->();
         std::optional<size_t> anchor_pos;
@@ -316,7 +362,7 @@ void ObjectListSelector::select_volume_range(const ListRow& anchor, const ListRo
             }
         }
         if (!anchor_pos || !row_pos) {
-            return;
+            return {};
         }
         const auto [first, last] = std::minmax(*anchor_pos, *row_pos);
         for (size_t i = first; i <= last; ++i) {
@@ -327,7 +373,9 @@ void ObjectListSelector::select_volume_range(const ListRow& anchor, const ListRo
         add(refs, elements(row, instance_id));
     }
 
-    scene_interactor.set_object_selection({Scene::SelectionMode::Volume, std::move(refs)});
+    return {
+        .object_selection = Scene::ObjectSelection{Scene::SelectionMode::Volume, std::move(refs)}
+    };
 }
 
 std::optional<size_t> ObjectListSelector::slot_index(const ListRow& row) const
