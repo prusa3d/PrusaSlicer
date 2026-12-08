@@ -2,6 +2,7 @@
 #include "Slic3r/Biz/Config/ConfigLegacy.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 #include "Slic3r/Biz/Expr/Eval.hpp"
+#include "Slic3r/Domain/Preset/Bundle.hpp"
 #include "Slic3r/Domain/Preset/SourceLocatedExpr.hpp"
 
 namespace Slic3r::Biz::Preset {
@@ -166,6 +167,11 @@ Domain::Preset::HwFeederConfig from_def(
 Domain::Preset::HwPrinterConfig new_scratch_config_from_legacy(
     const LegacyPresetMetadata& preset_metadata,
     Domain::Preset::VendorData& project_vendor_data
+);
+
+bool new_scratch_vendor_bundle_for_config(
+    Domain::Preset::HwPrinterConfig& hw_config,
+    Domain::Preset::VendorBundles& project_vendor_bundles
 );
 
 bool update_deprecated_ids(

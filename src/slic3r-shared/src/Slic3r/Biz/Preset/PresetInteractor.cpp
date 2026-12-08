@@ -4654,6 +4654,10 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
     auto& pc              = get_or_create_project_context(project_id);
     auto& runtime_presets = pc.runtime_presets;
 
+    if (!m_workbench.preset_bundle().vendor_bundles.contains(selected_preset.hw_config.vendor_id)) {
+        new_scratch_vendor_bundle_for_config(selected_preset.hw_config, runtime_presets.vendor_bundles);
+    }
+
     bool runtime_presets_evaluation_required = false;
     const auto& preset_bundle = m_workbench.preset_bundle();
 

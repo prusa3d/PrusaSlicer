@@ -323,6 +323,181 @@ new_scratch_config_from_legacy(const LegacyPresetMetadata& preset_metadata, Doma
 
     return config;
 }
+
+
+namespace {
+
+void ensure_id(std::string& id)
+{
+    if (id.empty()) {
+        id = generate_uuid();
+    }
+}
+
+
+}
+bool new_scratch_vendor_bundle_for_config(
+    Domain::Preset::HwPrinterConfig& hw_config,
+    Domain::Preset::VendorBundles& project_vendor_bundles
+)
+{
+    struct VendorBundleUpdater
+    {
+        static void update_feature_defs(const Domain::Preset::FeatureValueMap& feature_values, Domain::Preset::FeatureDefs& features)
+        {
+            for (const auto& [k, v] : feature_values) {
+                if (!features.contains(k)) {
+                    features.emplace(k, Domain::Preset::FeatureDef{.default_value = v, .user_editable = false});
+                }
+            }
+        }
+
+        static void update_tool_def(Domain::Preset::HwToolConfig& tool_config, Domain::Preset::HwPrinterTechnologyDefs& defs, Domain::PrinterTechnology technology)
+        {
+            ensure_id(tool_config.id);
+            auto it = defs.tools.find(tool_config.id);
+            if (it == defs.tools.end()) {
+                auto [iit, _] = defs.tools.emplace(
+                    tool_config.id,
+                    Domain::Preset::HwToolConfigDef{
+                        .id         = tool_config.id,
+                        .name       = tool_config.name,
+                        .technology = technology
+                    }
+                );
+                it = iit;
+            }
+
+            update_feature_defs(tool_config.features, it->second.features);
+        }
+
+        static void update_feeder_def(Domain::Preset::HwFeederConfig& feeder_config, Domain::Preset::HwPrinterTechnologyDefs& defs, Domain::PrinterTechnology technology)
+        {
+            ensure_id(feeder_config.id);
+            auto it = defs.feeders.find(feeder_config.id);
+            if (it == defs.feeders.end()) {
+                auto [iit, _] = defs.feeders.emplace(
+                    feeder_config.id,
+                    Domain::Preset::HwFeederConfigDef{
+                        .id         = feeder_config.id,
+                        .name       = feeder_config.model.base_model,
+                        .technology = technology,
+                        .type       = feeder_config.type,
+                        .model      = feeder_config.model,
+                        .slot_count = static_cast<uint8_t>(feeder_config.slot_count)
+                    }
+                );
+                it = iit;
+            }
+            update_feature_defs(feeder_config.features, it->second.features);
+        }
+
+        static void update_sheet_def(Domain::Preset::HwSheetConfig& sheet_config, Domain::Preset::HwPrinterTechnologyDefs& defs)
+        {
+            ensure_id(sheet_config.id);
+            auto it = defs.sheets.find(sheet_config.id);
+            if (it == defs.sheets.end()) {
+                auto [iit, _] = defs.sheets.emplace(
+                    sheet_config.id,
+                    Domain::Preset::HwSheetConfigDef{
+                        .id   = sheet_config.id,
+                        .name = sheet_config.name,
+                        .type = sheet_config.type
+                    }
+                );
+                it = iit;
+            }
+            update_feature_defs(sheet_config.features, it->second.features);
+        }
+
+        void update_printer_def(Domain::Preset::HwPrinterConfig& hw_config)
+        {
+            auto it = vendor_bundle.vendor_data.defs.find(hw_config.technology);
+            if (it == vendor_bundle.vendor_data.defs.end()) {
+                auto [iit, _] = vendor_bundle.vendor_data.defs.emplace(
+                    hw_config.technology,
+                    Domain::Preset::HwPrinterTechnologyDefs{.technology = hw_config.technology}
+                );
+                it = iit;
+            }
+            auto& defs = it->second;
+
+            ensure_id(hw_config.printer_id);
+
+            auto pit = defs.printers.find(hw_config.printer_id);
+            if (pit == defs.printers.end()) {
+                auto [ipit, _] = defs.printers.emplace(
+                    hw_config.printer_id,
+                    Domain::Preset::HwPrinterConfigDef{
+                        .id         = hw_config.printer_id,
+                        .name       = hw_config.name,
+                        .technology = hw_config.technology,
+                        .model      = hw_config.model,
+                        .tool_count = hw_config.tool_count,
+                        .visual     = hw_config.visual
+                    }
+                );
+                pit = ipit;
+            }
+
+            if (hw_config.technology == Domain::PrinterTechnology::FFF) {
+                auto& pf = pit->second.features;
+                if (!pf.contains("multi_extruder")) {
+                    pf.emplace(
+                        "multi_extruder",
+                        Domain::Preset::FeatureDef{
+                            .default_value = hw_config.tool_count > 1,
+                            .user_editable = false
+                        }
+                    );
+                }
+
+                if (!hw_config.features.contains("multi_extruder")) {
+                    hw_config.features.emplace("multi_extruder", hw_config.tool_count > 1);
+                }
+            }
+
+            update_feature_defs(hw_config.features, pit->second.features);
+
+            for (auto& tool_config : hw_config.tools) {
+                update_tool_def(tool_config, defs, hw_config.technology);
+            }
+
+            for (auto& feeder_config : hw_config.feeders | std::views::values) {
+                update_feeder_def(feeder_config, defs, hw_config.technology);
+            }
+
+            if (hw_config.technology == Domain::PrinterTechnology::FFF) {
+                update_sheet_def(hw_config.sheet, defs);
+            }
+        }
+
+        Domain::Preset::VendorBundle& vendor_bundle;
+    };
+
+    bool inserted = false;
+    ensure_id(hw_config.vendor_id);
+    auto vb_it = project_vendor_bundles.find(hw_config.vendor_id);
+    if (vb_it == project_vendor_bundles.end()) {
+        auto [iit, _] = project_vendor_bundles.emplace(
+            hw_config.vendor_id,
+            Domain::Preset::VendorBundle{
+                .vendor_data =
+                    {.info =
+                         {.id      = hw_config.vendor_id,
+                          .repo_id = hw_config.repo_id,
+                          .name    = hw_config.vendor_id,
+                          .version = "0.0.0"}}
+            }
+        );
+        vb_it = iit;
+    }
+
+    VendorBundleUpdater updater{vb_it->second};
+    updater.update_printer_def(hw_config);
+    return inserted;
+}
+
 namespace {
 bool update_deprecated_id(const Domain::Preset::IdMap& id_map, std::string& id)
 {
