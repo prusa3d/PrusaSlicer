@@ -127,6 +127,45 @@ public:
     );
     void save_user_tool_print_presets();
 
+    /**
+     * @brief Returns true if the selected printer, print or material (in @p slot_index) preset
+     * is a user preset, i.e. it can be removed by remove_user_preset().
+     * @note Tool print presets aren't removable, false is returned for them.
+     */
+    bool is_user_preset_selected(Domain::Preset::PresetKind kind, size_t slot_index) const;
+    /**
+     * @brief Returns name of the selected printer, print or material (in @p slot_index) preset,
+     * an empty string for tool print presets or an invalid slot.
+     */
+    std::string selected_preset_name(Domain::Preset::PresetKind kind, size_t slot_index) const;
+    /**
+     * @brief Returns true if the file of the selected user printer, print or material
+     * (in @p slot_index) preset contains other presets too. Such a preset isn't removed by
+     * remove_user_preset(), as only whole files are removed.
+     */
+    bool is_user_preset_file_shared(Domain::Preset::PresetKind kind, size_t slot_index) const;
+    /**
+     * @brief Returns id of the preset selected by remove_user_preset() instead of the removed
+     * one: the system preset it was saved from if it is in the list, otherwise the first system
+     * preset of the list, otherwise the first other preset of the list. An empty string if there
+     * is no other preset.
+     */
+    std::string preset_id_after_user_preset_removal(
+        Domain::Preset::PresetKind kind,
+        size_t slot_index
+    ) const;
+    /**
+     * @brief Removes the selected user printer, print or material (in @p slot_index) preset:
+     * deletes its file and selects preset_id_after_user_preset_removal() instead (for a material,
+     * in all the slots the removed one is selected in). The other config containers which use
+     * the removed preset keep it as a project (runtime) preset.
+     *
+     * @note The caller is responsible for asking the user to confirm the removal and for
+     * resolving the unsaved changes by PresetSelectionCheck::can_remove_user_preset() first.
+     * Nothing is removed if is_user_preset_file_shared().
+     */
+    void remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index);
+
     const PresetInteractorConfigContainerContext& config_container_context(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id
@@ -1199,7 +1238,34 @@ private:
         std::optional<size_t> tool_id = std::nullopt
     );
 
+    /**
+     * @brief Removes the preset from the evaluated presets of the bundle. The config containers
+     * of all the projects which still use it keep it as a project (runtime) preset.
+     */
     void delete_preset(Domain::Preset::PresetKind kind, const std::string& preset_ids);
+
+    /**
+     * @brief Detaches the preset by detach_to_runtime_presets() in the config containers of all
+     * the projects which use it, except @p skipped_preset.
+     * @return True if any config container was changed.
+     */
+    bool detach_preset_usages(
+        Domain::Preset::PresetKind kind,
+        const std::string& preset_id,
+        const Domain::Preset::SelectedPreset* skipped_preset = nullptr
+    );
+
+    /**
+     * @brief Copies the preset used by the selected preset to the project (runtime) presets and
+     * marks it as a runtime one in the selected preset. Detaching a printer (print) preset also
+     * detaches the presets selected below it, they are evaluated under it in the bundle.
+     */
+    void detach_to_runtime_presets(
+        Domain::SelectionId project_id,
+        Domain::Preset::SelectedPreset& selected_preset,
+        Domain::Preset::PresetKind kind,
+        const std::string& preset_id
+    );
 
     void set_from_original_value(const Domain::ConfigItem& item, size_t index = 0);
 

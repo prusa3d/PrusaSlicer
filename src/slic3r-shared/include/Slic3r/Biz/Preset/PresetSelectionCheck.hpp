@@ -1,8 +1,11 @@
 #pragma once
 #include "Slic3r/Domain/ConfigDef.hpp"
+#include "Slic3r/Domain/Preset/Types.hpp"
 #include "Slic3r/Biz/Preset/PreferredMaterialTypes.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionConfig.hpp"
 
+#include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -18,10 +21,16 @@ namespace PresetSelectionCheck {
 
 using Preset::filter_diff_keys;
 
+/**
+ * @param allow_save  False if the unsaved changes dialog doesn't offer saving of the changes,
+ *                    e.g. when the selected preset is going to be removed.
+ * @return False if the user canceled the switch.
+ */
 bool can_select_printer_preset(
     PresetInteractor& preset_interactor,
     const std::string& printer_hw_config_id,
-    const std::string& printer_preset_id
+    const std::string& printer_preset_id,
+    bool allow_save = true
 );
 
 /**
@@ -47,7 +56,12 @@ bool can_select_external_printer_config(
     const PreferredMaterialTypes& material_types = {}
 );
 
-bool can_select_print_preset(PresetInteractor& preset_interactor, const std::string& id);
+/** @param allow_save  The same as for can_select_printer_preset(). */
+bool can_select_print_preset(
+    PresetInteractor& preset_interactor,
+    const std::string& id,
+    bool allow_save = true
+);
 
 bool can_select_tool_print_preset(
     PresetInteractor& preset_interactor,
@@ -55,10 +69,38 @@ bool can_select_tool_print_preset(
     const std::string& id
 );
 
+/** @param allow_save  The same as for can_select_printer_preset(). */
 bool can_select_material_preset(
     PresetInteractor& preset_interactor,
     size_t material_index,
-    const std::string& id
+    const std::string& id,
+    bool allow_save = true
+);
+
+/**
+ * @brief Checks unsaved changes before material presets of several slots are switched at once.
+ * A single unsaved changes dialog is shown for all of them.
+ * @param material_ids  New material preset id per material slot index.
+ * @param allow_save    The same as for can_select_printer_preset().
+ * @return False if the user canceled the switch.
+ */
+bool can_select_material_presets(
+    PresetInteractor& preset_interactor,
+    const std::map<size_t, std::string>& material_ids,
+    bool allow_save = true
+);
+
+/**
+ * @brief Checks unsaved changes before PresetInteractor::remove_user_preset(). Saving of
+ * the changes isn't offered, as changes saved under the name of the removed preset would be
+ * removed together with it. For a material, all the slots the removed one is selected in
+ * are checked.
+ * @return False if the user canceled the removal or the preset can't be removed.
+ */
+bool can_remove_user_preset(
+    PresetInteractor& preset_interactor,
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
 );
 
 } // namespace PresetSelectionCheck

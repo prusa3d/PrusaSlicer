@@ -32,6 +32,7 @@
 #include <string>
 #include <boost/algorithm/string.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <Slic3r/Log.hpp>
 #include <magic_enum/magic_enum.hpp>
 
@@ -534,6 +535,78 @@ SelectedPresetIds from_selected_preset(const Domain::Preset::SelectedPreset& sp)
     return ret;
 }
 
+// Kind independent identification of a selected preset.
+struct SelectedPresetIdentity
+{
+    Domain::Preset::PresetKind kind;
+    Domain::Preset::PresetOrigin origin;
+    std::string root_id;
+    std::string id;
+    std::string name;
+    // Id of the system preset which the preset was saved from (empty if there is none).
+    std::string based_id;
+};
+
+template <typename FdmConfigT, typename SlaConfigT>
+SelectedPresetIdentity make_selected_preset_identity(
+    const Domain::Preset::EvaluatedPreset<FdmConfigT, SlaConfigT>& preset
+)
+{
+    const std::string* based_id = get_system_counterpart_id(preset);
+    return {
+        preset.kind,
+        preset.origin,
+        preset.root_id,
+        preset.id,
+        preset.name,
+        based_id != nullptr ? *based_id : std::string{}
+    };
+}
+
+// Returns fn() called with the selected printer, print or material (in slot_index) preset
+// of selected_preset, std::nullopt for tool print presets or an invalid slot.
+template <typename Fn>
+auto visit_selected_preset(
+    const Domain::Preset::SelectedPreset& selected_preset,
+    Domain::Preset::PresetKind kind,
+    size_t slot_index,
+    Fn&& fn
+) -> std::optional<decltype(fn(selected_preset.printer))>
+{
+    switch (kind) {
+    case Domain::Preset::PresetKind::FdmPrinter:
+    case Domain::Preset::PresetKind::SlaPrinter:
+        return fn(selected_preset.printer);
+    case Domain::Preset::PresetKind::FdmPrint:
+    case Domain::Preset::PresetKind::SlaPrint:
+        return fn(selected_preset.print);
+    case Domain::Preset::PresetKind::FdmMaterial:
+    case Domain::Preset::PresetKind::SlaMaterial:
+        if (slot_index >= selected_preset.materials.size()) {
+            return std::nullopt;
+        }
+        return fn(selected_preset.materials[slot_index]);
+    case Domain::Preset::PresetKind::FdmToolPrint:
+    case Domain::Preset::PresetKind::SlaToolPrint:
+        break;
+    }
+    return std::nullopt;
+}
+
+std::optional<SelectedPresetIdentity> selected_preset_identity(
+    const Domain::Preset::SelectedPreset& selected_preset,
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+)
+{
+    return visit_selected_preset(
+        selected_preset,
+        kind,
+        slot_index,
+        [](const auto& preset) { return make_selected_preset_identity(preset); }
+    );
+}
+
 std::tuple<const std::string&, const std::string&> sort_key(const PresetItem& item)
 {
     return std::tie(item.name, item.hw_printer_config_name);
@@ -1003,6 +1076,246 @@ void PresetInteractor::resolve_unsaved_changes_after_save(
     // The config boxes were bound before the transfer, so rebind them to reflect
     // the transferred values and overrides.
     refresh_original_config_boxes(selected_preset);
+}
+
+bool PresetInteractor::is_user_preset_selected(
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+) const
+{
+    return visit_selected_preset(
+               selected_printer_preset(),
+               kind,
+               slot_index,
+               [](const auto& preset) { return preset.origin; }
+           )
+        == Domain::Preset::PresetOrigin::User;
+}
+
+std::string PresetInteractor::selected_preset_name(
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+) const
+{
+    return visit_selected_preset(
+               selected_printer_preset(),
+               kind,
+               slot_index,
+               [](const auto& preset) { return preset.name; }
+           )
+        .value_or(std::string{});
+}
+
+bool PresetInteractor::is_user_preset_file_shared(
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+) const
+{
+    const auto& selected_preset = selected_printer_preset();
+    const std::optional<SelectedPresetIdentity> identity =
+        selected_preset_identity(selected_preset, kind, slot_index);
+    if (!identity.has_value() || identity->origin != Domain::Preset::PresetOrigin::User) {
+        return false;
+    }
+
+    const auto& vendor_bundles = m_workbench.preset_bundle().vendor_bundles;
+    const auto vendor_it       = vendor_bundles.find(selected_preset.hw_config.vendor_id);
+    if (vendor_it == vendor_bundles.end()) {
+        return false;
+    }
+    const auto& presets = vendor_it->second.presets;
+    const auto nodes_it = presets.find(identity->kind);
+    if (nodes_it == presets.end()) {
+        return false;
+    }
+    const auto root_it = std::ranges::find_if(
+        nodes_it->second,
+        [&](const auto& node) { return node.id == identity->root_id; }
+    );
+    if (root_it == nodes_it->second.end() || !root_it->user_file.has_value()) {
+        return false;
+    }
+
+    // A file may contain presets of any kind.
+    size_t presets_in_file = 0;
+    for (const auto& nodes : presets | std::views::values) {
+        presets_in_file += std::ranges::count_if(
+            nodes,
+            [&](const auto& node) { return node.user_file == root_it->user_file; }
+        );
+    }
+    return presets_in_file > 1;
+}
+
+std::string PresetInteractor::preset_id_after_user_preset_removal(
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+) const
+{
+    const auto& selected_preset = selected_printer_preset();
+    const std::optional<SelectedPresetIdentity> removed =
+        selected_preset_identity(selected_preset, kind, slot_index);
+    ASSERT(removed.has_value());
+    if (!removed.has_value()) {
+        return {};
+    }
+
+    const Domain::PrinterTechnology technology = selected_preset.technology();
+    const PresetItemObservableList* presets_list = &m_print_presets;
+    if (removed->kind == Domain::Preset::printer_kind(technology)) {
+        presets_list = &m_printer_presets;
+    } else if (removed->kind == Domain::Preset::material_kind(technology)) {
+        presets_list = &m_material_presets.at(slot_index);
+    }
+    const auto& items = presets_list->items();
+
+    const auto find_item_id = [&items](const auto& predicate)
+    {
+        for (size_t index = 0, n = items.size(); index < n; ++index) {
+            if (predicate(items.at(index))) {
+                return items.at(index).id;
+            }
+        }
+        return std::string{};
+    };
+
+    // The system preset which the removed one was saved from.
+    std::string id = removed->based_id.empty() ?
+        std::string{} :
+        find_item_id([&](const PresetItem& item) { return item.id == removed->based_id; });
+    if (id.empty()) {
+        id = find_item_id(
+            [](const PresetItem& item)
+            { return item.origin == Domain::Preset::PresetOrigin::System; }
+        );
+    }
+    if (id.empty()) {
+        id = find_item_id([&](const PresetItem& item) { return item.id != removed->id; });
+    }
+    return id;
+}
+
+void PresetInteractor::remove_user_preset(Domain::Preset::PresetKind kind, size_t slot_index)
+{
+    if (!is_user_preset_selected(kind, slot_index)) {
+        ASSERT(false, "Only a selected user printer, print or material preset can be removed");
+        return;
+    }
+
+    auto& selected_preset = mutable_selected_printer_preset();
+    // Copied, the selected preset is replaced below.
+    const SelectedPresetIdentity removed =
+        selected_preset_identity(selected_preset, kind, slot_index).value();
+    const std::string hw_config_id = selected_preset.hw_config.id;
+    const std::string vendor_id    = selected_preset.hw_config.vendor_id;
+    const std::string repo_id      = selected_preset.hw_config.repo_id;
+
+    if (is_user_preset_file_shared(kind, slot_index)) {
+        // Only whole files are removed, the other presets of the file would be removed too.
+        SPDLOG_WARN(
+            "Preset \"{}\" is not removed, its file contains other presets too",
+            removed.name
+        );
+        return;
+    }
+
+    const std::string id_to_select = preset_id_after_user_preset_removal(kind, slot_index);
+    if (id_to_select.empty()) {
+        SPDLOG_WARN(
+            "Preset \"{}\" is not removed, there is no other preset to select",
+            removed.name
+        );
+        return;
+    }
+
+    const Domain::PrinterTechnology technology = selected_preset.technology();
+    const bool is_printer = removed.kind == Domain::Preset::printer_kind(technology);
+    const bool is_print   = removed.kind == Domain::Preset::print_kind(technology);
+
+    // The other config containers (of all the projects) which still use the removed preset keep
+    // it as a project preset. It is done before the selection below, so the selection caches
+    // the original config boxes after all the runtime presets are added.
+    if (detach_preset_usages(removed.kind, removed.id, &selected_preset)) {
+        // Adding the runtime presets may have moved the ones the selected preset uses.
+        refresh_original_config_boxes(selected_preset);
+    }
+
+    ListenerInvokeLaterBag bag;
+
+    // Select another preset first, so the unsaved changes are processed as for any other switch.
+    if (is_printer) {
+        select_printer_preset_internal(hw_config_id, id_to_select, false, bag);
+    } else if (is_print) {
+        select_print_preset_internal(id_to_select, false, bag);
+    } else {
+        select_material_preset_internal(slot_index, id_to_select, false, std::nullopt, bag);
+        // The removed material may be selected in other slots too.
+        for (size_t index = 0, n = selected_preset.materials.size(); index < n; ++index) {
+            if (selected_preset.materials[index].id == removed.id) {
+                select_material_preset_internal(
+                    index,
+                    preset_id_after_user_preset_removal(kind, index),
+                    false,
+                    std::nullopt,
+                    bag
+                );
+            }
+        }
+    }
+
+    // Remove the preset from the bundle and its file. The evaluated presets aren't changed here,
+    // reload_vendor_presets() below re-creates them (the original config boxes cached by
+    // the selection above point into them till then).
+    auto& nodes =
+        m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(removed.kind);
+    const auto root_it = std::ranges::find_if(
+        nodes,
+        [&](const auto& node) { return node.id == removed.root_id; }
+    );
+    ASSERT(root_it != nodes.end(), removed.root_id);
+    if (root_it != nodes.end()) {
+        const boost::filesystem::path path = root_it->user_file.has_value() ?
+            boost::filesystem::path(*root_it->user_file) :
+            IO::preset_path(m_bundle_paths, removed.kind, removed.name, vendor_id, repo_id);
+        nodes.erase(root_it);
+
+        boost::system::error_code ec;
+        if (!boost::filesystem::remove(path, ec) || ec) {
+            SPDLOG_WARN(
+                "Failed to remove file {} of preset \"{}\": {}",
+                path.string(),
+                removed.name,
+                ec.message()
+            );
+        }
+    }
+
+    bag.add(
+        [this, is_printer, is_print, vendor_id]
+        {
+            reload_vendor_presets(vendor_id);
+
+            auto& selected_preset = mutable_selected_printer_preset();
+            // The other preset is already selected (with the unsaved changes processed),
+            // so only the list of presets is refilled.
+            InvokeLaterBag inner_bag;
+            if (is_printer) {
+                fill_printer_presets(true, inner_bag);
+            } else if (is_print) {
+                fill_print_presets(selected_preset, true, inner_bag);
+            } else {
+                fill_materials_presets(selected_preset, true, inner_bag);
+            }
+
+            // reload_vendor_presets() re-created all the evaluated presets, so the original
+            // config boxes cached by all the interactors are dangling now.
+            refresh_original_config_boxes(selected_preset);
+        },
+        "remove_user_preset"
+    );
+    bag.add([this] { invoke_slicing_input_changed(); });
+
+    m_backup_store.invalidate_backup(m_selected_project_id);
 }
 
 void PresetInteractor::reload_vendor_presets(const std::string& vendor_id)
@@ -3803,70 +4116,6 @@ void PresetInteractor::process_operation_from_unsaved_changes(
 
 namespace {
 
-void find_preset_usages(
-    Domain::Preset::PresetParentPaths& usages,
-    const Domain::Preset::SelectedPreset& selected_preset,
-    Domain::Preset::PresetKind kind,
-    const std::string& preset_id
-)
-{
-
-    switch (kind) {
-    case Domain::Preset::PresetKind::FdmPrinter:
-    case Domain::Preset::PresetKind::SlaPrinter:
-        if (selected_preset.printer.id == preset_id) {
-            usages.emplace_back(selected_preset.hw_config.id);
-        }
-        break;
-
-    case Domain::Preset::PresetKind::FdmPrint:
-    case Domain::Preset::PresetKind::SlaPrint:
-        if (selected_preset.print.id == preset_id) {
-            usages.emplace_back(selected_preset.hw_config.id, selected_preset.printer.id);
-        }
-        break;
-
-    case Domain::Preset::PresetKind::FdmToolPrint:
-    case Domain::Preset::PresetKind::SlaToolPrint:
-        for (size_t i = 0, n = selected_preset.tools.size(); i < n; ++i) {
-            if (selected_preset.tools[i].id == preset_id) {
-                usages.emplace_back(
-                    selected_preset.hw_config.id,
-                    selected_preset.printer.id,
-                    selected_preset.print.id,
-                    i
-                );
-            }
-        }
-        break;
-
-    case Domain::Preset::PresetKind::FdmMaterial:
-    case Domain::Preset::PresetKind::SlaMaterial:
-        for (size_t i = 0, n = selected_preset.materials.size(); i < n; ++i) {
-            if (selected_preset.materials[i].id == preset_id) {
-                usages.emplace_back(
-                    selected_preset.hw_config.id,
-                    selected_preset.printer.id,
-                    selected_preset.print.id,
-                    i
-                );
-            }
-        }
-        break;
-    }
-}
-
-Domain::Preset::PresetParentPaths find_preset_usages(const Domain::Project& project, Domain::Preset::PresetKind kind, const std::string& preset_id)
-{
-    Domain::Preset::PresetParentPaths ret;
-    for (const auto& cc : project.config_containers()) {
-        find_preset_usages(ret, cc->selected_preset(), kind, preset_id);
-    }
-
-    return ret;
-}
-
-
 bool contains_preset_id(const Domain::Preset::SelectedPreset& selected_preset, Domain::Preset::PresetKind kind, const std::string& preset_id)
 {
     switch (kind) {
@@ -3953,102 +4202,150 @@ void drop_preset(
 
 void PresetInteractor::delete_preset(Domain::Preset::PresetKind kind, const std::string& preset_id)
 {
-    auto& preset_bundle = m_workbench.preset_bundle();
-    // 1. for all projects:
-    for (const auto& [project_id, project] : m_workbench.projects()) {
-        // 1.1. if project uses given preset
-        const Domain::Preset::PresetParentPaths usages =
-            find_preset_usages(project, kind, preset_id);
-        if (usages.empty()) {
-            continue;
+    // 1. The config containers which still use the preset keep it as a project preset.
+    detach_preset_usages(kind, preset_id);
+
+    // 2. remove the preset from bundle
+    drop_preset(m_workbench.preset_bundle().evaluated_presets, kind, preset_id);
+}
+
+bool PresetInteractor::detach_preset_usages(
+    Domain::Preset::PresetKind kind,
+    const std::string& preset_id,
+    const Domain::Preset::SelectedPreset* skipped_preset
+)
+{
+    bool detached = false;
+    for (auto& [project_id, project] : m_workbench.projects()) {
+        bool project_changed = false;
+        for (auto& cc : project.config_containers()) {
+            auto& selected_preset = cc->mutable_selected_preset();
+            if (&selected_preset != skipped_preset
+                && contains_preset_id(selected_preset, kind, preset_id))
+            {
+                detach_to_runtime_presets(project_id, selected_preset, kind, preset_id);
+                project_changed = true;
+            }
         }
+        if (project_changed) {
+            m_backup_store.invalidate_backup(project_id);
+            detached = true;
+        }
+    }
+    return detached;
+}
 
-        // 1.2. copy the preset to project-scope
-        auto ctx = get_or_create_project_context(project_id);
-        for (const auto& usage : usages) {
+void PresetInteractor::detach_to_runtime_presets(
+    Domain::SelectionId project_id,
+    Domain::Preset::SelectedPreset& selected_preset,
+    Domain::Preset::PresetKind kind,
+    const std::string& preset_id
+)
+{
+    using Domain::Preset::PresetOrigin;
 
-            switch (kind) {
-            case Domain::Preset::PresetKind::FdmPrinter:
-            case Domain::Preset::PresetKind::SlaPrinter: {
-                const auto& p = get_printer_preset(project_id, usage.hw_config_id, preset_id).first.get();
-                ctx.runtime_presets.printer[usage.hw_config_id].push_back(p);
-                break;
-            }
-            case Domain::Preset::PresetKind::FdmPrint:
-            case Domain::Preset::PresetKind::SlaPrint: {
-                const auto& p = get_print_preset(
-                                    project_id,
-                                    usage.hw_config_id,
-                                    usage.printer_id.value(),
-                                    preset_id
-                )
-                                    .first.get();
-                ctx.runtime_presets.print[{usage.hw_config_id, usage.printer_id.value()}].push_back(
-                    p
-                );
-                break;
-            }
-            case Domain::Preset::PresetKind::FdmToolPrint:
-            case Domain::Preset::PresetKind::SlaToolPrint: {
-                const auto used_slots =
-                    preset_bundle.get_tool_print_preset_used_slots(
-                        usage.hw_config_id,
-                        usage.printer_id.value(),
-                        usage.print_id.value()
-                    );
-                for (size_t slot : used_slots) {
-                    const auto& p = get_tool_print_preset(
-                                        project_id,
-                                        usage.hw_config_id,
-                                        usage.printer_id.value(),
-                                        usage.print_id.value(),
-                                        slot,
-                                        preset_id
-                    )
-                                        .first.get();
-                    ctx.runtime_presets.add_tool_print(
-                        {usage.hw_config_id, usage.printer_id.value(), usage.print_id.value()},
-                        get_printer_config(project_id, usage.hw_config_id).first.get(),
-                        slot,
-                        p
-                    );
-                }
-                break;
-            }
-            case Domain::Preset::PresetKind::FdmMaterial:
-            case Domain::Preset::PresetKind::SlaMaterial: {
-                const auto used_slots =
-                    preset_bundle.get_material_preset_used_slots(
-                        usage.hw_config_id,
-                        usage.printer_id.value(),
-                        usage.print_id.value()
-                    );
-                for (size_t slot : used_slots) {
-                    const auto& p = get_material_preset(
-                                        project_id,
-                                        usage.hw_config_id,
-                                        usage.printer_id.value(),
-                                        usage.print_id.value(),
-                                        slot,
-                                        preset_id
-                    )
-                                        .first.get();
-                    ctx.runtime_presets.add_material(
-                        {usage.hw_config_id, usage.printer_id.value(), usage.print_id.value()},
-                        get_printer_config(project_id, usage.hw_config_id).first.get(),
-                        slot,
-                        p
-                    );
-                }
-                break;
-            }
+    auto& runtime_presets           = get_or_create_project_context(project_id).runtime_presets;
+    const auto& hw_config           = selected_preset.hw_config;
+    const std::string& hw_config_id = hw_config.id;
+    const std::string& printer_id   = selected_preset.printer.id;
+    const std::string& print_id     = selected_preset.print.id;
+    const RuntimePresets::HwConfingPrinterPrintKey print_key{hw_config_id, printer_id, print_id};
 
-            } // end of switch
+    // reload_vendor_presets() keeps only the runtime presets which have the Runtime origin.
+    const auto as_runtime = [](auto preset)
+    {
+        preset.origin = PresetOrigin::Runtime;
+        return preset;
+    };
+
+    // The presets below a detached printer (print) preset are evaluated under it in the bundle,
+    // so they are removed together with it and have to be detached too.
+    const bool detach_printer = Domain::Preset::is_printer(kind);
+    const bool detach_print   = detach_printer || Domain::Preset::is_print(kind);
+
+    // The bundle presets are found till reload_vendor_presets(), even if another config container
+    // of the project detached them already, so the runtime presets are checked before adding.
+    if (detach_printer) {
+        const auto [printer, is_runtime] =
+            get_printer_preset(project_id, hw_config_id, printer_id);
+        if (!is_runtime
+            && runtime_presets.find_printer_preset_by_id(hw_config_id, printer_id) == nullptr)
+        {
+            runtime_presets.printer[hw_config_id].push_back(as_runtime(printer.get()));
+        }
+        selected_preset.printer.origin = PresetOrigin::Runtime;
+    }
+
+    if (detach_print) {
+        const auto [print, is_runtime] =
+            get_print_preset(project_id, hw_config_id, printer_id, print_id);
+        if (!is_runtime
+            && runtime_presets.find_print_preset_by_id({hw_config_id, printer_id}, print_id)
+                == nullptr)
+        {
+            runtime_presets.print[{hw_config_id, printer_id}].push_back(as_runtime(print.get()));
+        }
+        selected_preset.print.origin = PresetOrigin::Runtime;
+    }
+
+    if (hw_config.technology == Domain::PrinterTechnology::FFF) {
+        const bool detach_tool_print = Domain::Preset::is_tool_print(kind);
+        for (size_t tool_index = 0,
+                    n = std::min<size_t>(selected_preset.tools.size(), hw_config.tool_count);
+             tool_index < n; ++tool_index)
+        {
+            auto& tool_print = selected_preset.tools[tool_index];
+            if (!detach_print && !(detach_tool_print && tool_print.id == preset_id)) {
+                continue;
+            }
+            const auto [preset, is_runtime] = get_tool_print_preset(
+                project_id,
+                hw_config_id,
+                printer_id,
+                print_id,
+                tool_index,
+                tool_print.id
+            );
+            if (!is_runtime
+                && runtime_presets.find_tool_print_preset_by_id(
+                       print_key,
+                       tool_index,
+                       tool_print.id
+                   ) == nullptr)
+            {
+                runtime_presets
+                    .add_tool_print(print_key, hw_config, tool_index, as_runtime(preset.get()));
+            }
+            tool_print.origin = PresetOrigin::Runtime;
         }
     }
 
-    // 2. remove the preset from bundle
-    drop_preset(preset_bundle.evaluated_presets, kind, preset_id);
+    const bool detach_material = Domain::Preset::is_material(kind);
+    for (size_t slot_index = 0,
+                n = std::min(selected_preset.materials.size(), hw_config.material_slot_count());
+         slot_index < n; ++slot_index)
+    {
+        auto& material = selected_preset.materials[slot_index];
+        if (!detach_print && !(detach_material && material.id == preset_id)) {
+            continue;
+        }
+        const auto [preset, is_runtime] = get_material_preset(
+            project_id,
+            hw_config_id,
+            printer_id,
+            print_id,
+            slot_index,
+            material.id
+        );
+        if (!is_runtime
+            && runtime_presets.find_material_preset_by_id(print_key, slot_index, material.id)
+                == nullptr)
+        {
+            runtime_presets
+                .add_material(print_key, hw_config, slot_index, as_runtime(preset.get()));
+        }
+        material.origin = PresetOrigin::Runtime;
+    }
 }
 
 PresetInteractorProjectContext& PresetInteractor::get_or_create_project_context(

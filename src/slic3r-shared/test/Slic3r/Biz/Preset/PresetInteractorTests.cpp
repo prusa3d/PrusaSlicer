@@ -55,11 +55,13 @@ public:
         const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
         const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders = false,
-        bool can_cancel                         = true
+        bool can_cancel                         = true,
+        bool allow_save                         = true
     ) override
     {
         ++unsaved_changes_dialog_calls;
         last_dialog_can_cancel = can_cancel;
+        last_allow_save = allow_save;
         PresetsSwitchStates ret;
         std::visit(
             Slic3r::Domain::overloaded{
@@ -167,6 +169,7 @@ public:
     Slic3r::Biz::Preset::PresetDiffOperation operation = Slic3r::Biz::Preset::PresetDiffOperation::Save;
     size_t unsaved_changes_dialog_calls{0};
     bool last_dialog_can_cancel{true};
+    bool last_allow_save{true};
     std::string new_name{"test"};
     NamesPerKindMap new_print_tool_names = {
         {Slic3r::Domain::Preset::PresetKind::FdmPrint, {"print_test"}},
@@ -230,6 +233,25 @@ template <typename T>
 const T* find_by_name(const Slic3r::Biz::IObservableList<T>& list, const std::string& name)
 {
     return find_if<T>(list, [&](const T& item) { return item.name == name; });
+}
+
+// Removes the selected user preset the same way as the App does once the user confirmed it.
+bool remove_user_preset(
+    Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
+    Slic3r::Domain::Preset::PresetKind kind,
+    size_t slot_index
+)
+{
+    if (!Slic3r::Biz::Preset::PresetSelectionCheck::can_remove_user_preset(
+            preset_interactor,
+            kind,
+            slot_index
+        ))
+    {
+        return false;
+    }
+    preset_interactor.remove_user_preset(kind, slot_index);
+    return true;
 }
 
 
@@ -464,6 +486,216 @@ TEST_CASE_METHOD(
         REQUIRE(it.item != nullptr);
         CHECK(it.item->get<std::string>() == "PLA");
     }
+}
+
+TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Removing a user print preset selects the preset it inherits from", "[PresetInteractor][preset]")
+{
+    using Slic3r::Domain::Preset::PresetKind;
+
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+    preset_dialog_manager.operation = Slic3r::Biz::Preset::PresetDiffOperation::Discard;
+
+    const auto& selected_preset = preset_interactor.selected_printer_preset();
+    REQUIRE(selected_preset.print.origin == Slic3r::Domain::Preset::PresetOrigin::System);
+    REQUIRE(!preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+    const std::string system_print_id = selected_preset.print.id;
+
+    // Save the modified system print preset as a user one, it gets selected.
+    preset_interactor.set_preset_value(
+        Slic3r::Domain::FDMConfigLocation::Print,
+        0,
+        "brim_width",
+        [](auto& p) { p.set(2.0); }
+    );
+    preset_interactor.save_user_preset(PresetKind::FdmPrint, 0);
+    REQUIRE(preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+
+    const auto& hw_config = preset_interactor.current_printer_config();
+    const fs::path user_preset_path = Slic3r::Biz::Preset::IO::preset_path(
+        bundle_paths,
+        PresetKind::FdmPrint,
+        preset_dialog_manager.new_name,
+        hw_config.vendor_id,
+        hw_config.repo_id
+    );
+    REQUIRE(fs::exists(user_preset_path));
+    REQUIRE(
+        find_by_name(preset_interactor.print_presets().items(), preset_dialog_manager.new_name)
+    );
+
+    SECTION("without unsaved changes")
+    {
+        REQUIRE(remove_user_preset(preset_interactor, PresetKind::FdmPrint, 0));
+        CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 0);
+    }
+
+    SECTION("with unsaved changes")
+    {
+        preset_interactor.set_preset_value(
+            Slic3r::Domain::FDMConfigLocation::Print,
+            0,
+            "brim_width",
+            [](auto& p) { p.set(3.0); }
+        );
+        REQUIRE(remove_user_preset(preset_interactor, PresetKind::FdmPrint, 0));
+        CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 1);
+        // The changes can't be saved, they would be removed together with the preset.
+        CHECK(!preset_dialog_manager.last_allow_save);
+        // The removal can still be canceled.
+        CHECK(preset_dialog_manager.last_dialog_can_cancel);
+    }
+
+    CHECK(!fs::exists(user_preset_path));
+    CHECK(
+        !find_by_name(preset_interactor.print_presets().items(), preset_dialog_manager.new_name)
+    );
+    CHECK(!preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+    CHECK(preset_interactor.selected_printer_preset().print.id == system_print_id);
+    const auto& print_presets = preset_interactor.print_presets();
+    CHECK(print_presets.items().at(print_presets.selected_index()).id == system_print_id);
+}
+
+TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Removed user print preset is kept as a project preset by other config containers", "[PresetInteractor][preset]")
+{
+    using Slic3r::Domain::Preset::PresetKind;
+    using Slic3r::Domain::Preset::PresetOrigin;
+
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+
+    const std::string system_print_id = preset_interactor.selected_printer_preset().print.id;
+    preset_interactor.set_preset_value(
+        Slic3r::Domain::FDMConfigLocation::Print,
+        0,
+        "brim_width",
+        [](auto& p) { p.set(2.0); }
+    );
+    preset_interactor.save_user_preset(PresetKind::FdmPrint, 0);
+    REQUIRE(preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+    const std::string user_print_id = preset_interactor.selected_printer_preset().print.id;
+
+    // The second and the third config container use the user print preset too.
+    const auto first_id  = project_interactor.selected_config_container_id();
+    const auto second_id = project_interactor.duplicate_config_container(first_id);
+    REQUIRE(preset_interactor.selected_printer_preset().print.id == user_print_id);
+    const auto third_id = project_interactor.duplicate_config_container(first_id);
+    REQUIRE(preset_interactor.selected_printer_preset().print.id == user_print_id);
+
+    project_interactor.select_config_container(first_id);
+    REQUIRE(remove_user_preset(preset_interactor, PresetKind::FdmPrint, 0));
+    REQUIRE(preset_interactor.selected_printer_preset().print.id == system_print_id);
+
+    for (const auto other_id : {second_id, third_id}) {
+        const auto* other_container =
+            project_interactor.selected_project().find_config_container(other_id);
+        REQUIRE(other_container != nullptr);
+        const auto& other_print = other_container->selected_preset().print;
+        CHECK(other_print.id == user_print_id);
+        CHECK(other_print.origin == PresetOrigin::Runtime);
+
+        project_interactor.select_config_container(other_id);
+        CHECK(preset_interactor.selected_printer_preset().print.id == user_print_id);
+        CHECK(!preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+        const auto& print_presets = preset_interactor.print_presets();
+        REQUIRE(print_presets.selected_index() < print_presets.items().size());
+        const auto& selected_item = print_presets.items().at(print_presets.selected_index());
+        CHECK(selected_item.id == user_print_id);
+        CHECK(selected_item.origin == PresetOrigin::Runtime);
+
+        // Both config containers share a single project preset.
+        size_t project_preset_count = 0;
+        for (size_t index = 0, n = print_presets.items().size(); index < n; ++index) {
+            if (print_presets.items().at(index).id == user_print_id) {
+                ++project_preset_count;
+            }
+        }
+        CHECK(project_preset_count == 1);
+    }
+}
+
+TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Removing a user material preset selects the preset it inherits from", "[PresetInteractor][preset]")
+{
+    using Slic3r::Domain::Preset::PresetKind;
+
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+
+    const auto& selected_preset = preset_interactor.selected_printer_preset();
+    REQUIRE(!selected_preset.materials.empty());
+    REQUIRE(
+        selected_preset.materials.front().origin == Slic3r::Domain::Preset::PresetOrigin::System
+    );
+    const std::string system_material_id = selected_preset.materials.front().id;
+
+    preset_interactor.save_user_preset(PresetKind::FdmMaterial, 0);
+    REQUIRE(preset_interactor.is_user_preset_selected(PresetKind::FdmMaterial, 0));
+
+    const auto& hw_config = preset_interactor.current_printer_config();
+    const fs::path user_preset_path = Slic3r::Biz::Preset::IO::preset_path(
+        bundle_paths,
+        PresetKind::FdmMaterial,
+        preset_dialog_manager.new_name,
+        hw_config.vendor_id,
+        hw_config.repo_id
+    );
+    REQUIRE(fs::exists(user_preset_path));
+
+    REQUIRE(remove_user_preset(preset_interactor, PresetKind::FdmMaterial, 0));
+
+    CHECK(!fs::exists(user_preset_path));
+    CHECK(!find_by_name(
+        preset_interactor.material_presets().at(0).items(),
+        preset_dialog_manager.new_name
+    ));
+    CHECK(!preset_interactor.is_user_preset_selected(PresetKind::FdmMaterial, 0));
+    CHECK(preset_interactor.selected_printer_preset().materials.front().id == system_material_id);
+}
+
+TEST_CASE_METHOD(LoadedProjectInteractorFixture, "User preset sharing its file with other presets is not removed", "[PresetInteractor][preset]")
+{
+    using Slic3r::Domain::Preset::PresetKind;
+
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+
+    const auto& selected_preset = preset_interactor.selected_printer_preset();
+    preset_dialog_manager.new_name = "first";
+    preset_interactor.save_user_preset(PresetKind::FdmPrint, 0);
+    const std::string first_root_id = selected_preset.print.root_id;
+    preset_dialog_manager.new_name = "second";
+    preset_interactor.save_user_preset(PresetKind::FdmPrint, 0);
+    REQUIRE(preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+    const std::string second_root_id = selected_preset.print.root_id;
+    REQUIRE(second_root_id != first_root_id);
+    CHECK(!preset_interactor.is_user_preset_file_shared(PresetKind::FdmPrint, 0));
+
+    const auto& hw_config = preset_interactor.current_printer_config();
+    const fs::path second_path = Slic3r::Biz::Preset::IO::preset_path(
+        bundle_paths,
+        PresetKind::FdmPrint,
+        "second",
+        hw_config.vendor_id,
+        hw_config.repo_id
+    );
+    REQUIRE(fs::exists(second_path));
+
+    // Both presets are loaded from the same file (as if it was written by hand).
+    auto& nodes = workbench.preset_bundle()
+                      .vendor_bundles.at(hw_config.vendor_id)
+                      .presets.at(PresetKind::FdmPrint);
+    for (auto& node : nodes) {
+        if (node.id == first_root_id || node.id == second_root_id) {
+            node.user_file = second_path.string();
+        }
+    }
+
+    CHECK(preset_interactor.is_user_preset_file_shared(PresetKind::FdmPrint, 0));
+    CHECK(!remove_user_preset(preset_interactor, PresetKind::FdmPrint, 0));
+    preset_interactor.remove_user_preset(PresetKind::FdmPrint, 0);
+    CHECK(fs::exists(second_path));
+    CHECK(preset_interactor.is_user_preset_selected(PresetKind::FdmPrint, 0));
+    CHECK(selected_preset.print.root_id == second_root_id);
 }
 
 TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Switching to an SLA printer clears the sheet selection", "[PresetInteractor][preset]")

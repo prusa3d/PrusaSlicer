@@ -10,6 +10,11 @@
 #include "Slic3r/Domain/FullConfigFDM.hpp"
 #include "Slic3r/Domain/FullConfigSLA.hpp"
 
+#include <algorithm>
+#include <iterator>
+#include <ranges>
+#include <span>
+
 namespace Slic3r::Biz::Preset::PresetSelectionCheck {
 
 using PresetsSwitchStates = IPresetDialogManager::PresetsSwitchStates;
@@ -20,8 +25,8 @@ using PresetsSwitchStates = IPresetDialogManager::PresetsSwitchStates;
  * @param ignore_print          If true, then modifications in print will be ignored
  * @param ignore_tool_print     If true, then modifications in tool_print will be ignored
  * @param ignore_tool_material  If true, then modifications in tool_print will be ignored
- * @param index                 Index of the intended tool/material for which the preset is checked.
- *                              Check all tool/materials, when index isn't set
+ * @param indices               Indices of the intended tools/materials for which the preset is
+ *                              checked. Check all tool/materials, when indices are empty
  */
 static Domain::ConfigPack original_config(
     const PresetInteractor& preset_interactor,
@@ -29,7 +34,7 @@ static Domain::ConfigPack original_config(
     bool ignore_print           = false,
     bool ignore_tool_print      = false,
     bool ignore_tool_material   = false,
-    std::optional<size_t> index = std::nullopt
+    std::span<const size_t> indices = {}
 )
 {
     auto& selected_preset = preset_interactor.selected_printer_preset();
@@ -50,7 +55,7 @@ static Domain::ConfigPack original_config(
             tools.emplace_back(&tool);
     } else {
         for (size_t i = 0, n = selected_preset.tools.size(); i < n; i++) {
-            if (index && i != *index) {
+            if (!indices.empty() && std::ranges::find(indices, i) == indices.end()) {
                 tools.emplace_back(&selected_preset.tools[i]);
                 continue;
             }
@@ -71,7 +76,7 @@ static Domain::ConfigPack original_config(
             materials.emplace_back(&material);
     } else {
         for (size_t i = 0, n = selected_preset.materials.size(); i < n; i++) {
-            if (index && i != *index) {
+            if (!indices.empty() && std::ranges::find(indices, i) == indices.end()) {
                 materials.emplace_back(&selected_preset.materials[i]);
                 continue;
             }
@@ -101,8 +106,8 @@ static Domain::ConfigPack original_config(
  * @param ignore_print          If true, then modifications in print will be ignored
  * @param ignore_tool_print     If true, then modifications in tool_print will be ignored
  * @param ignore_tool_material  If true, then modifications in tool_print will be ignored
- * @param index                 Index of the intended tool/material for which the preset is checked.
- *                              Check all tool/materials, when index isn't set
+ * @param indices               Indices of the intended tools/materials for which the preset is
+ *                              checked. Check all tool/materials, when indices are empty
  */
 static std::vector<std::string> dirty_options_in_selected_preset(
     const PresetInteractor& preset_interactor,
@@ -110,7 +115,7 @@ static std::vector<std::string> dirty_options_in_selected_preset(
     bool ignore_print           = false,
     bool ignore_tool_print      = false,
     bool ignore_tool_material   = false,
-    std::optional<size_t> index = std::nullopt
+    std::span<const size_t> indices = {}
 )
 {
     return dirty_options(
@@ -122,7 +127,7 @@ static std::vector<std::string> dirty_options_in_selected_preset(
                 || preset_interactor.selected_printer_preset().technology()
                     == Domain::PrinterTechnology::SLA,
             ignore_tool_material,
-            index
+            indices
         ),
         preset_interactor.selected_printer_preset().config()
     );
@@ -134,8 +139,8 @@ static std::vector<std::string> dirty_options_in_selected_preset(
  * @param ignore_print          If true, then modifications in print will be ignored
  * @param ignore_tool_print     If true, then modifications in tool_print will be ignored
  * @param ignore_tool_material  If true, then modifications in tool_print will be ignored
- * @param index                 Index of the intended tool/material for which the preset is checked.
- *                              Check all tool/materials, when index isn't set
+ * @param indices               Indices of the intended tools/materials for which the preset is
+ *                              checked. Check all tool/materials, when indices are empty
  */
 static bool is_dirty_selected_preset(
     const PresetInteractor& preset_interactor,
@@ -143,7 +148,7 @@ static bool is_dirty_selected_preset(
     bool ignore_print           = false,
     bool ignore_tool_print      = false,
     bool ignore_tool_material   = false,
-    std::optional<size_t> index = std::nullopt
+    std::span<const size_t> indices = {}
 )
 {
     std::vector<std::string> diff_keys{dirty_options_in_selected_preset(
@@ -152,7 +157,7 @@ static bool is_dirty_selected_preset(
         ignore_print,
         ignore_tool_print,
         ignore_tool_material,
-        index
+        indices
     )};
     SPDLOG_INFO("Diffs count: {} ", diff_keys.size());
     return !diff_keys.empty();
@@ -171,12 +176,12 @@ bool is_selected_print_dirty(const PresetInteractor& preset_interactor)
 
 bool is_selected_tool_print_dirty(const PresetInteractor& preset_interactor, size_t index)
 {
-    return is_dirty_selected_preset(preset_interactor, true, true, false, true, index);
+    return is_dirty_selected_preset(preset_interactor, true, true, false, true, {&index, 1});
 }
 
 bool is_selected_material_dirty(const PresetInteractor& preset_interactor, size_t index)
 {
-    return is_dirty_selected_preset(preset_interactor, true, true, true, false, index);
+    return is_dirty_selected_preset(preset_interactor, true, true, true, false, {&index, 1});
 }
 
 /** @brief Returns presets of the selected project given by @p ids. */
@@ -214,13 +219,15 @@ static std::string dialog_name()
  * @param config_original   Initial configuration of the presets which are going to be switched.
  * @param presets_new       Presets which are going to be selected. When nullptr (e.g. printer
  *                          technology is changed), new configuration isn't shown in the dialog.
+ * @param allow_save        False if the dialog doesn't offer saving of the changes.
  * @return False if the user canceled the switch.
  */
 static bool resolve_unsaved_changes(
     PresetInteractor& preset_interactor,
     const Domain::ConfigPack& config_original,
     const SelectedPresetPtrs* presets_new,
-    bool new_printer_has_multiple_extruders = false
+    bool new_printer_has_multiple_extruders = false,
+    bool allow_save                         = true
 )
 {
     std::optional<std::pair<Domain::ConfigPack, PresetSelectionNames>> config_and_names_new;
@@ -236,7 +243,9 @@ static bool resolve_unsaved_changes(
             selected_preset_names(preset_interactor),
             config_and_names_new ? config_and_names_new->second : PresetSelectionNames(),
             preset_interactor,
-            new_printer_has_multiple_extruders
+            new_printer_has_multiple_extruders,
+            true,
+            allow_save
         );
 
     const bool ret = !exit_states.empty();
@@ -253,12 +262,14 @@ static bool has_multiple_extruders(const Domain::Preset::HwPrinterConfig& hw_con
  * @brief Shows unsaved changes dialog for switching to a printer with @p hw_config.
  * @param get_presets_new  Returns presets which are going to be selected. It isn't called
  *                         if printer technology is changed (new configuration isn't shown then).
+ * @param allow_save       False if the dialog doesn't offer saving of the changes.
  */
 template <typename GetPresetsFn>
 static bool resolve_printer_switch(
     PresetInteractor& preset_interactor,
     const Domain::Preset::HwPrinterConfig& hw_config,
-    GetPresetsFn&& get_presets_new
+    GetPresetsFn&& get_presets_new,
+    bool allow_save = true
 )
 {
     const bool multi_extruder = has_multiple_extruders(hw_config);
@@ -270,7 +281,8 @@ static bool resolve_printer_switch(
             preset_interactor,
             original_config(preset_interactor),
             nullptr,
-            multi_extruder
+            multi_extruder,
+            allow_save
         );
     }
 
@@ -279,7 +291,8 @@ static bool resolve_printer_switch(
         preset_interactor,
         original_config(preset_interactor),
         &presets_new,
-        multi_extruder
+        multi_extruder,
+        allow_save
     );
 }
 
@@ -288,7 +301,8 @@ static bool resolve_printer_preset_switch(
     PresetInteractor& preset_interactor,
     const std::string& printer_hw_config_id,
     const std::string& printer_preset_id,
-    const PreferredMaterialTypes& material_types = {}
+    const PreferredMaterialTypes& material_types = {},
+    bool allow_save                              = true
 )
 {
     return resolve_printer_switch(
@@ -305,14 +319,16 @@ static bool resolve_printer_preset_switch(
                     material_types
                 )
             );
-        }
+        },
+        allow_save
     );
 }
 
 bool can_select_printer_preset(
     PresetInteractor& preset_interactor,
     const std::string& printer_hw_config_id,
-    const std::string& printer_preset_id
+    const std::string& printer_preset_id,
+    bool allow_save
 )
 {
     if (!is_dirty_selected_preset(preset_interactor))
@@ -321,7 +337,9 @@ bool can_select_printer_preset(
     return resolve_printer_preset_switch(
         preset_interactor,
         printer_hw_config_id,
-        printer_preset_id
+        printer_preset_id,
+        {},
+        allow_save
     );
 }
 
@@ -409,7 +427,11 @@ bool can_select_external_printer_config(
     );
 }
 
-bool can_select_print_preset(PresetInteractor& preset_interactor, const std::string& print_id)
+bool can_select_print_preset(
+    PresetInteractor& preset_interactor,
+    const std::string& print_id,
+    bool allow_save
+)
 {
     if (!is_selected_print_dirty(preset_interactor))
         return true;
@@ -426,7 +448,9 @@ bool can_select_print_preset(PresetInteractor& preset_interactor, const std::str
     return resolve_unsaved_changes(
         preset_interactor,
         original_config(preset_interactor, true),
-        &presets_new
+        &presets_new,
+        false,
+        allow_save
     );
 }
 
@@ -445,7 +469,7 @@ bool can_select_tool_print_preset(
     const SelectedPresetPtrs presets_new = get_presets_by_ids(preset_interactor, ids_new);
     return resolve_unsaved_changes(
         preset_interactor,
-        original_config(preset_interactor, true, true, false, true, tool_index),
+        original_config(preset_interactor, true, true, false, true, {&tool_index, 1}),
         &presets_new
     );
 }
@@ -453,21 +477,89 @@ bool can_select_tool_print_preset(
 bool can_select_material_preset(
     PresetInteractor& preset_interactor,
     size_t material_index,
-    const std::string& material_id
+    const std::string& material_id,
+    bool allow_save
 )
 {
-    if (!is_selected_material_dirty(preset_interactor, material_index))
+    return can_select_material_presets(
+        preset_interactor,
+        {{material_index, material_id}},
+        allow_save
+    );
+}
+
+bool can_select_material_presets(
+    PresetInteractor& preset_interactor,
+    const std::map<size_t, std::string>& material_ids,
+    bool allow_save
+)
+{
+    std::vector<size_t> indices;
+    indices.reserve(material_ids.size());
+    std::ranges::copy(material_ids | std::views::keys, std::back_inserter(indices));
+
+    if (!is_dirty_selected_preset(preset_interactor, true, true, true, false, indices))
         return true;
 
-    // only the material preset is switched, other presets stay selected
-    SelectedPresetIds ids_new                = preset_interactor.selected_preset_ids();
-    ids_new.material_ids.at(material_index) = material_id;
-    const SelectedPresetPtrs presets_new     = get_presets_by_ids(preset_interactor, ids_new);
+    // only the material presets are switched, other presets stay selected
+    SelectedPresetIds ids_new = preset_interactor.selected_preset_ids();
+    for (const auto& [material_index, material_id] : material_ids)
+        ids_new.material_ids.at(material_index) = material_id;
+    const SelectedPresetPtrs presets_new = get_presets_by_ids(preset_interactor, ids_new);
     return resolve_unsaved_changes(
         preset_interactor,
-        original_config(preset_interactor, true, true, true, false, material_index),
-        &presets_new
+        original_config(preset_interactor, true, true, true, false, indices),
+        &presets_new,
+        false,
+        allow_save
     );
+}
+
+bool can_remove_user_preset(
+    PresetInteractor& preset_interactor,
+    Domain::Preset::PresetKind kind,
+    size_t slot_index
+)
+{
+    if (!preset_interactor.is_user_preset_selected(kind, slot_index)
+        || preset_interactor.is_user_preset_file_shared(kind, slot_index))
+        return false;
+
+    const std::string id_to_select =
+        preset_interactor.preset_id_after_user_preset_removal(kind, slot_index);
+    if (id_to_select.empty())
+        return false;
+
+    // Saving is not offered: changes saved under the name of the removed preset would be removed
+    // together with it.
+    constexpr bool allow_save   = false;
+    const auto& selected_preset = preset_interactor.selected_printer_preset();
+    const Domain::PrinterTechnology technology = selected_preset.technology();
+    if (kind == Domain::Preset::printer_kind(technology)) {
+        return can_select_printer_preset(
+            preset_interactor,
+            selected_preset.hw_config.id,
+            id_to_select,
+            allow_save
+        );
+    }
+    if (kind == Domain::Preset::print_kind(technology))
+        return can_select_print_preset(preset_interactor, id_to_select, allow_save);
+
+    // The removed material is switched in all the slots it is selected in.
+    const std::string& removed_id = selected_preset.materials.at(slot_index).id;
+    std::map<size_t, std::string> material_ids;
+    for (size_t index = 0, n = selected_preset.materials.size(); index < n; ++index) {
+        if (selected_preset.materials[index].id == removed_id) {
+            material_ids.emplace(
+                index,
+                index == slot_index ?
+                    id_to_select :
+                    preset_interactor.preset_id_after_user_preset_removal(kind, index)
+            );
+        }
+    }
+    return can_select_material_presets(preset_interactor, material_ids, allow_save);
 }
 
 } // namespace Slic3r::Biz::Preset::PresetSelectionCheck

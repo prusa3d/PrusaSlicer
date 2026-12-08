@@ -46,6 +46,8 @@ public:
      *                    has to be processed (e.g. when the presets are already switched).
      *                    Such a dialog doesn't offer saving either, so its decisions are
      *                    only Transfer or Discard.
+     * @param allow_save  False hides the Save option, e.g. when the preset with the unsaved
+     *                    changes is going to be removed (saved changes would be removed too).
      * @return Decisions of the user per preset, empty if the dialog was canceled.
      */
     virtual PresetsSwitchStates show_unsaved_changes_dialog(
@@ -57,7 +59,8 @@ public:
         const PresetSelectionNames& preset_names_new,
         const PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders = false,
-        bool can_cancel                         = true
+        bool can_cancel                         = true,
+        bool allow_save                         = true
     ) = 0;
 
     virtual std::string show_save_dialog(

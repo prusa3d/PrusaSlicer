@@ -9,6 +9,7 @@
 #include "Slic3r/App/Config/CategoryUtils.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/CurrentPresetLabel.hpp"
+#include "Slic3r/App/UserPresetRemoval.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 #include "Slic3r/App/Material/MaterialSelectionDialog.hpp"
@@ -79,6 +80,18 @@ MaterialSettingsDialog::MaterialSettingsDialog(
             current_tab_index()
         );
     };
+
+    m_remove_button = add_footer_button(_u8L("Remove preset"));
+    m_remove_button->callbacks().action = [this]
+    {
+        remove_user_preset_with_confirmation(
+            m_navigator,
+            m_project_interactor.preset_interactor(),
+            Domain::Preset::PresetKind::FdmMaterial,
+            current_tab_index()
+        );
+    };
+    m_remove_button->set_visible(false);
 
     on_reset();
 }
@@ -189,6 +202,10 @@ void MaterialSettingsDialog::update_ui_state(const Domain::ConfigItem* changed_i
         m_material_cbi_list.at(current_tab_index())
     );
     m_revert_button->set_visible(cbi.config_box_overridable_list().lock()->is_dirty());
+    m_remove_button->set_visible(m_project_interactor.preset_interactor().is_user_preset_selected(
+        Domain::Preset::PresetKind::FdmMaterial,
+        current_tab_index()
+    ));
 
     m_config_tabs.at(current_tab_index())->dirty_categorizer->invalidate();
     if (changed_item) {
