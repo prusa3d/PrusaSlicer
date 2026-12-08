@@ -22,6 +22,7 @@ public:
     using PresetDiffOperation = Biz::Preset::PresetDiffOperation;
     using PresetsSwitchStates = Biz::Preset::IPresetDialogManager::PresetsSwitchStates;
     using PresetSwitchKindId  = Biz::Preset::PresetSwitchKindId;
+    using Mode                = Biz::Preset::UnsavedChangesDialogMode;
 
     UnsavedChangesDialog(
         const std::string& dialog_name,
@@ -31,9 +32,8 @@ public:
         const Biz::Preset::PresetSelectionNames& preset_names,
         const Biz::Preset::PresetSelectionNames& preset_names_new,
         const Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false,
-        bool can_cancel                         = true,
-        bool can_save                           = true
+        bool new_printer_has_multiple_extruders,
+        Mode mode
     );
     ~UnsavedChangesDialog() = default;
 
@@ -106,9 +106,7 @@ private:
     size_t m_exit_queue{0};
     bool m_is_enabled_transfer{false};
     bool m_new_printer_has_multiple_extruders{false};
-    bool m_can_cancel{true};
-    // False if the Save button isn't offered.
-    bool m_can_save{true};
+    Mode m_mode{Mode::Full};
     /**
      * @brief Switching from a printer without tools into a printer with tools, so transferred
      * print values overridable in tools go to tools.

@@ -177,6 +177,7 @@ src/slic3r-shared/src/Slic3r/App/SidebarObject.cpp
 src/slic3r-shared/src/Slic3r/App/SidebarPrint.cpp
 src/slic3r-shared/src/Slic3r/App/TopBar.cpp
 src/slic3r-shared/src/Slic3r/App/Undo/Store.cpp
+src/slic3r-shared/src/Slic3r/App/UserPresetRemoval.cpp
 src/slic3r-shared/src/Slic3r/App/WelcomeDialog.cpp
 src/slic3r-shared/src/Slic3r/App/WipeTowerSettings.cpp
 src/slic3r-shared/src/Slic3r/Biz/Config/BedShape.cpp

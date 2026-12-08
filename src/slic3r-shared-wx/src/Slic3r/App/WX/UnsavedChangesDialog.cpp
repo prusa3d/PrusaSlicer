@@ -43,8 +43,7 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
     const Biz::Preset::PresetInteractor& preset_interactor,
     bool new_printer_has_multiple_extruders,
-    bool can_cancel,
-    bool can_save
+    Mode mode
 ) :
     wxDialog(
         wxTheApp->GetTopWindow(),
@@ -52,8 +51,9 @@ UnsavedChangesDialog::UnsavedChangesDialog(
         from_u8(dialog_name),
         wxDefaultPosition,
         wxDefaultSize,
-        can_cancel ? wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER :
-                     (wxDEFAULT_DIALOG_STYLE & ~wxCLOSE_BOX) | wxRESIZE_BORDER
+        mode == Mode::DecisionRequired ?
+            (wxDEFAULT_DIALOG_STYLE & ~wxCLOSE_BOX) | wxRESIZE_BORDER :
+            wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER
     ),
     m_config_original(config_original),
     m_config_selected(config_selected),
@@ -62,10 +62,9 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     m_preset_names_new(preset_names_new),
     m_preset_interactor(preset_interactor),
     m_new_printer_has_multiple_extruders(new_printer_has_multiple_extruders),
-    m_can_cancel(can_cancel),
-    m_can_save(can_save)
+    m_mode(mode)
 {
-    if (!m_can_cancel) {
+    if (m_mode == Mode::DecisionRequired) {
         // Neither Esc nor the window manager (e.g. Alt+F4) may cancel the dialog.
         SetEscapeId(wxID_NONE);
         Bind(
@@ -239,21 +238,19 @@ void UnsavedChangesDialog::add_buttons(wxBoxSizer* buttons)
 
     add_btn(&m_discard_btn, "exit", Biz::Preset::PresetDiffOperation::Discard, _L("Discard"));
 
-    // The non-cancelable dialog is shown when the presets are already switched, so there is
-    // no modified preset to save anymore: neither "Save" nor "Cancel" is offered.
-    if (m_can_cancel) {
-        if (m_can_save) {
-            // "Save" button
-            add_btn(
-                &m_save_btn,
-                "save",
-                Biz::Preset::PresetDiffOperation::Save,
-                _L("Save"),
-                [this]() { return m_tree->has_selection(); }
-            );
-            m_save_btn->Enable(false); // Temporary: until save functionality is implemented
-        }
+    if (m_mode == Mode::Full) {
+        // "Save" button
+        add_btn(
+            &m_save_btn,
+            "save",
+            Biz::Preset::PresetDiffOperation::Save,
+            _L("Save"),
+            [this]() { return m_tree->has_selection(); }
+        );
+        m_save_btn->Enable(false); // Temporary: until save functionality is implemented
+    }
 
+    if (m_mode != Mode::DecisionRequired) {
         wxButton* cancel_btn;
         add_btn(&cancel_btn, "cross", Biz::Preset::PresetDiffOperation::Undef, _L("Cancel"));
     }

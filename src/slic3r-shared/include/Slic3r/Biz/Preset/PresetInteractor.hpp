@@ -180,6 +180,11 @@ public:
         size_t slot_index
     ) const;
     /**
+     * @brief Returns true if @p plan is removable and still fits the selection: the preset is
+     * selected in all the slots of the plan and it is stored in the preset bundle.
+     */
+    bool is_user_preset_removal_plan_valid(const UserPresetRemovalPlan& plan) const;
+    /**
      * @brief Removes the user preset according to @p plan: deletes its file and selects
      * the presets of the plan instead (for a material, in all the slots the removed one is
      * selected in). The other config containers which use the removed preset keep it as
@@ -187,9 +192,9 @@ public:
      *
      * @note The caller is responsible for asking the user to confirm the removal and for
      * resolving the unsaved changes by PresetSelectionCheck::can_remove_user_preset() first.
-     * @return False if the preset wasn't removed: its file couldn't be removed, the plan isn't
-     * removable or it wasn't made for the selected preset. Nothing is changed then, the preset
-     * stays selected.
+     * @return False if the preset wasn't removed: the plan isn't valid (see
+     * is_user_preset_removal_plan_valid()) or the file of the preset couldn't be removed.
+     * The preset stays selected then and the resolved unsaved changes are dropped.
      */
     bool remove_user_preset(const UserPresetRemovalPlan& plan);
 

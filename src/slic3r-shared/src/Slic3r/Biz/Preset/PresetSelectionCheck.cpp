@@ -219,7 +219,7 @@ static std::string dialog_name()
  * @param config_original   Initial configuration of the presets which are going to be switched.
  * @param presets_new       Presets which are going to be selected. When nullptr (e.g. printer
  *                          technology is changed), new configuration isn't shown in the dialog.
- * @param can_save          False if the dialog doesn't offer saving of the changes.
+ * @param mode              What the dialog offers.
  * @return False if the user canceled the switch.
  */
 static bool resolve_unsaved_changes(
@@ -227,7 +227,7 @@ static bool resolve_unsaved_changes(
     const Domain::ConfigPack& config_original,
     const SelectedPresetPtrs* presets_new,
     bool new_printer_has_multiple_extruders = false,
-    bool can_save                           = true
+    UnsavedChangesDialogMode mode           = UnsavedChangesDialogMode::Full
 )
 {
     std::optional<std::pair<Domain::ConfigPack, PresetSelectionNames>> config_and_names_new;
@@ -244,8 +244,7 @@ static bool resolve_unsaved_changes(
             config_and_names_new ? config_and_names_new->second : PresetSelectionNames(),
             preset_interactor,
             new_printer_has_multiple_extruders,
-            true,
-            can_save
+            mode
         );
 
     const bool ret = !exit_states.empty();
@@ -262,14 +261,14 @@ static bool has_multiple_extruders(const Domain::Preset::HwPrinterConfig& hw_con
  * @brief Shows unsaved changes dialog for switching to a printer with @p hw_config.
  * @param get_presets_new  Returns presets which are going to be selected. It isn't called
  *                         if printer technology is changed (new configuration isn't shown then).
- * @param can_save         False if the dialog doesn't offer saving of the changes.
+ * @param mode             What the dialog offers.
  */
 template <typename GetPresetsFn>
 static bool resolve_printer_switch(
     PresetInteractor& preset_interactor,
     const Domain::Preset::HwPrinterConfig& hw_config,
     GetPresetsFn&& get_presets_new,
-    bool can_save = true
+    UnsavedChangesDialogMode mode = UnsavedChangesDialogMode::Full
 )
 {
     const bool multi_extruder = has_multiple_extruders(hw_config);
@@ -282,7 +281,7 @@ static bool resolve_printer_switch(
             original_config(preset_interactor),
             nullptr,
             multi_extruder,
-            can_save
+            mode
         );
     }
 
@@ -292,7 +291,7 @@ static bool resolve_printer_switch(
         original_config(preset_interactor),
         &presets_new,
         multi_extruder,
-        can_save
+        mode
     );
 }
 
@@ -302,7 +301,7 @@ static bool resolve_printer_preset_switch(
     const std::string& printer_hw_config_id,
     const std::string& printer_preset_id,
     const PreferredMaterialTypes& material_types = {},
-    bool can_save                                = true
+    UnsavedChangesDialogMode mode                = UnsavedChangesDialogMode::Full
 )
 {
     return resolve_printer_switch(
@@ -320,7 +319,7 @@ static bool resolve_printer_preset_switch(
                 )
             );
         },
-        can_save
+        mode
     );
 }
 
@@ -328,7 +327,7 @@ bool can_select_printer_preset(
     PresetInteractor& preset_interactor,
     const std::string& printer_hw_config_id,
     const std::string& printer_preset_id,
-    bool can_save
+    UnsavedChangesDialogMode mode
 )
 {
     if (!is_dirty_selected_preset(preset_interactor))
@@ -339,7 +338,7 @@ bool can_select_printer_preset(
         printer_hw_config_id,
         printer_preset_id,
         {},
-        can_save
+        mode
     );
 }
 
@@ -430,7 +429,7 @@ bool can_select_external_printer_config(
 bool can_select_print_preset(
     PresetInteractor& preset_interactor,
     const std::string& print_id,
-    bool can_save
+    UnsavedChangesDialogMode mode
 )
 {
     if (!is_selected_print_dirty(preset_interactor))
@@ -450,7 +449,7 @@ bool can_select_print_preset(
         original_config(preset_interactor, true),
         &presets_new,
         false,
-        can_save
+        mode
     );
 }
 
@@ -478,20 +477,20 @@ bool can_select_material_preset(
     PresetInteractor& preset_interactor,
     size_t material_index,
     const std::string& material_id,
-    bool can_save
+    UnsavedChangesDialogMode mode
 )
 {
     return can_select_material_presets(
         preset_interactor,
         {{material_index, material_id}},
-        can_save
+        mode
     );
 }
 
 bool can_select_material_presets(
     PresetInteractor& preset_interactor,
     const std::map<size_t, std::string>& material_ids,
-    bool can_save
+    UnsavedChangesDialogMode mode
 )
 {
     std::vector<size_t> indices;
@@ -511,35 +510,35 @@ bool can_select_material_presets(
         original_config(preset_interactor, true, true, true, false, indices),
         &presets_new,
         false,
-        can_save
+        mode
     );
 }
 
 bool can_remove_user_preset(PresetInteractor& preset_interactor, const UserPresetRemovalPlan& plan)
 {
-    if (!plan.is_removable())
+    if (!preset_interactor.is_user_preset_removal_plan_valid(plan))
         return false;
 
     // Saving is not offered: changes saved under the name of the removed preset would be removed
     // together with it.
-    constexpr bool can_save = false;
+    constexpr auto mode = UnsavedChangesDialogMode::NoSave;
     if (Domain::Preset::is_printer(plan.kind)) {
         return can_select_printer_preset(
             preset_interactor,
             preset_interactor.selected_printer_preset().hw_config.id,
             plan.ids_to_select.begin()->second,
-            can_save
+            mode
         );
     }
     if (Domain::Preset::is_print(plan.kind)) {
         return can_select_print_preset(
             preset_interactor,
             plan.ids_to_select.begin()->second,
-            can_save
+            mode
         );
     }
     // The removed material is switched in all the slots it is selected in.
-    return can_select_material_presets(preset_interactor, plan.ids_to_select, can_save);
+    return can_select_material_presets(preset_interactor, plan.ids_to_select, mode);
 }
 
 } // namespace Slic3r::Biz::Preset::PresetSelectionCheck

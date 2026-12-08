@@ -6,7 +6,8 @@
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
-#include "Slic3r/LegacyFormat.hpp"
+
+#include <fmt/format.h>
 
 namespace Slic3r::App {
 
@@ -26,20 +27,20 @@ void remove_user_preset_with_confirmation(
     }
 
     if (!plan.is_removable()) {
-        navigator.yes_no_cancel(
-            Biz::_u8L("Remove preset"),
-            Slic3r::format(
-                plan.status == Status::FileShared ?
-                    Biz::_u8L("The preset \"%1%\" can't be removed, its file contains other "
-                              "presets too.") :
-                    Biz::_u8L("The preset \"%1%\" can't be removed, there is no other preset "
-                              "to select instead."),
+        AppServices::instance().dialog_manager().show_info_dialog(
+            fmt::format(
+                fmt::runtime(
+                    plan.status == Status::FileShared ?
+                        // TRN {} is the name of the preset.
+                        Biz::_u8L("The preset \"{}\" can't be removed, its file contains other "
+                                  "presets too.") :
+                        // TRN {} is the name of the preset.
+                        Biz::_u8L("The preset \"{}\" can't be removed, there is no other preset "
+                                  "to select instead.")
+                ),
                 plan.name
             ),
-            nullptr,
-            nullptr,
-            [] {},
-            IMsgBoxProvider::DialogButtons(IMsgBoxProvider::CancelButton)
+            Biz::_u8L("Remove preset")
         );
         return;
     }
@@ -47,8 +48,11 @@ void remove_user_preset_with_confirmation(
     constexpr auto yes_no_buttons = IMsgBoxProvider::DialogButtons(
         IMsgBoxProvider::AcceptButton | IMsgBoxProvider::RejectButton
     );
-    std::string message =
-        Slic3r::format(Biz::_u8L("Do you want to remove the preset \"%1%\"?"), plan.name);
+    std::string message = fmt::format(
+        // TRN {} is the name of the preset.
+        fmt::runtime(Biz::_u8L("Do you want to remove the preset \"{}\"?")),
+        plan.name
+    );
     if (plan.used_in_other_config_containers) {
         message += "\n\n"
             + Biz::_u8L("The preset is selected elsewhere in the open projects too.\n"
@@ -61,6 +65,7 @@ void remove_user_preset_with_confirmation(
         message,
         [&preset_interactor, plan]
         {
+            // Nothing is removed if the plan doesn't fit the selection anymore.
             if (!Biz::Preset::PresetSelectionCheck::can_remove_user_preset(
                     preset_interactor,
                     plan
@@ -70,8 +75,11 @@ void remove_user_preset_with_confirmation(
             }
             if (!preset_interactor.remove_user_preset(plan)) {
                 // This message box is still open, so the error is shown by a standalone dialog.
-                AppServices::instance().dialog_manager().show_error_dialog(Slic3r::format(
-                    Biz::_u8L("The preset \"%1%\" wasn't removed, its file can't be deleted."),
+                AppServices::instance().dialog_manager().show_error_dialog(fmt::format(
+                    fmt::runtime(
+                        // TRN {} is the name of the preset.
+                        Biz::_u8L("The preset \"{}\" wasn't removed, its file can't be deleted.")
+                    ),
                     plan.name
                 ));
             }

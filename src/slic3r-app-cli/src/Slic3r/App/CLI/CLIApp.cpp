@@ -17,6 +17,7 @@ using Slic3r::Biz::ProjectInteractor;
 using Slic3r::Biz::StepLoadDialogResult;
 using Slic3r::Biz::Preset::PresetInteractor;
 using Slic3r::Biz::Preset::PresetSelectionNames;
+using Slic3r::Biz::Preset::UnsavedChangesDialogMode;
 using Slic3r::Domain::ConfigPack;
 using Slic3r::Domain::SelectionId;
 using Slic3r::Domain::Preset::PresetKind;
@@ -160,11 +161,10 @@ public:
         const PresetSelectionNames& preset_names_new,
         const PresetInteractor& preset_interactor,
         bool new_printer_has_multiple_extruders,
-        bool can_cancel,
-        bool can_save
+        UnsavedChangesDialogMode mode
     ) override
     {
-        // No user to ask. With can_cancel == false, the empty result means that the unsaved
+        // No user to ask. With DecisionRequired, the empty result means that the unsaved
         // changes are discarded, which is acceptable since the CLI doesn't save presets.
         return {};
     }

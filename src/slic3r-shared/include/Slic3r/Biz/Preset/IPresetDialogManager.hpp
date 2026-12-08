@@ -32,6 +32,17 @@ struct PresetSwitchKindId
     }
 };
 
+/** @brief What the unsaved changes dialog offers. */
+enum class UnsavedChangesDialogMode
+{
+    /// Transfer, Discard, Save, Cancel: switching to another preset.
+    Full,
+    /// Transfer, Discard, Cancel: the modified preset is going to be removed.
+    NoSave,
+    /// Transfer, Discard: the presets are already switched, the dialog can't be closed.
+    DecisionRequired
+};
+
 class IPresetDialogManager
 {
 public:
@@ -41,15 +52,7 @@ public:
     using PresetsSwitchStates = std::map<PresetSwitchKindId, PresetSwitchState>;
     using NamesPerKindMap = std::map<Domain::Preset::PresetKind, std::vector<std::string>>;
 
-    /**
-     * @param can_cancel  If false, the dialog can't be canceled, i.e. each unsaved change
-     *                    has to be processed (e.g. when the presets are already switched).
-     *                    Such a dialog doesn't offer saving either, so its decisions are
-     *                    only Transfer or Discard.
-     * @param can_save    False hides the Save option, e.g. when the preset with the unsaved
-     *                    changes is going to be removed (saved changes would be removed too).
-     * @return Decisions of the user per preset, empty if the dialog was canceled.
-     */
+    /** @return Decisions of the user per preset, empty if the dialog was canceled. */
     virtual PresetsSwitchStates show_unsaved_changes_dialog(
         const std::string& dialog_name,
         const Domain::ConfigPack& config_original,
@@ -58,9 +61,8 @@ public:
         const PresetSelectionNames& preset_names,
         const PresetSelectionNames& preset_names_new,
         const PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false,
-        bool can_cancel                         = true,
-        bool can_save                           = true
+        bool new_printer_has_multiple_extruders,
+        UnsavedChangesDialogMode mode
     ) = 0;
 
     virtual std::string show_save_dialog(

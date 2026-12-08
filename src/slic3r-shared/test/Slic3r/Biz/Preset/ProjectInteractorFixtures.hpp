@@ -56,10 +56,12 @@ public:
         const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
         const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
         const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
+        bool new_printer_has_multiple_extruders,
+        Slic3r::Biz::Preset::UnsavedChangesDialogMode mode
     ) override
     {
         ++unsaved_changes_dialog_calls;
+        last_dialog_mode = mode;
         PresetsSwitchStates ret;
         std::visit(
             Slic3r::Domain::overloaded{
@@ -166,6 +168,9 @@ public:
 
     Slic3r::Biz::Preset::PresetDiffOperation operation = Slic3r::Biz::Preset::PresetDiffOperation::Save;
     size_t unsaved_changes_dialog_calls{0};
+    Slic3r::Biz::Preset::UnsavedChangesDialogMode last_dialog_mode{
+        Slic3r::Biz::Preset::UnsavedChangesDialogMode::Full
+    };
     std::string new_name{"test"};
     NamesPerKindMap new_print_tool_names = {
         {Slic3r::Domain::Preset::PresetKind::FdmPrint, {"print_test"}},

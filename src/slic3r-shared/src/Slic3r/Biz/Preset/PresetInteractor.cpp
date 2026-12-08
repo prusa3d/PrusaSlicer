@@ -609,6 +609,44 @@ std::optional<SelectedPresetIdentity> selected_preset_identity(
     );
 }
 
+// Collects the names of the presets defined by the node and its variants.
+void collect_public_preset_names(
+    const Domain::Preset::PresetNode& node,
+    std::set<std::string_view>& names
+)
+{
+    if (node.name.has_value() && Domain::Preset::is_public_name(*node.name)) {
+        names.insert(*node.short_name());
+    }
+    for (const auto& variant : node.variants) {
+        collect_public_preset_names(variant, names);
+    }
+}
+
+// Returns the root node of the preset in the bundle of the vendor, nullptr if there is none.
+const Domain::Preset::RootPresetNode* find_root_preset_node(
+    const Domain::Preset::VendorBundles& vendor_bundles,
+    const std::string& vendor_id,
+    Domain::Preset::PresetKind kind,
+    const std::string& root_id
+)
+{
+    const auto vendor_it = vendor_bundles.find(vendor_id);
+    if (vendor_it == vendor_bundles.end()) {
+        return nullptr;
+    }
+    const auto& presets = vendor_it->second.presets;
+    const auto nodes_it = presets.find(kind);
+    if (nodes_it == presets.end()) {
+        return nullptr;
+    }
+    const auto root_it = std::ranges::find_if(
+        nodes_it->second,
+        [&](const auto& node) { return node.id == root_id; }
+    );
+    return root_it != nodes_it->second.end() ? &*root_it : nullptr;
+}
+
 // Returns true if the file of the user preset contains other presets too.
 bool is_user_preset_file_shared(
     const Domain::Preset::VendorBundles& vendor_bundles,
@@ -616,30 +654,24 @@ bool is_user_preset_file_shared(
     const SelectedPresetIdentity& preset
 )
 {
-    const auto vendor_it = vendor_bundles.find(vendor_id);
-    if (vendor_it == vendor_bundles.end()) {
-        return false;
-    }
-    const auto& presets = vendor_it->second.presets;
-    const auto nodes_it = presets.find(preset.kind);
-    if (nodes_it == presets.end()) {
-        return false;
-    }
-    const auto root_it = std::ranges::find_if(
-        nodes_it->second,
-        [&](const auto& node) { return node.id == preset.root_id; }
-    );
-    if (root_it == nodes_it->second.end() || !root_it->user_file.has_value()) {
+    const Domain::Preset::RootPresetNode* root =
+        find_root_preset_node(vendor_bundles, vendor_id, preset.kind, preset.root_id);
+    if (root == nullptr || !root->user_file.has_value()) {
         return false;
     }
 
-    // A file may contain presets of any kind.
+    // A file may contain root nodes of any kind, and the variants of a root node may define
+    // more presets. Variants of the same name are one preset (for different conditions).
     size_t presets_in_file = 0;
-    for (const auto& nodes : presets | std::views::values) {
-        presets_in_file += std::ranges::count_if(
-            nodes,
-            [&](const auto& node) { return node.user_file == root_it->user_file; }
-        );
+    for (const auto& nodes : vendor_bundles.at(vendor_id).presets | std::views::values) {
+        for (const auto& node : nodes) {
+            if (node.user_file != root->user_file) {
+                continue;
+            }
+            std::set<std::string_view> names;
+            collect_public_preset_names(node, names);
+            presets_in_file += std::max<size_t>(names.size(), 1);
+        }
     }
     return presets_in_file > 1;
 }
@@ -789,9 +821,14 @@ void PresetInteractor::save_user_tool_print_presets()
     const auto& selected_preset = selected_printer_preset();
 
     using namespace Domain::Preset;
+    if (selected_preset.technology() == Domain::PrinterTechnology::SLA) {
+        save_user_preset(PresetKind::SlaPrint, 0);
+        return;
+    }
+
     const size_t tools_cnt = selected_preset.tools.size();
-    if (tools_cnt <= 1) {
-        save_user_preset(tools_cnt == 1 ? PresetKind::FdmPrint : PresetKind::SlaPrint, 0);
+    if (tools_cnt == 1) {
+        save_user_preset(PresetKind::FdmPrint, 0);
         return;
     }
 
@@ -1102,7 +1139,7 @@ void PresetInteractor::resolve_unsaved_changes_after_save(
         *this,
         Domain::Preset::get_feature<bool>(selected_preset.hw_config.features, "multi_extruder")
             .value_or(false),
-        false
+        UnsavedChangesDialogMode::DecisionRequired
     );
 
     // A non-cancelable dialog decides about each preset. An empty result (e.g. from a dialog
@@ -1114,7 +1151,7 @@ void PresetInteractor::resolve_unsaved_changes_after_save(
 
     // The refilled presets already hold the original values, so only Transfer has an effect.
     // Other decisions are dropped, so that they aren't processed by a later preset selection.
-    // (The non-cancelable dialog doesn't offer Save, see IPresetDialogManager.)
+    // (The non-cancelable dialog doesn't offer Save, see UnsavedChangesDialogMode.)
     std::erase_if(
         exit_states,
         [](const auto& item) { return item.second.operation != PresetDiffOperation::Transfer; }
@@ -1222,13 +1259,13 @@ UserPresetRemovalPlan PresetInteractor::user_preset_removal_plan(
     return plan;
 }
 
-bool PresetInteractor::remove_user_preset(const UserPresetRemovalPlan& plan)
+bool PresetInteractor::is_user_preset_removal_plan_valid(const UserPresetRemovalPlan& plan) const
 {
     if (!plan.is_removable()) {
         return false;
     }
 
-    auto& selected_preset = mutable_selected_printer_preset();
+    const auto& selected_preset = selected_printer_preset();
     const auto is_selected_in_slot = [&](size_t slot_index)
     {
         return visit_selected_preset(
@@ -1240,26 +1277,39 @@ bool PresetInteractor::remove_user_preset(const UserPresetRemovalPlan& plan)
             == plan.id;
     };
     if (!std::ranges::all_of(plan.ids_to_select | std::views::keys, is_selected_in_slot)) {
-        SPDLOG_WARN(
-            "Preset \"{}\" is not removed, the removal wasn't planned for the selected preset",
-            plan.name
-        );
         return false;
     }
+    return find_root_preset_node(
+               m_workbench.preset_bundle().vendor_bundles,
+               selected_preset.hw_config.vendor_id,
+               plan.kind,
+               plan.root_id
+           )
+        != nullptr;
+}
+
+bool PresetInteractor::remove_user_preset(const UserPresetRemovalPlan& plan)
+{
+    if (!is_user_preset_removal_plan_valid(plan)) {
+        SPDLOG_WARN("Preset \"{}\" is not removed, its removal plan isn't valid", plan.name);
+        // Unsaved changes resolved for the removal would be applied by another preset switch.
+        set_unsaved_changes({});
+        return false;
+    }
+
+    auto& selected_preset = mutable_selected_printer_preset();
 
     const std::string hw_config_id = selected_preset.hw_config.id;
     const std::string vendor_id    = selected_preset.hw_config.vendor_id;
     const std::string repo_id      = selected_preset.hw_config.repo_id;
 
+    // A valid plan has its root node in the bundle.
     auto& nodes = m_workbench.preset_bundle().vendor_bundles.at(vendor_id).presets.at(plan.kind);
     const auto root_it = std::ranges::find_if(
         nodes,
         [&](const auto& node) { return node.id == plan.root_id; }
     );
     ASSERT(root_it != nodes.end(), plan.root_id);
-    if (root_it == nodes.end()) {
-        return false;
-    }
 
     // The file is removed first: if it fails, nothing is changed and the preset stays selected.
     // Otherwise the preset would be loaded from the file again at the next start.
