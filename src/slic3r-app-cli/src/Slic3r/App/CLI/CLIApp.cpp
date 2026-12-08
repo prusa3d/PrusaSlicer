@@ -159,9 +159,12 @@ public:
         const PresetSelectionNames& preset_names,
         const PresetSelectionNames& preset_names_new,
         const PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders
+        bool new_printer_has_multiple_extruders,
+        bool can_cancel
     ) override
     {
+        // No user to ask. With can_cancel == false, the empty result means that the unsaved
+        // changes are discarded, which is acceptable since the CLI doesn't save presets.
         return {};
     }
 

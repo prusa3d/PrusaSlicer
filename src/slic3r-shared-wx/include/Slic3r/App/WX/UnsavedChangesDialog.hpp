@@ -31,7 +31,8 @@ public:
         const Biz::Preset::PresetSelectionNames& preset_names,
         const Biz::Preset::PresetSelectionNames& preset_names_new,
         const Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
+        bool new_printer_has_multiple_extruders = false,
+        bool can_cancel                         = true
     );
     ~UnsavedChangesDialog() = default;
 
@@ -104,6 +105,7 @@ private:
     size_t m_exit_queue{0};
     bool m_is_enabled_transfer{false};
     bool m_new_printer_has_multiple_extruders{false};
+    bool m_can_cancel{true};
     /**
      * @brief Switching from a printer without tools into a printer with tools, so transferred
      * print values overridable in tools go to tools.

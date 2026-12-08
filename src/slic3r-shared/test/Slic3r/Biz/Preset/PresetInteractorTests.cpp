@@ -16,6 +16,207 @@
 #include "ProjectInteractorFixtures.hpp"
 
 template <typename T>
+void update_diff(
+    Slic3r::Biz::Preset::PresetsSwitchStates& ret,
+    Slic3r::Biz::Preset::PresetDiffOperation operation,
+    std::optional<std::string> new_name,
+    const T& original,
+    const T& selected,
+    const std::function<const Slic3r::Domain::ConfigBox&(const T&)>& getter,
+    Slic3r::Domain::Preset::PresetKind kind,
+    std::optional<size_t> slot = std::nullopt
+)
+{
+    auto diff = getter(selected).diff_keys(getter(original));
+    for (const auto& key : diff) {
+        Slic3r::Biz::Preset::PresetSwitchState dest{
+            .operation       = operation,
+            .new_preset_name = new_name
+        };
+        const auto it = getter(selected).find(key);
+        if (it.is_override) {
+            dest.overrides.insert({key, it.item->value()});
+        } else {
+            dest.items.insert({key, it.item->value()});
+        }
+        ret.emplace(Slic3r::Biz::Preset::PresetSwitchKindId{kind, slot}, std::move(dest));
+    }
+}
+
+class TestPresetDialogManager : public Slic3r::Biz::Preset::IPresetDialogManager
+{
+public:
+    PresetsSwitchStates show_unsaved_changes_dialog(
+        const std::string& dialog_name,
+        const Slic3r::Domain::ConfigPack& config_original,
+        const Slic3r::Domain::ConfigPack& config_selected,
+        Slic3r::Domain::ConfigPack* config_new_selected,
+        const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
+        const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
+        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
+        bool new_printer_has_multiple_extruders = false,
+        bool can_cancel                         = true
+    ) override
+    {
+        ++unsaved_changes_dialog_calls;
+        last_dialog_can_cancel = can_cancel;
+        PresetsSwitchStates ret;
+        std::visit(
+            Slic3r::Domain::overloaded{
+                [&](const Slic3r::Domain::ConfigPackFDM& original)
+                {
+                    const auto& selected = std::get<Slic3r::Domain::ConfigPackFDM>(config_selected);
+                    update_diff<Slic3r::Domain::ConfigPackFDM>(
+                        ret,
+                        operation,
+                        new_name,
+                        original,
+                        selected,
+                        [](const auto& p) -> const Slic3r::Domain::ConfigBox& { return p.printer; },
+                        Slic3r::Domain::Preset::PresetKind::FdmPrinter
+                    );
+                    update_diff<Slic3r::Domain::ConfigPackFDM>(
+                        ret,
+                        operation,
+                        new_name,
+                        original,
+                        selected,
+                        [](const auto& p) -> const Slic3r::Domain::ConfigBox& { return p.print; },
+                        Slic3r::Domain::Preset::PresetKind::FdmPrint
+                    );
+                    for (size_t i = 0; i < original.tool.size(); i++) {
+                        update_diff<Slic3r::Domain::ConfigPackFDM>(
+                            ret,
+                            operation,
+                            new_name,
+                            original,
+                            selected,
+                            [&](const auto& p) -> const Slic3r::Domain::ConfigBox&
+                            { return p.tool[i]; },
+                            Slic3r::Domain::Preset::PresetKind::FdmToolPrint, i
+                        );
+                        update_diff<Slic3r::Domain::ConfigPackFDM>(
+                            ret,
+                            operation,
+                            new_name,
+                            original,
+                            selected,
+                            [&](const auto& p) -> const Slic3r::Domain::ConfigBox&
+                            { return p.filament[i]; },
+                            Slic3r::Domain::Preset::PresetKind::FdmMaterial, i
+                        );
+                    }
+                },
+                [&](const Slic3r::Domain::ConfigPackSLA& original)
+                {
+                    const auto& selected = std::get<Slic3r::Domain::ConfigPackSLA>(config_selected);
+                    update_diff<Slic3r::Domain::ConfigPackSLA>(
+                        ret,
+                        operation,
+                        new_name,
+                        original,
+                        selected,
+                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
+                        { return p.sla_printer_settings; },
+                        Slic3r::Domain::Preset::PresetKind::SlaPrinter
+                    );
+                    update_diff<Slic3r::Domain::ConfigPackSLA>(
+                        ret,
+                        operation,
+                        new_name,
+                        original,
+                        selected,
+                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
+                        { return p.sla_print_settings; },
+                        Slic3r::Domain::Preset::PresetKind::SlaPrint
+                    );
+                    update_diff<Slic3r::Domain::ConfigPackSLA>(
+                        ret,
+                        operation,
+                        new_name,
+                        original,
+                        selected,
+                        [](const auto& p) -> const Slic3r::Domain::ConfigBox&
+                        { return p.sla_material_settings; },
+                        Slic3r::Domain::Preset::PresetKind::SlaMaterial
+                    );
+                }
+            },
+            config_original
+        );
+        return ret;
+    }
+
+    std::string show_save_dialog(
+        Slic3r::Domain::Preset::PresetKind kind,
+        const std::string& original_name,
+        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor
+    ) override
+    {
+        return new_name;
+    }
+
+    NamesPerKindMap show_save_print_tool_dialog (
+        const NamesPerKindMap& original_names_per_kind,
+        const Slic3r::Biz::Preset::PresetInteractor& preset_interactor
+    ) override
+    {
+        return new_print_tool_names;
+    }
+
+    Slic3r::Biz::Preset::PresetDiffOperation operation = Slic3r::Biz::Preset::PresetDiffOperation::Save;
+    size_t unsaved_changes_dialog_calls{0};
+    bool last_dialog_can_cancel{true};
+    std::string new_name{"test"};
+    NamesPerKindMap new_print_tool_names = {
+        {Slic3r::Domain::Preset::PresetKind::FdmPrint, {"print_test"}},
+        {Slic3r::Domain::Preset::PresetKind::FdmToolPrint, {"tool1_test", "tool2_test"}}
+    };
+};
+
+
+
+struct BaseProjectInteractorFixture
+{
+    Slic3r::Domain::Workbench workbench;
+    Slic3r::App::Platform::StdMainThreadDispatcher main_thread_dispatcher;
+    Tests::AppInstanceMessageHandlerScope app_instance_message_handler_scope{main_thread_dispatcher};
+    Tests::JobManagerScope job_manager_scope{main_thread_dispatcher};
+    Slic3r::Test::MockThumbnailImageGenerator thumbnail_image_generator;
+    Slic3r::Biz::ProjectInteractor project_interactor{workbench, main_thread_dispatcher, thumbnail_image_generator};
+    TestPresetDialogManager preset_dialog_manager;
+
+    BaseProjectInteractorFixture()
+    {
+        project_interactor.preset_interactor().set_dialog_manager(&preset_dialog_manager);
+    }
+
+    virtual ~BaseProjectInteractorFixture()
+    {
+        main_thread_dispatcher.close();
+    }
+};
+
+struct LoadedProjectInteractorFixture : BaseProjectInteractorFixture
+{
+    const Slic3r::Biz::Preset::IO::BundlePaths bundle_paths{
+        Slic3r::Biz::Preset::IO::BundlePaths::make_test_runtime(Tests::get_datadir())
+    };
+
+    LoadedProjectInteractorFixture()
+    {
+        auto& preset_interactor = project_interactor.preset_interactor();
+        preset_interactor.set_use_hw_config_short_name(false);
+        preset_interactor.load_preset_bundle(bundle_paths);
+    }
+
+    ~LoadedProjectInteractorFixture() override
+    {
+        fs::remove_all(bundle_paths.user_bundle_path);
+    }
+};
+
+template <typename T>
 const T* find_if(const Slic3r::Biz::IObservableList<T>& list, const std::function<bool(const T&)>& predicate)
 {
     for (size_t i = 0, n = list.size(); i < n; ++i) {
@@ -291,4 +492,89 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Switching to an SLA printer cl
     // SLA printers have no sheets, so nothing may stay selected (a view created now reads it).
     CHECK(preset_interactor.sheet_items().items().size() == 0);
     CHECK(preset_interactor.sheet_items().selected_index() == Slic3r::Domain::INVALID_ID);
+}
+
+namespace {
+struct SlicingInputChangedCounter : Slic3r::Biz::ISlicingInputChangedListener
+{
+    void on_slicing_input_changed(const Slic3r::Domain::BedRef&) override { ++changed_calls; }
+    void on_slicing_input_removed(const Slic3r::Domain::BedRef&) override {}
+
+    size_t changed_calls{0};
+};
+} // namespace
+
+TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Unsaved material changes are resolved after saving the print preset", "[PresetInteractor][preset]")
+{
+    project_interactor.new_project();
+    auto& preset_interactor = project_interactor.preset_interactor();
+    const auto& selected_preset = preset_interactor.selected_printer_preset();
+    REQUIRE(selected_preset.technology() == Slic3r::Domain::PrinterTechnology::FFF);
+    REQUIRE(!selected_preset.materials.empty());
+
+    const auto filament_density = [&]
+    {
+        return std::get<Slic3r::Domain::FilamentSettings>(selected_preset.materials.front().values)
+            .items.opt("filament_density")
+            .get<double>();
+    };
+    const std::string material_id = selected_preset.materials.front().id;
+    const double original_density = filament_density();
+    const double modified_density = original_density + 1.0;
+
+    preset_interactor.set_preset_value(
+        Slic3r::Domain::FDMConfigLocation::Print,
+        0,
+        "brim_width",
+        [](auto& item) { item.set(2.0); }
+    );
+
+    SECTION("Without other modifications no dialog is shown")
+    {
+        preset_interactor.save_user_preset(Slic3r::Domain::Preset::PresetKind::FdmPrint, 0);
+        CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 0);
+    }
+
+    SECTION("Material modifications are offered to the user")
+    {
+        preset_interactor.set_preset_value(
+            Slic3r::Domain::FDMConfigLocation::Filament,
+            0,
+            "filament_density",
+            [modified_density](auto& item) { item.set(modified_density); }
+        );
+
+        // Registered after the modifications, so it counts only notifications of the save.
+        SlicingInputChangedCounter slicing_input;
+        preset_interactor.add_listener<Slic3r::Biz::ISlicingInputChangedListener>(&slicing_input);
+
+        SECTION("Transfer keeps them")
+        {
+            preset_dialog_manager.operation = Slic3r::Biz::Preset::PresetDiffOperation::Transfer;
+            preset_interactor.save_user_preset(Slic3r::Domain::Preset::PresetKind::FdmPrint, 0);
+
+            CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 1);
+            CHECK_FALSE(preset_dialog_manager.last_dialog_can_cancel);
+            CHECK(selected_preset.print.name == preset_dialog_manager.new_name);
+            CHECK(selected_preset.materials.front().id == material_id);
+            CHECK(filament_density() == modified_density);
+            CHECK(slicing_input.changed_calls > 0);
+        }
+
+        SECTION("Discard reverts them")
+        {
+            preset_dialog_manager.operation = Slic3r::Biz::Preset::PresetDiffOperation::Discard;
+            preset_interactor.save_user_preset(Slic3r::Domain::Preset::PresetKind::FdmPrint, 0);
+
+            CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 1);
+            CHECK(selected_preset.print.name == preset_dialog_manager.new_name);
+            CHECK(filament_density() == original_density);
+            // The refill reverted the modifications, so the slicing has to get the new config.
+            CHECK(slicing_input.changed_calls > 0);
+        }
+
+        preset_interactor.remove_listener<Slic3r::Biz::ISlicingInputChangedListener>(
+            &slicing_input
+        );
+    }
 }

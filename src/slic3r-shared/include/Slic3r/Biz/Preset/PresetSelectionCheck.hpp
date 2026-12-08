@@ -1,13 +1,10 @@
 #pragma once
 #include "Slic3r/Domain/ConfigDef.hpp"
 #include "Slic3r/Biz/Preset/PreferredMaterialTypes.hpp"
+#include "Slic3r/Biz/Preset/PresetSelectionConfig.hpp"
 
 #include <string>
 #include <vector>
-
-namespace Slic3r::Domain {
-struct ConfigBox;
-} // namespace Slic3r::Domain
 
 namespace Slic3r::Domain::Preset {
 struct HwPrinterConfig;
@@ -19,7 +16,7 @@ class PresetInteractor;
 
 namespace PresetSelectionCheck {
 
-void filter_diff_keys(const Domain::ConfigBox& cbox, std::vector<std::string>& diff_keys);
+using Preset::filter_diff_keys;
 
 bool can_select_printer_preset(
     PresetInteractor& preset_interactor,

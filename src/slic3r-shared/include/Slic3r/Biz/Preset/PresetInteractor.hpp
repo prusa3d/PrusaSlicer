@@ -13,6 +13,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp"
 #include "Slic3r/Biz/Preset/PresetDiffOperation.hpp"
 #include "Slic3r/Biz/Preset/PreferredMaterialTypes.hpp"
+#include "Slic3r/Biz/Preset/PresetSelectionConfig.hpp"
 #include "Slic3r/Biz/Preset/IPresetDialogManager.hpp"
 #include "Slic3r/Biz/Preset/IMacroOverridesChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IO/BundlePaths.hpp"
@@ -82,17 +83,6 @@ using SheetConfigItemObservableList = ObservableListWithSelection<Domain::Preset
 using PresetsSwitchStates = Biz::Preset::IPresetDialogManager::PresetsSwitchStates;
 
 using KeySet = std::set<std::string>;
-
-struct SelectedPresetIds
-{
-    std::string hw_config_id;
-    std::string repo_id;
-    std::string vendor_id;
-    std::string printer_id;
-    std::string print_id;
-    std::vector<std::string> tool_ids;
-    std::vector<std::string> material_ids;
-};
 
 /**
  * Presets evaluated for a hw config which isn't stored in the preset bundle yet,
@@ -1042,7 +1032,50 @@ private:
 
     const std::string& selected_hw_config_id() const;
 
-    void save_user_preset_internal(Domain::Preset::PresetKind kind, size_t slot_index, const KeySet& item_names_to_omit, std::string new_name, InvokeLaterBag& bag);
+    /**
+     * @brief Original and modified configuration and names of presets with unsaved changes,
+     * which get refilled after saving a preset. Taken before saving, as saving reloads
+     * the original presets and the refill reverts the modifications.
+     */
+    struct UnsavedChangesBeforeSave
+    {
+        Domain::ConfigPack config_original;
+        Domain::ConfigPack config_selected;
+        PresetSelectionNames preset_names;
+    };
+    /**
+     * @brief Returns unsaved changes of presets, which get refilled after saving the preset of
+     * @p kind (and would lose their modifications), or nullopt if there are none.
+     * Has to be called before saving.
+     * @param saved_slots  Slots of the saved tool print presets (for print and tool print kinds)
+     *                     or of the saved material preset (for material kind).
+     */
+    std::optional<UnsavedChangesBeforeSave> unsaved_changes_reverted_by_save(
+        Domain::Preset::PresetKind kind,
+        const std::set<size_t>& saved_slots
+    ) const;
+    /**
+     * @brief Shows unsaved changes dialog for @p unsaved_changes and transfers the modifications
+     * the user keeps into the refilled presets.
+     * Has to be called after the presets are refilled and their original config boxes refreshed.
+     */
+    void resolve_unsaved_changes_after_save(
+        const UnsavedChangesBeforeSave& unsaved_changes,
+        ListenerInvokeLaterBag& bag
+    );
+
+    /**
+     * @param unsaved_changes  Unsaved changes of presets refilled after the save, see
+     *                         unsaved_changes_reverted_by_save().
+     */
+    void save_user_preset_internal(
+        Domain::Preset::PresetKind kind,
+        size_t slot_index,
+        const KeySet& item_names_to_omit,
+        std::string new_name,
+        InvokeLaterBag& bag,
+        std::optional<UnsavedChangesBeforeSave> unsaved_changes = std::nullopt
+    );
     void update_vendor_presets(std::mutex& mut, Domain::Preset::Bundle& preset_bundle, const std::string& vendor_id);
     void reload_vendor_presets(const std::string& vendor_id);
     /**

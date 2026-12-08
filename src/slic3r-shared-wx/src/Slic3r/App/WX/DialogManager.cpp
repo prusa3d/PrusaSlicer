@@ -411,7 +411,8 @@ Biz::Preset::IPresetDialogManager::PresetsSwitchStates DialogManager::show_unsav
     const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
     const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
     const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
-    bool new_printer_has_multiple_extruders
+    bool new_printer_has_multiple_extruders,
+    bool can_cancel
 )
 {
     UnsavedChangesDialog dlg(
@@ -422,7 +423,8 @@ Biz::Preset::IPresetDialogManager::PresetsSwitchStates DialogManager::show_unsav
         preset_names,
         preset_names_new,
         preset_interactor,
-        new_printer_has_multiple_extruders
+        new_printer_has_multiple_extruders,
+        can_cancel
     );
     dlg.ShowModal();
     return dlg.exit_states();

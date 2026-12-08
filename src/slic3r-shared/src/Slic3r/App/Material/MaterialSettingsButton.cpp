@@ -229,6 +229,7 @@ void MaterialSettingsButton::on_preset_selection_changed(
     // buttons of the previous printer may still be alive after a printer switch
     if (m_index < selected_preset.materials.size()) {
         update_spool_name();
+        refresh_label_color();
     }
 }
 

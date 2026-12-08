@@ -41,6 +41,13 @@ public:
     using PresetsSwitchStates = std::map<PresetSwitchKindId, PresetSwitchState>;
     using NamesPerKindMap = std::map<Domain::Preset::PresetKind, std::vector<std::string>>;
 
+    /**
+     * @param can_cancel  If false, the dialog can't be canceled, i.e. each unsaved change
+     *                    has to be processed (e.g. when the presets are already switched).
+     *                    Such a dialog doesn't offer saving either, so its decisions are
+     *                    only Transfer or Discard.
+     * @return Decisions of the user per preset, empty if the dialog was canceled.
+     */
     virtual PresetsSwitchStates show_unsaved_changes_dialog(
         const std::string& dialog_name,
         const Domain::ConfigPack& config_original,
@@ -49,7 +56,8 @@ public:
         const PresetSelectionNames& preset_names,
         const PresetSelectionNames& preset_names_new,
         const PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
+        bool new_printer_has_multiple_extruders = false,
+        bool can_cancel                         = true
     ) = 0;
 
     virtual std::string show_save_dialog(

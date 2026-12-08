@@ -619,7 +619,23 @@ void PresetInteractor::save_user_preset(
         // cancel was pressed
         return;
     }
-    save_user_preset_internal(kind, slot_index, {}, std::move(new_name), bag);
+
+    std::set<size_t> saved_slots;
+    if (kind != Domain::Preset::PresetKind::FdmPrinter
+        && kind != Domain::Preset::PresetKind::SlaPrinter
+        && kind != Domain::Preset::PresetKind::FdmPrint
+        && kind != Domain::Preset::PresetKind::SlaPrint)
+    {
+        saved_slots.insert(slot_index);
+    }
+    save_user_preset_internal(
+        kind,
+        slot_index,
+        {},
+        std::move(new_name),
+        bag,
+        unsaved_changes_reverted_by_save(kind, saved_slots)
+    );
 }
 
 void PresetInteractor::save_user_tool_print_presets()
@@ -653,27 +669,42 @@ void PresetInteractor::save_user_tool_print_presets()
         return;
     }
 
-    if (!new_names.at(PresetKind::FdmPrint).front().empty()) {
-        save_user_preset_internal(
-            PresetKind::FdmPrint,
-            0,
-            {},
-            std::move(new_names.at(PresetKind::FdmPrint).front()),
-            bag
-        );
-    }
-
+    std::set<size_t> saved_tool_slots;
     for (size_t slot_index{}; slot_index < tools_cnt; slot_index++) {
-        if (new_names.at(PresetKind::FdmToolPrint).at(slot_index).empty())
-            continue;
+        if (!new_names.at(PresetKind::FdmToolPrint).at(slot_index).empty())
+            saved_tool_slots.insert(slot_index);
+    }
+    const bool save_print = !new_names.at(PresetKind::FdmPrint).front().empty();
+    std::optional<UnsavedChangesBeforeSave> unsaved_changes = unsaved_changes_reverted_by_save(
+        save_print ? PresetKind::FdmPrint : PresetKind::FdmToolPrint,
+        saved_tool_slots
+    );
+
+    // Only the last refill added to the bag is performed (they share the dedup tag),
+    // so the print preset is saved last: its refill covers the tool print presets too.
+    // The unsaved changes are resolved by that last refill only.
+    for (const size_t slot_index : saved_tool_slots) {
+        const bool is_last = !save_print && slot_index == *saved_tool_slots.rbegin();
         save_user_preset_internal(
             PresetKind::FdmToolPrint,
             slot_index,
             {},
             new_names.at(PresetKind::FdmToolPrint).at(slot_index),
-            bag
+            bag,
+            is_last ? std::move(unsaved_changes) : std::nullopt
         );
     };
+
+    if (save_print) {
+        save_user_preset_internal(
+            PresetKind::FdmPrint,
+            0,
+            {},
+            std::move(new_names.at(PresetKind::FdmPrint).front()),
+            bag,
+            std::move(unsaved_changes)
+        );
+    }
 }
 
 void PresetInteractor::save_user_preset_internal(
@@ -681,7 +712,8 @@ void PresetInteractor::save_user_preset_internal(
     size_t slot_index,
     const KeySet& item_names_to_omit,
     std::string new_name,
-    InvokeLaterBag& bag
+    InvokeLaterBag& bag,
+    std::optional<UnsavedChangesBeforeSave> unsaved_changes
 )
 {
     auto& selected_preset = mutable_selected_printer_preset();
@@ -786,7 +818,11 @@ void PresetInteractor::save_user_preset_internal(
 
 
     bag.add(
-        [=, this, &selected_preset, vendor_id = ids.vendor_id]
+        [=,
+         this,
+         &selected_preset,
+         vendor_id       = ids.vendor_id,
+         unsaved_changes = std::move(unsaved_changes)]
         {
             reload_vendor_presets(vendor_id);
 
@@ -831,8 +867,142 @@ void PresetInteractor::save_user_preset_internal(
             // config boxes cached by all the interactors are dangling now, not only the ones of
             // the saved preset kind.
             refresh_original_config_boxes(selected_preset);
+
+            // The refill above reverted modifications of the refilled presets. Let the user
+            // decide which to keep. The dialog runs an event loop, so it is shown only when
+            // nothing is dangling.
+            if (unsaved_changes) {
+                resolve_unsaved_changes_after_save(*unsaved_changes, inner_bag);
+            }
         }, "save_user_preset_internal"
     );
+}
+
+namespace {
+void update_hw_config_tools_and_materials_features_from_preset(
+    Domain::Preset::SelectedPreset& preset
+);
+} // namespace
+
+std::optional<PresetInteractor::UnsavedChangesBeforeSave>
+PresetInteractor::unsaved_changes_reverted_by_save(
+    Domain::Preset::PresetKind kind,
+    const std::set<size_t>& saved_slots
+) const
+{
+    using Domain::Preset::PresetKind;
+    const bool is_printer = kind == PresetKind::FdmPrinter || kind == PresetKind::SlaPrinter;
+    const bool is_print   = kind == PresetKind::FdmPrint || kind == PresetKind::SlaPrint;
+    const bool is_tool    = kind == PresetKind::FdmToolPrint || kind == PresetKind::SlaToolPrint;
+    const bool is_material = kind == PresetKind::FdmMaterial || kind == PresetKind::SlaMaterial;
+
+    const auto& selected_preset = selected_printer_preset();
+    // Only a saved runtime printer preset gets reselected (with its dependent presets),
+    // otherwise saving the printer preset refills nothing.
+    if (is_printer && selected_preset.printer.origin != Domain::Preset::PresetOrigin::Runtime)
+        return std::nullopt;
+
+    const bool refills_print     = is_printer;
+    const bool refills_tools     = is_printer || is_print || is_tool;
+    const bool refills_materials = is_printer || is_print || is_material;
+
+    // The saved presets and presets which aren't refilled keep their modifications,
+    // so their selected configuration is taken as the original one.
+    SelectedPresetPtrs presets =
+        get_presets_by_ids(evaluated_presets(), selected_runtime_presets(), selected_preset_ids());
+    presets.printer = &selected_preset.printer;
+    if (!refills_print)
+        presets.print = &selected_preset.print;
+    for (size_t i = 0, n = presets.tools.size(); i < n; ++i) {
+        if (!refills_tools || (!is_material && saved_slots.contains(i)))
+            presets.tools[i] = &selected_preset.tools[i];
+    }
+    for (size_t i = 0, n = presets.materials.size(); i < n; ++i) {
+        if (!refills_materials || (is_material && saved_slots.contains(i)))
+            presets.materials[i] = &selected_preset.materials[i];
+    }
+
+    Domain::ConfigPack config_original = presets.config();
+    Domain::ConfigPack config_selected = selected_preset.config();
+    if (dirty_options(config_original, config_selected).empty())
+        return std::nullopt;
+
+    return UnsavedChangesBeforeSave{
+        .config_original = std::move(config_original),
+        .config_selected = std::move(config_selected),
+        .preset_names    = presets.names()
+    };
+}
+
+void PresetInteractor::resolve_unsaved_changes_after_save(
+    const UnsavedChangesBeforeSave& unsaved_changes,
+    ListenerInvokeLaterBag& bag
+)
+{
+    ASSERT(m_dialog_manager != nullptr);
+    auto& selected_preset = mutable_selected_printer_preset();
+    // the refilled presets are not modified yet
+    const SelectedPresetPtrs presets_new =
+        get_presets_by_ids(evaluated_presets(), selected_runtime_presets(), selected_preset_ids());
+    Domain::ConfigPack config_new = presets_new.config();
+
+    // The preset is already saved, so the dialog can't be canceled.
+    PresetsSwitchStates exit_states = m_dialog_manager->show_unsaved_changes_dialog(
+        _u8L("Saving preset: unsaved changes"),
+        unsaved_changes.config_original,
+        unsaved_changes.config_selected,
+        &config_new,
+        unsaved_changes.preset_names,
+        presets_new.names(),
+        *this,
+        Domain::Preset::get_feature<bool>(selected_preset.hw_config.features, "multi_extruder")
+            .value_or(false),
+        false
+    );
+
+    // A non-cancelable dialog decides about each preset. An empty result (e.g. from a dialog
+    // manager without UI) transfers nothing, i.e. the unsaved changes are discarded.
+
+    // The refill changed the configuration, whatever the user decides: discarded modifications
+    // are reverted, the transferred ones may land in a different preset.
+    bag.add([this] { invoke_slicing_input_changed(); });
+
+    // The refilled presets already hold the original values, so only Transfer has an effect.
+    // Other decisions are dropped, so that they aren't processed by a later preset selection.
+    // (The non-cancelable dialog doesn't offer Save, see IPresetDialogManager.)
+    std::erase_if(
+        exit_states,
+        [](const auto& item) { return item.second.operation != PresetDiffOperation::Transfer; }
+    );
+    if (exit_states.empty()) {
+        set_unsaved_changes({});
+        return;
+    }
+
+    std::vector<PresetSwitchKindId> transferred;
+    bool material_transferred = false;
+    for (const auto& kind_id : exit_states | std::views::keys) {
+        transferred.emplace_back(kind_id);
+        material_transferred |= kind_id.kind == Domain::Preset::PresetKind::FdmMaterial
+            || kind_id.kind == Domain::Preset::PresetKind::SlaMaterial;
+    }
+    set_unsaved_changes(std::move(exit_states));
+    for (const PresetSwitchKindId& kind_id : transferred) {
+        process_operation_from_unsaved_changes(
+            selected_preset,
+            PresetDiffOperation::Transfer,
+            bag,
+            kind_id.kind,
+            kind_id.id
+        );
+    }
+    if (material_transferred) {
+        update_hw_config_tools_and_materials_features_from_preset(selected_preset);
+    }
+
+    // The config boxes were bound before the transfer, so rebind them to reflect
+    // the transferred values and overrides.
+    refresh_original_config_boxes(selected_preset);
 }
 
 void PresetInteractor::reload_vendor_presets(const std::string& vendor_id)
