@@ -4,11 +4,11 @@ namespace Slic3r::App::Platform {
 
 bool StdMainThreadDispatcher::dispatch_on_main_thread(Function&& func)
 {
+    std::scoped_lock lock(m_queue_mutex);
     if (m_closed) {
         return false;
     }
 
-    std::scoped_lock lock(m_queue_mutex);
     m_queue.push_back(std::move(func));
     on_queue_insert();
 
@@ -17,11 +17,11 @@ bool StdMainThreadDispatcher::dispatch_on_main_thread(Function&& func)
 
 bool StdMainThreadDispatcher::dispatch_on_main_thread_after(Function&& func)
 {
+    std::scoped_lock lock(m_call_after_queue_mutex);
     if (m_closed) {
         return false;
     }
 
-    std::scoped_lock lock(m_call_after_queue_mutex);
     m_call_after_queue.push_back(std::move(func));
     on_queue_insert();
     return true;
@@ -57,7 +57,10 @@ bool StdMainThreadDispatcher::dispatch_enqueued()
 }
 
 void StdMainThreadDispatcher::close() {
-    m_closed = true;
+    {
+        std::scoped_lock lock(m_queue_mutex, m_call_after_queue_mutex);
+        m_closed = true;
+    }
     dispatch_enqueued();
 }
 
