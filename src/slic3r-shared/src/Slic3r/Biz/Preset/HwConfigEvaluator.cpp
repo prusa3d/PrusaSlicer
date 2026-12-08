@@ -232,6 +232,12 @@ new_scratch_config_from_legacy(const LegacyPresetMetadata& preset_metadata, Doma
                 .legacy_printer_model = {{preset_metadata.printer_model}},
                 .tool_count           = std::max<uint8_t>(1, preset_metadata.tools.size())
             };
+
+            if (printer_def.technology == Domain::PrinterTechnology::FFF) {
+                printer_def.features["multi_extruder"] =
+                    Domain::Preset::FeatureDef{.default_value = preset_metadata.tools.size() > 1, .user_editable = false};
+            }
+
             auto& defs = vendor_data.defs[preset_metadata.technology];
             defs.technology = preset_metadata.technology;
             defs.printers.emplace(printer_def.id, printer_def);
