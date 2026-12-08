@@ -261,6 +261,8 @@ PrintSettingsDialog::PrintSettingsDialog(
     if (m_category_page_list_view->list_item_count()) {
         m_category_page_list_view->item_at(0)->set_checked(true);
     }
+
+    update_dirty_state();
 }
 
 void PrintSettingsDialog::close_action()
