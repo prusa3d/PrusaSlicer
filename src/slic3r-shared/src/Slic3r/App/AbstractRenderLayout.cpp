@@ -253,6 +253,9 @@ void AbstractRenderLayout::init()
     m_layout_main.append(m_preset_updater_dialog.release());
     m_preset_updater_dialog->attach_to_center();
 
+    m_layout_main.append(m_about_dialog.release());
+    m_about_dialog->attach_to_center();
+
     set_sidebars_visible(!AppServices::instance().app_config_interactor().get<bool>("hide_sidebars"));
 }
 
@@ -428,7 +431,8 @@ AbstractRenderLayout::AbstractRenderLayout(
     std::unique_ptr<SidebarPrint> sidebar_print,
     std::unique_ptr<SidebarObject> sidebar_object,
     std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
-    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog
+    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+    std::unique_ptr<AboutDialog> about_dialog
 ) :
     m_navigator(navigator),
     m_msg_box_handler(navigator, m_layout_main),
@@ -441,7 +445,8 @@ AbstractRenderLayout::AbstractRenderLayout(
     m_sidebar_object(std::move(sidebar_object)),
     m_preferences_dialog(std::move(preferences_dialog)),
     m_crashed_projects_dialog(std::move(crashed_projects_dialog)),
-    m_preset_updater_dialog(std::move(preset_updater_dialog))
+    m_preset_updater_dialog(std::move(preset_updater_dialog)),
+    m_about_dialog(std::move(about_dialog))
 {
     m_layout_main.callbacks().render_requested = [] {
         Biz::Platform::PlatformServices::instance().render_request_handler().request_render();

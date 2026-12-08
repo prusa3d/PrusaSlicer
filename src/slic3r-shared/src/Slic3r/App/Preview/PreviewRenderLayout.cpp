@@ -33,7 +33,8 @@ PreviewRenderLayout::PreviewRenderLayout(
     std::unique_ptr<InvalidDataDialog> invalid_data_dialog,
     std::unique_ptr<EffectiveValuesDialog> effective_values_dialog,
     std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
-    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog
+    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+    std::unique_ptr<AboutDialog> about_dialog
 ) :
     AbstractRenderLayout(
         navigator,
@@ -46,7 +47,8 @@ PreviewRenderLayout::PreviewRenderLayout(
         std::move(sidebar_print),
         nullptr,
         std::move(crashed_projects_dialog),
-        std::move(preset_updater_dialog)
+        std::move(preset_updater_dialog),
+        std::move(about_dialog)
     ),
     m_gcode_window(std::move(m_gcode_window)),
     m_legend(std::move(legend)),

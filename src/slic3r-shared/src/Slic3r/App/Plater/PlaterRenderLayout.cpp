@@ -25,6 +25,7 @@ PlaterRenderLayout::PlaterRenderLayout(
     std::unique_ptr<Lua::PluginDialog> plugin_dialog,
     std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
     std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+    std::unique_ptr<AboutDialog> about_dialog,
     std::unique_ptr<LoadingProgressDialog> loading_progress_dialog
 ) :
     AbstractRenderLayout(
@@ -38,7 +39,8 @@ PlaterRenderLayout::PlaterRenderLayout(
         std::move(sidebar_print),
         std::move(sidebar_object),
         std::move(crashed_projects_dialog),
-        std::move(preset_updater_dialog)
+        std::move(preset_updater_dialog),
+        std::move(about_dialog)
     ),
     m_sidebar_action_buttons(std::move(sidebar_action_buttons)),
     m_history(std::move(history)),

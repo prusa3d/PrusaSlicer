@@ -712,6 +712,9 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/CommandBindingManager.cpp
         include/Slic3r/App/CrashedProjectsDialog.hpp
         src/Slic3r/App/CrashedProjectsDialog.cpp
+        include/Slic3r/App/AboutDialog.hpp
+        src/Slic3r/App/AboutDialog.cpp
+        src/Slic3r/App/LibraryCopyrights.hpp
         include/Slic3r/App/LoadingProgressDialog.hpp
         src/Slic3r/App/LoadingProgressDialog.cpp
         include/Slic3r/App/ProjectSaver.hpp
@@ -1536,6 +1539,16 @@ find_package(libdeflate CONFIG REQUIRED)
 
 slic3r_remap_configs("pugixml::static;PahoMqttCpp::paho-mqttpp3-static;${YAML_LIB}" RelWithDebInfo Release)
 
+# AUTHORS.md from the root of the repository is compiled into the About dialog
+set(SLIC3R_AUTHORS_FILE ${CMAKE_SOURCE_DIR}/AUTHORS.md)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SLIC3R_AUTHORS_FILE})
+file(READ ${SLIC3R_AUTHORS_FILE} SLIC3R_AUTHORS_MARKDOWN)
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Slic3r/App/AuthorsMarkdown.hpp.in
+    ${CMAKE_CURRENT_BINARY_DIR}/include/Slic3r/App/AuthorsMarkdown.hpp
+    @ONLY
+)
+
 add_library(slic3r-shared STATIC ${SLIC3R_SHARED_FILES})
 
 # MSVC's LTCG inflates object files to the point where the COFF static library
@@ -1607,7 +1620,7 @@ if (APPLE)
     target_link_libraries(slic3r-shared PUBLIC ${DISKARBITRATION_LIBRARY})
 endif()
 
-target_include_directories(slic3r-shared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(slic3r-shared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/include)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(DBus1 REQUIRED)

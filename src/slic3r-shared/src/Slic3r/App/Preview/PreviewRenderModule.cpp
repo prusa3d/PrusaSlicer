@@ -541,6 +541,7 @@ void PreviewRenderModule::set_modal_dialog(ModalDialog modal_dialog)
     handle_dialog(m_preset_updater_dialog.get(), ModalDialog::PresetUpdater);
     handle_dialog(m_invalid_data_dialog.get(), ModalDialog::InvalidData);
     handle_dialog(m_effective_values_dialog.get(), ModalDialog::EffectiveValues);
+    handle_dialog(m_about_dialog.get(), ModalDialog::About);
     if (modal_dialog == ModalDialog::MsgBox) {
         msg_box_handler()->open_modal();
     } else {
@@ -988,6 +989,8 @@ void PreviewRenderModule::init_scene_layout()
         *m_render_module_navigator
     );
 
+    m_about_dialog = std::make_unique<AboutDialog>(*m_render_module_navigator);
+
     // >> This code is same for Plater/PreviewRenderModule
     m_top_bar = std::make_unique<TopBar>(
         &m_project_interactor,
@@ -1033,7 +1036,8 @@ void PreviewRenderModule::init_scene_layout()
         m_invalid_data_dialog.release(),
         m_effective_values_dialog.release(),
         m_crashed_projects_dialog.release(),
-        m_preset_updater_dialog.release()
+        m_preset_updater_dialog.release(),
+        m_about_dialog.release()
     ));
     m_layout->init();
 

@@ -103,6 +103,7 @@
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 #include "Slic3r/App/Lua/PluginDialog.hpp"
 #include "Slic3r/App/CrashedProjectsDialog.hpp"
+#include "Slic3r/App/AboutDialog.hpp"
 
 #include <imgui/imgui.h>
 #include <Eigen/SVD>
@@ -187,6 +188,7 @@ void PlaterRenderModule::set_modal_dialog(ModalDialog modal_dialog)
     handle_dialog(m_invalid_data_dialog.get(), ModalDialog::InvalidData);
     handle_dialog(m_effective_values_dialog.get(), ModalDialog::EffectiveValues);
     handle_dialog(m_loading_progress_dialog.get(), ModalDialog::LoadingProgress);
+    handle_dialog(m_about_dialog.get(), ModalDialog::About);
     if (modal_dialog == ModalDialog::MsgBox) {
         msg_box_handler()->open_modal();
     } else {
@@ -592,6 +594,7 @@ void PlaterRenderModule::init_scene_layout()
     );
     m_crashed_projects_dialog =
         std::make_unique<CrashedProjectsDialog>(m_project_interactor, *m_render_module_navigator);
+    m_about_dialog = std::make_unique<AboutDialog>(*m_render_module_navigator);
     m_loading_progress_dialog = std::make_unique<LoadingProgressDialog>(
         AppServices::instance().navigator(),
         Biz::Platform::PlatformServices::instance().job_manager(),
@@ -658,6 +661,7 @@ void PlaterRenderModule::init_scene_layout()
         m_plugin_system.init_dialog().release(),
         m_crashed_projects_dialog.release(),
         m_preset_updater_dialog.release(),
+        m_about_dialog.release(),
         m_loading_progress_dialog.release()
     ));
     m_layout->init();

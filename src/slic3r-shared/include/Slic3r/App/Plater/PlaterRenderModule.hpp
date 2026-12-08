@@ -40,6 +40,7 @@ class PreferencesDialog;
 class ToolBarButton;
 class ToolBarSwitchButton;
 class CrashedProjectsDialog;
+class AboutDialog;
 class LoadingProgressDialog;
 class ProjectSaver;
 class PresetUpdaterDialog;
@@ -238,6 +239,7 @@ private:
     Yoga::Passthrough<PresetUpdaterDialog> m_preset_updater_dialog;
     Yoga::Passthrough<WelcomeDialog> m_welcome_dialog;
     Yoga::Passthrough<CrashedProjectsDialog> m_crashed_projects_dialog;
+    Yoga::Passthrough<AboutDialog> m_about_dialog;
     Yoga::Passthrough<LoadingProgressDialog> m_loading_progress_dialog;
 
     ToolBarButton* m_toolbar_add                     = nullptr;

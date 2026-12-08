@@ -2008,18 +2008,23 @@ void MenuCommandRegistrar::register_main_menu_help_commands()
                 }
             )
         )
-#ifdef SHOW_NOT_IMPLEMENTED_ITEMS
+#ifdef USE_NATIVE_MENU
+        // Menu -> About
+        // The native menu bar shows the item in the application menu, as it does with
+        // Menu -> Preferences, so the item is not a part of its Help menu.
+        .register_menu_item(
+            {MenuItemName::MainMenu, MenuItemName::About},
+#else
         // Menu -> Help -> About
         .register_menu_item(
             {MenuItemName::MainMenu, MenuItemName::Help, MenuItemName::About},
+#endif
             std::make_unique<UIItemCommand>(
                 CommandName::About,
-                [this]()
-                {
-                    // TODO: Implement about functionality
-                }
+                [this]() { m_navigator.set_modal_dialog(ModalDialog::About); }
             )
         )
+#ifdef SHOW_NOT_IMPLEMENTED_ITEMS
         // Menu -> Help -> Tip Of The Day
         .register_menu_item(
             {MenuItemName::MainMenu, MenuItemName::Help, MenuItemName::TipOfTheDay},

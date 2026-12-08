@@ -41,6 +41,7 @@ public:
         std::unique_ptr<Lua::PluginDialog> plugin_dialog,
         std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
         std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+        std::unique_ptr<AboutDialog> about_dialog,
         std::unique_ptr<LoadingProgressDialog> loading_progress_dialog
     );
 

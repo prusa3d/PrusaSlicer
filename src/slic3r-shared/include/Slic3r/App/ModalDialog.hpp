@@ -13,6 +13,7 @@ enum class ModalDialog
     MsgBox, ///< One-of modal dialogs created by MsgBoxHandler
     InvalidData,
     LoadingProgress,
+    About,
 };
 
 } // namespace Slic3r::App
