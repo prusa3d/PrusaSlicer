@@ -39,7 +39,7 @@ OverridableSubcategoryListView::OverridableSubcategoryListView(
     set_min_height(100);
 
     m_category_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& override_item)
+        [this](const Biz::OverrideItem& override_item, size_t)
         {
             return override_item.config_item->def().category == m_category
                 || (override_item.is_override()

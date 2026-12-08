@@ -35,12 +35,13 @@ SidebarPrint::SidebarPrint(Biz::ProjectInteractor& project_interactor, Navigator
     m_macro_overrides_listener_scope(project_interactor.preset_interactor(), *this),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
-    m_dirty_extruder_assignments(std::make_shared<DirtyExtruderAssignmentFilter>())
+    m_dirty_extruder_assignments(std::make_shared<DirtyExtruderAssignmentFilter>()),
+    m_enabled_tool_presets(std::make_shared<SidebarToolHeadRow::EnabledToolPresets>())
 {
     set_transparent(true);
 
     m_dirty_extruder_assignments->set_filter_fn(
-        [](const Biz::PrintToolItem& item)
+        [](const Biz::PrintToolItem& item, size_t)
         {
             return item.print_item->def().option_group
                     == Domain::ConfigItemDef::OptionGroup::Print_MultiMaterial_ExtruderAssignment
@@ -128,14 +129,25 @@ SidebarPrint::SidebarPrint(Biz::ProjectInteractor& project_interactor, Navigator
         Yoga::ViewFactory<
             SidebarToolHeadRow,
             Biz::Preset::PresetItemObservableList,
-            Biz::ProjectInteractor&>{m_project_interactor}
+            Biz::ProjectInteractor&,
+            const SidebarToolHeadRow::
+                EnabledToolPresets&>{m_project_interactor, *m_enabled_tool_presets.get().lock()}
     );
     m_tool_head_list_view->set_orientation(Orientation::Vertical);
     m_tool_head_list_view->set_gap(5_fpx);
     m_tool_head_list_view->set_flex_shrink(0);
-    m_tool_head_list_view->set_source_list(
+    m_enabled_tool_presets->set_filter_fn(
+        [this](const Biz::Preset::PresetItemObservableList&, size_t tool_index)
+        {
+            return m_project_interactor.preset_interactor()
+                .selected_printer_preset()
+                .is_extruder_enabled(tool_index);
+        }
+    );
+    m_enabled_tool_presets->set_source_model(
         &m_project_interactor.preset_interactor().tool_presets()
     );
+    m_tool_head_list_view->set_source_list(m_enabled_tool_presets.get());
 
     update_tools_visibility();
     refresh_tools_comboboxes_label_colors();
@@ -215,6 +227,7 @@ void SidebarPrint::update_tools_visibility()
             .value_or(false);
 
     m_tool_head_list_view->set_visible(is_multi_extruder);
+    m_enabled_tool_presets->invalidate();
 }
 
 void SidebarPrint::update_extruder_assignment_visibility()
@@ -261,19 +274,16 @@ void SidebarPrint::refresh_extruder_assignment_button()
 
 void SidebarPrint::refresh_tools_comboboxes_label_colors()
 {
-    const size_t tool_cnt = m_project_interactor.preset_interactor().tool_presets().size();
-    for (size_t tool_index{}; tool_index < tool_cnt; tool_index++) {
+    for (size_t row{}; row < m_tool_head_list_view->list_item_count(); row++) {
         bool is_modified_preset =
             m_project_interactor.preset_interactor()
                 .print_tool_cbi()
                 .observable_list()
                 .lock()
-                ->is_dirty_tool(tool_index);
-        m_tool_head_list_view->item_at(tool_index)
-            ->combo_box()
-            ->set_label_color(m_theme->color_imgui(
-                is_modified_preset ? Platform::Color::AccentTertiary : Platform::Color::Text
-            ));
+                ->is_dirty_tool(m_enabled_tool_presets->map_to_source(row));
+        m_tool_head_list_view->item_at(row)->combo_box()->set_label_color(m_theme->color_imgui(
+            is_modified_preset ? Platform::Color::AccentTertiary : Platform::Color::Text
+        ));
     }
 }
 
@@ -360,6 +370,12 @@ void SidebarPrint::on_config_container_selection_changed(
         update_extruder_assignment_visibility();
         refresh_print_mode_button();
     }
+}
+
+void SidebarPrint::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    m_enabled_tool_presets->invalidate();
+    refresh_tools_comboboxes_label_colors();
 }
 
 void SidebarPrint::on_macro_overrides_changed()

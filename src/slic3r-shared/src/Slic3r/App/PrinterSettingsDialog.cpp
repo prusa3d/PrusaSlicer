@@ -171,7 +171,7 @@ void PrinterSettingsDialog::create_page_list()
     };
 
     m_printer_filter->set_filter_fn(
-        [this](const PhysicalPrinter::PhysicalPrinterConfig& printer) -> bool
+        [this](const PhysicalPrinter::PhysicalPrinterConfig& printer, size_t) -> bool
         {
             const bool is_connect = PhysicalPrinter::is_connect_printer(printer);
             switch (m_printer_filter_type) {

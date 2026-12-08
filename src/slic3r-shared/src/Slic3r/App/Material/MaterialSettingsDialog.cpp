@@ -268,7 +268,7 @@ MaterialSettingsDialog::ConfigTab::ConfigTab(
     };
 
     categorizer->set_filter_fn(
-        [](const Biz::OverrideItem& item)
+        [](const Biz::OverrideItem& item, size_t)
         { return item.config_item->def().category != Domain::ConfigItemDef::Category::Hidden; }
     );
     categorizer->set_group_by_fn(group_by_fn);
@@ -278,7 +278,9 @@ MaterialSettingsDialog::ConfigTab::ConfigTab(
     );
     categorizer->set_source_model(cbi.config_box_overridable_list());
 
-    dirty_categorizer->set_filter_fn([](const Biz::OverrideItem& item) { return item.is_dirty(); });
+    dirty_categorizer->set_filter_fn(
+        [](const Biz::OverrideItem& item, size_t) { return item.is_dirty(); }
+    );
     dirty_categorizer->set_group_by_fn(group_by_fn);
     dirty_categorizer->set_category_getter_fn(
         [](const Biz::OverrideItem& data)

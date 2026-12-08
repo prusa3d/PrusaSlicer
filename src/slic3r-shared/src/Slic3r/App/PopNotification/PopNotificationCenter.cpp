@@ -51,10 +51,13 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
         return false;
     };
     m_list_sort_filter.set_sort_fn(sort_fn);
-    m_list_sort_filter.set_filter_fn([this](const PopNotificationData& notification) {
-        return notification.project_id == Domain::INVALID_ID
-            || notification.project_id == m_project_interactor.selected_project_id();
-    });
+    m_list_sort_filter.set_filter_fn(
+        [this](const PopNotificationData& notification, size_t)
+        {
+            return notification.project_id == Domain::INVALID_ID
+                || notification.project_id == m_project_interactor.selected_project_id();
+        }
+    );
 }
 
 void PopNotificationCenter::upsert_notification(PopNotificationData data, PopNotificationObservableList::Matcher matcher)

@@ -19,7 +19,7 @@ OverridablePreviewSubcategoryItem::OverridablePreviewSubcategoryItem(
     m_rows_filter_list(std::make_shared<Biz::ObservableListSortFilter<Biz::OverrideItem>>())
 {
     m_rows_filter_list->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         {
             return item.config_item->def().option_group == m_option_group
                 && item.config_item->def().category == m_category;

@@ -122,7 +122,7 @@ ToolToFeatureDialog::ToolToFeatureDialog(
 
     m_extruder_assignment_filter = std::make_shared<ExtruderAssignmentFilter>();
     m_extruder_assignment_filter->set_filter_fn(
-        [](const Biz::PrintToolItem& item) -> bool
+        [](const Biz::PrintToolItem& item, size_t) -> bool
         {
             return item.print_item->def().option_group
                 == Domain::ConfigItemDef::OptionGroup::Print_MultiMaterial_ExtruderAssignment;

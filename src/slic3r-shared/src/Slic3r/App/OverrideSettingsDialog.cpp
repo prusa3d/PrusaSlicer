@@ -89,7 +89,7 @@ OverrideSettingsDialog::OverrideSettingsDialog(Biz::ProjectInteractor& project_i
 
     m_category_filter = std::make_shared<OverrideConfigFilter>();
     m_category_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         { return item.is_override() && item.config_item->def().category == m_current_category; }
     );
     m_category_filter->set_sort_fn(

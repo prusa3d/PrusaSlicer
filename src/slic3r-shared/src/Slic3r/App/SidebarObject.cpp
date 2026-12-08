@@ -276,7 +276,7 @@ SidebarObject::SidebarObject(Biz::ProjectInteractor& project_interactor) :
 
     m_config_item_filter = std::make_shared<ConfigItemFilter>();
     m_config_item_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         {
             return !item.is_override()
                 && (m_project_interactor.preset_interactor()

@@ -25,10 +25,8 @@ using namespace Slic3r::Biz;
 
 namespace Slic3r::App {
 
-PrintSettingsDialog::PrintSettingsDialog(
-    Biz::ProjectInteractor& project_interactor,
-    Navigator& navigator
-) :
+PrintSettingsDialog::
+    PrintSettingsDialog(Biz::ProjectInteractor& project_interactor, Navigator& navigator) :
     Dialog("PrintSettingsDialog"),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
@@ -36,6 +34,7 @@ PrintSettingsDialog::PrintSettingsDialog(
     m_dirty_tool_print_categorizer(std::make_shared<DirtyToolPrintCategorizer>()),
     m_tool_print_transformer(std::make_shared<ToolPrintMenuTransformer>()),
     m_extruder_menu_transformer(std::make_shared<ExtruderMenuTransformer>()),
+    m_enabled_extruder_pages(std::make_shared<EnabledExtruderPages>()),
     m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
     set_resizable(true);
@@ -74,7 +73,7 @@ PrintSettingsDialog::PrintSettingsDialog(
     };
 
     m_tool_print_categorizer->set_filter_fn(
-        [](const Biz::PrintToolItem& item)
+        [](const Biz::PrintToolItem& item, size_t)
         { return item.print_item->def().category != Domain::ConfigItemDef::Category::Hidden; }
     );
     m_tool_print_categorizer->set_group_by_fn(group_by_fn);
@@ -86,8 +85,9 @@ PrintSettingsDialog::PrintSettingsDialog(
         }
     );
 
-    m_dirty_tool_print_categorizer->set_filter_fn([](const Biz::PrintToolItem& item)
-                                                  { return item.is_dirty(); });
+    m_dirty_tool_print_categorizer->set_filter_fn(
+        [](const Biz::PrintToolItem& item, size_t) { return item.is_dirty(); }
+    );
     m_dirty_tool_print_categorizer->set_group_by_fn(group_by_fn);
     m_dirty_tool_print_categorizer->set_category_getter_fn(
         [](const Biz::PrintToolItem& item) -> Domain::ConfigItemDef::Category
@@ -154,6 +154,16 @@ PrintSettingsDialog::PrintSettingsDialog(
         &m_project_interactor.preset_interactor().tool_items()
     );
 
+    m_enabled_extruder_pages->set_filter_fn(
+        [this](const PageEntry&, size_t tool_index)
+        {
+            return m_project_interactor.preset_interactor()
+                .selected_printer_preset()
+                .is_extruder_enabled(tool_index);
+        }
+    );
+    m_enabled_extruder_pages->set_source_model(m_extruder_menu_transformer.get());
+
     m_extruders_label =
         left_column->emplace_back<Text>(Biz::_u8L("Extruders"), Render::ImguiFontType::Bold);
     m_extruders_label->set_margin({5, 0});
@@ -166,7 +176,7 @@ PrintSettingsDialog::PrintSettingsDialog(
     m_extruder_page_list_view->set_min_width(125);
     m_extruder_page_list_view->set_flex_shrink(0);
     m_extruder_page_list_view->set_flex_grow(1);
-    m_extruder_page_list_view->set_source_list(m_extruder_menu_transformer.get());
+    m_extruder_page_list_view->set_source_list(m_enabled_extruder_pages.get());
 
     center_row->emplace_back<Separator>(Orientation::Vertical);
 
@@ -290,8 +300,10 @@ void PrintSettingsDialog::select_page_entry(size_t index, bool category)
         button->set_checked(!category && index == button_index);
     }
 
-    category ? m_category_stack_list_view->set_current_index(index) :
-               m_metadata_stack_list_view->set_current_index(index);
+    category ?
+        m_category_stack_list_view->set_current_index(index) :
+        m_metadata_stack_list_view
+            ->set_current_index(m_enabled_extruder_pages->map_to_source(index));
     m_content_stack_layout->set_current_index(category ? 0 : 1);
 }
 
@@ -327,11 +339,17 @@ void PrintSettingsDialog::update_extruders_visibility()
         == Domain::PrinterTechnology::FFF;
     m_extruders_label->set_visible(has_extruder_section);
     m_extruder_page_list_view->set_visible(has_extruder_section);
+    m_enabled_extruder_pages->invalidate();
 
+    if (m_content_stack_layout->current_index() != 1) {
+        return;
+    }
     // An extruder page can't stay shown without its list, fall back to the first category page.
-    if (!has_extruder_section && m_content_stack_layout->current_index() == 1
-        && m_category_stack_list_view->object_count() > 0)
-    {
+    const std::optional<size_t> page =
+        m_enabled_extruder_pages->map_from_source(m_metadata_stack_list_view->current_index());
+    if (has_extruder_section && page.has_value()) {
+        select_page_entry(*page, false);
+    } else if (m_category_stack_list_view->object_count() > 0) {
         select_page_entry(0, true);
     }
 }
@@ -428,6 +446,11 @@ void PrintSettingsDialog::on_preset_value_changed(
             return;
         }
     }
+}
+
+void PrintSettingsDialog::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    update_extruders_visibility();
 }
 
 void PrintSettingsDialog::on_preset_bundles_reloaded()

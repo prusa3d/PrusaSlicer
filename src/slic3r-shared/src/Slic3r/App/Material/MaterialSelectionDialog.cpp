@@ -326,7 +326,7 @@ void MaterialSelectionDialog::create_page_presets()
     };
 
     m_material_filter->set_filter_fn(
-        [this](const Biz::Preset::PresetItem& data) -> bool
+        [this](const Biz::Preset::PresetItem& data, size_t) -> bool
         {
             const std::string& type_filter =
                 m_current_context.type_filter.empty() ? _u8L("All") : m_current_context.type_filter;

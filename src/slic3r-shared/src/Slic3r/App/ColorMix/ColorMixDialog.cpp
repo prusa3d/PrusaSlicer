@@ -262,11 +262,11 @@ ColorMixDialog::ColorMixDialog(
     set_pinnable(true);
 
     m_two_color_presets->set_filter_fn(
-        [](const BlendTileData& tile) -> bool
+        [](const BlendTileData& tile, size_t) -> bool
         { return tile.preset.extruder_ids_1based.size() == 2; }
     );
     m_three_color_presets->set_filter_fn(
-        [](const BlendTileData& tile) -> bool
+        [](const BlendTileData& tile, size_t) -> bool
         { return tile.preset.extruder_ids_1based.size() == 3; }
     );
 

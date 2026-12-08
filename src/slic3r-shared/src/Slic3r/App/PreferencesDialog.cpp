@@ -47,11 +47,13 @@ PreferencesDialog::PreferencesDialog(
         )
     );
     m_config_tabs.front()->observable_categorizer->set_filter_fn(
-        [this](const Biz::ConfigItemContext& data) { return is_item_shown(data.config_item->def()); }
+        [this](const Biz::ConfigItemContext& data, size_t)
+        { return is_item_shown(data.config_item->def()); }
     );
 
-    m_dirty_categorizer->set_filter_fn([](const Biz::ConfigItemContext& data)
-                                       { return data.is_dirty(); });
+    m_dirty_categorizer->set_filter_fn(
+        [](const Biz::ConfigItemContext& data, size_t) { return data.is_dirty(); }
+    );
     m_dirty_categorizer->set_group_by_fn(
         [](const Biz::ConfigItemContext& data,
            std::unordered_set<Domain::ConfigItemDef::Category>& seen_keys) -> bool
