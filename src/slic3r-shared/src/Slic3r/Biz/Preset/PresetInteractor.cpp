@@ -3110,9 +3110,15 @@ std::string PresetInteractor::printer_preset_id_for_hw_config(
 {
     const auto printer_short_name = selected_printer_preset().printer.short_name();
     auto printer_presets = printer_presets_view.items();
+    // get first matching short name
     auto it = std::ranges::find_if(printer_presets, [&printer_short_name](const auto& p) { return p.first.get().short_name() == printer_short_name; });
     if (it == printer_presets.end()) {
+        // get first system preset
         it = std::ranges::find_if(printer_presets, [](const auto& p) { return p.first.get().origin == Domain::Preset::PresetOrigin::System; });
+    }
+    if (it == printer_presets.end()) {
+        // get first any preset
+        it = printer_presets.begin();
     }
     ASSERT (it != printer_presets.end());
     return (*it).first.get().id;
