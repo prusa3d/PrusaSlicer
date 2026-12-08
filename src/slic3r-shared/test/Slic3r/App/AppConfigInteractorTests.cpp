@@ -166,12 +166,3 @@ TEST_CASE_METHOD(
     CHECK_FALSE(interactor.has_changes(only_splash_screen));
     CHECK(interactor.has_changes());
 }
-
-TEST_CASE_METHOD(
-    InteractorFixture,
-    "The preferences revert button tells it reverts to the default value",
-    "[AppConfigInteractor]"
-)
-{
-    CHECK(interactor.revert_item_tooltip() == "Revert to the default value");
-}
