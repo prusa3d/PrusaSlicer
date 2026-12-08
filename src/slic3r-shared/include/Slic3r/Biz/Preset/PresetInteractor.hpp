@@ -28,7 +28,7 @@
 
 namespace Slic3r::Biz {
 class BackupStore;
-class VirtualExtruderInteractor;
+class ExtruderInteractor;
 } // namespace Slic3r::Biz
 
 namespace Slic3r::Biz::Slicing {
@@ -151,7 +151,7 @@ public:
         Scene::SceneInteractor& scene_interactor,
         BackupStore& backup_store,
         Slicing::SlicingInteractor& slicing_interactor,
-        VirtualExtruderInteractor& virtual_extruder_interactor
+        ExtruderInteractor& extruder_interactor
     );
 
     PresetInteractor(PresetInteractor&&) = default;
@@ -405,6 +405,12 @@ public:
      * so this would invalidate Project in a BackupStore
      */
     void set_enabled_extruders(std::vector<bool> enabled, bool user = false);
+
+    /**
+     * @brief Tells whether some print preset of the selected printer preset can print with all
+     * the given material slots at once.
+     */
+    bool has_common_print_preset(const std::vector<bool>& enabled) const;
 
     using ConfigItemModifyFn = std::function<void(Domain::ConfigItem&)>;
 
@@ -1343,7 +1349,7 @@ private:
     Scene::SceneInteractor& m_scene_interactor;
     Slicing::SlicingInteractor& m_slicing_interactor;
     BackupStore& m_backup_store;
-    VirtualExtruderInteractor& m_virtual_extruder_interactor;
+    ExtruderInteractor& m_extruder_interactor;
     IO::BundlePaths m_bundle_paths;
 
     PresetItemObservableList m_printer_configs;

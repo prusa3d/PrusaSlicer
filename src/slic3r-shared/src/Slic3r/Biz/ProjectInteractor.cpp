@@ -934,9 +934,11 @@ tl::expected<void, std::string> ProjectInteractor::apply_virtual_extruders(
     }
 
     // Validates first, so on failure the model stays untouched.
-    tl::expected<void, std::string> write_result =
-        m_virtual_extruder_interactor
-            .set_virtual_extruders(project_id, config_container_id, new_virtual_extruders);
+    tl::expected<void, std::string> write_result = m_extruder_interactor.set_virtual_extruders(
+        project_id,
+        config_container_id,
+        new_virtual_extruders
+    );
     if (!write_result.has_value()) {
         return write_result;
     }
@@ -1827,14 +1829,18 @@ static void reload_config_container_after_undo(
     std::unique_ptr<Domain::ConfigContainer>& active_container,
     const std::unique_ptr<Domain::ConfigContainer>& new_container,
     Biz::Scene::SceneInteractor& scene_interactor,
-    bool is_different_printer
+    bool is_different_preset
 )
 {
     active_container->set_bed(new_container->bed());
 
-    if (is_different_printer)
-    {
-        active_container->mutable_selected_preset() = new_container->selected_preset();
+    if (is_different_preset) {
+        SelectedPreset& preset     = active_container->mutable_selected_preset();
+        SelectedPreset& new_preset = new_container->mutable_selected_preset();
+        if (preset.hw_config.id == new_preset.hw_config.id) {
+            new_preset.macro_overrides = std::move(preset.macro_overrides);
+        }
+        preset = std::move(new_preset);
     }
 
     std::set<std::size_t> new_bed_instance_ids{get_ids(new_container->bed_instances())};
@@ -1945,7 +1951,7 @@ void ProjectInteractor::reload_config_containers_after_undo(
 
         listener_notifications.add(
             [this, project_id, id]
-            { m_virtual_extruder_interactor.notify_virtual_extruders_changed(project_id, id); }
+            { m_extruder_interactor.notify_virtual_extruders_changed(project_id, id); }
         );
     }
 
@@ -1968,9 +1974,11 @@ void ProjectInteractor::reload_config_containers_after_undo(
         ASSERT(active_it != old_containers.end());
         ASSERT(new_it != new_containers.end());
 
-        const bool is_different_printer{
-            (*active_it)->selected_preset().hw_config.id
-            != (*new_it)->selected_preset().hw_config.id
+        const SelectedPreset& active_preset = (*active_it)->selected_preset();
+        const SelectedPreset& new_preset    = (*new_it)->selected_preset();
+        const bool is_different_preset{
+            active_preset.hw_config.id != new_preset.hw_config.id
+            || active_preset.enabled_extruders != new_preset.enabled_extruders
         };
 
         reload_config_container_after_undo(
@@ -1978,14 +1986,14 @@ void ProjectInteractor::reload_config_containers_after_undo(
             *active_it,
             *new_it,
             m_scene_interactor,
-            is_different_printer
+            is_different_preset
         );
 
         const bool virtual_extruders_differ =
             (*active_it)->virtual_extruders() != (*new_it)->virtual_extruders();
 
         if (virtual_extruders_differ) {
-            m_virtual_extruder_interactor.restore_virtual_extruders_after_undo(
+            m_extruder_interactor.restore_virtual_extruders_after_undo(
                 project_id,
                 config_container_id,
                 std::move((*new_it)->virtual_extruders()),
@@ -1993,7 +2001,7 @@ void ProjectInteractor::reload_config_containers_after_undo(
             );
         }
 
-        if (is_different_printer) {
+        if (is_different_preset) {
             invoke_listeners<ISelectedConfigContainerChangedListener>(
                 [&](auto* l)
                 { l->on_selected_config_container_changed(project_id, config_container_id); }

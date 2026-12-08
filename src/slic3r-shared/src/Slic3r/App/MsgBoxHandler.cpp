@@ -8,6 +8,7 @@
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/InputTextField.hpp"
 #include "Slic3r/App/Yoga/RootItem.hpp"
+#include "Slic3r/App/ExtruderMergeDialog.hpp"
 #include "Slic3r/App/NumberEntryDialog.hpp"
 #include "Slic3r/App/OpenFiles/OpenFilesDialog.hpp"
 
@@ -324,6 +325,18 @@ void MsgBoxHandler::confirm_open_files(
         std::move(done),
         m_navigator
     );
+}
+
+void MsgBoxHandler::merge_extruders(
+    Biz::ProjectInteractor& project_interactor,
+    const std::vector<Biz::ExtruderUsage>& usages,
+    const std::vector<bool>& enabled,
+    std::function<void(const Biz::ExtruderTargets&)> done
+)
+{
+    ASSERT(!m_current_modal, "There is already modal window opened");
+    m_current_modal = m_root_item.emplace_back<
+        ExtruderMergeDialog>(project_interactor, usages, enabled, std::move(done), m_navigator);
 }
 
 void MsgBoxHandler::open_modal()

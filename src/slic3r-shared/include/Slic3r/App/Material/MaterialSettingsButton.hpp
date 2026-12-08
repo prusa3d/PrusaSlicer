@@ -50,9 +50,9 @@ public:
 
     /**
      * @brief Shows the enable toggle while @p editing, otherwise hides the row of a disabled
-     * extruder. A @p locked toggle cannot be changed.
+     * extruder.
      */
-    void set_extruder_state(bool editing, bool enabled, bool locked);
+    void set_extruder_state(bool editing, bool enabled);
 
     void on_list_selection_changed(Domain::SelectionId new_selection) override;
 

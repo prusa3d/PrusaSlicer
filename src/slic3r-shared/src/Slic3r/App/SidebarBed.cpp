@@ -3,6 +3,7 @@
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/PrinterSettingsButton.hpp"
 #include "Slic3r/App/Yoga/ComboBox.hpp"
+#include "Slic3r/App/ExtruderListForm.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/Material/MaterialSelectionDialog.hpp"
 #include "Slic3r/App/Material/MaterialSettingsDialog.hpp"
@@ -49,9 +50,6 @@ SidebarBed::SidebarBed(Biz::ProjectInteractor& project_interactor, Navigator& na
     set_gap(15_fpx);
     set_min_width(220);
     set_flex_shrink(0.f);
-
-    m_material_button_group = std::make_shared<ButtonGroup>();
-    m_material_button_group->set_always_checked(false);
 
     m_bed_name = emplace_back<Text>("Unkown");
     m_bed_name->set_margin(Paddings(0.f, -5.f, 0.f, 0.f));
@@ -165,91 +163,51 @@ SidebarBed::SidebarBed(Biz::ProjectInteractor& project_interactor, Navigator& na
         }
     };
 
-    m_list_view = emplace_back<MaterialListView>(MaterialListViewFactory{
-        std::weak_ptr<ButtonGroup>(m_material_button_group),
-        [this](size_t index)
-        {
-            m_material_selection_dialog->set_material_index(index);
-            m_material_selection_dialog->material_settings_dialog().set_current_tab(index);
-            if (!m_material_selection_dialog->material_settings_dialog().opened()) {
-                m_navigator.set_opened_dialog(
-                    &m_material_selection_dialog->material_settings_dialog()
-                );
-            }
-        },
-        [toggle_printer_settings_dialog, this](size_t index)
-        {
-            toggle_printer_settings_dialog();
-            if (const Biz::PhysicalPrinter::PhysicalPrinterConfig* physical_printer =
-                    m_project_interactor.physical_printer_interactor()
-                        .selected_physical_printer_data())
-            {
-                m_printer_settings_dialog->select_page_settings(*physical_printer);
-            }
-        },
-        [this](size_t index, bool enabled)
-        {
-            if (index < m_edited_extruders.size()) {
-                m_edited_extruders[index] = enabled;
-            }
-        },
-        m_project_interactor
-    });
-    m_list_view->set_source_list(&m_project_interactor.preset_interactor().material_presets());
-    m_list_view->set_orientation(Orientation::Vertical);
-    m_list_view->set_gap(5_fpx);
-
-    m_material_selection_dialog->attach_to_item(m_list_view, Position::Left, 40_fpx, AlignU::Start);
-    m_material_selection_dialog->callbacks().closed = [this]()
+    m_extruder_list_form = emplace_back<ExtruderListForm>(m_project_interactor, m_navigator);
+    m_extruder_list_form->callbacks().material_selected = [this](std::optional<size_t> index)
     {
-        for (AbstractButton* button : m_material_button_group->buttons()) {
-            button->set_checked(false);
+        if (!index.has_value()) {
+            m_navigator.set_opened_dialog(nullptr);
+            return;
+        }
+        m_material_selection_dialog->set_material_index(*index);
+        m_material_selection_dialog->material_settings_dialog().set_current_tab(*index);
+        if (!m_material_selection_dialog->opened()) {
+            m_navigator.set_opened_dialog(m_material_selection_dialog);
         }
     };
+    m_extruder_list_form->callbacks().material_settings_requested = [this](size_t index)
+    {
+        m_material_selection_dialog->set_material_index(index);
+        m_material_selection_dialog->material_settings_dialog().set_current_tab(index);
+        if (!m_material_selection_dialog->material_settings_dialog().opened()) {
+            m_navigator.set_opened_dialog(&m_material_selection_dialog->material_settings_dialog());
+        }
+    };
+    m_extruder_list_form->callbacks().nozzle_requested =
+        [toggle_printer_settings_dialog, this](size_t)
+    {
+        toggle_printer_settings_dialog();
+        if (const Biz::PhysicalPrinter::PhysicalPrinterConfig* physical_printer =
+                m_project_interactor.physical_printer_interactor().selected_physical_printer_data())
+        {
+            m_printer_settings_dialog->select_page_settings(*physical_printer);
+        }
+    };
+
+    m_material_selection_dialog
+        ->attach_to_item(m_extruder_list_form, Position::Left, 40_fpx, AlignU::Start);
+    m_material_selection_dialog->callbacks().closed = [this]()
+    { m_extruder_list_form->select_material(std::nullopt); };
 
     m_material_selection_dialog->material_selection_callbacks().advanced_settings_tab_opened =
         [this](size_t current_index)
     {
         if (m_material_selection_dialog->opened()) {
-            dynamic_cast<AbstractButton*>(m_list_view->get_item(current_index))->set_checked(true);
+            m_extruder_list_form->select_material(current_index);
             m_material_selection_dialog->set_material_index(current_index);
         }
     };
-
-    m_material_button_group->callbacks().action = [this](AbstractButton* action_button)
-    {
-        if (action_button->checked()) {
-            m_material_selection_dialog->set_material_index(
-                m_list_view->index_of(action_button).value()
-            );
-            m_material_selection_dialog->material_settings_dialog().set_current_tab(
-                m_list_view->index_of(action_button).value()
-            );
-            if (!m_material_selection_dialog->opened()) {
-                m_navigator.set_opened_dialog(m_material_selection_dialog);
-            }
-        } else {
-            m_navigator.set_opened_dialog(nullptr);
-        }
-    };
-
-    Item* extruders_row = emplace_back<Item>();
-    extruders_row->set_gap(5_fpx);
-
-    m_edit_extruders_button =
-        extruders_row->emplace_back<LayoutButton>(Biz::_u8L("Edit extruders"));
-    m_edit_extruders_button->set_object_name("EditExtrudersButton");
-    m_edit_extruders_button->set_checkable(true);
-    m_edit_extruders_button->set_flex_grow(1);
-    m_edit_extruders_button->callbacks().action = [this]
-    { set_extruders_editing(m_edit_extruders_button->checked()); };
-
-    m_confirm_extruders_button = extruders_row->emplace_back<LayoutButton>(Biz::_u8L("Confirm"));
-    m_confirm_extruders_button->set_object_name("ConfirmExtrudersButton");
-    m_confirm_extruders_button->set_background_color(Platform::Color::AccentPrimary);
-    m_confirm_extruders_button->set_label_font_type(Render::ImguiFontType::Bold);
-    m_confirm_extruders_button->callbacks().action = [this]
-    { m_project_interactor.preset_interactor().set_enabled_extruders(m_edited_extruders, true); };
 
     m_purging_volumes_button = emplace_back<LayoutButton>(Biz::_u8L("Purging volumes"));
     m_purging_volumes_button->set_object_name("PurgingVolumesButton");
@@ -291,25 +249,6 @@ SidebarBed::SidebarBed(Biz::ProjectInteractor& project_interactor, Navigator& na
     );
 
     update_purging_volumes_button_visibility();
-    set_extruders_editing(false);
-}
-
-void SidebarBed::set_extruders_editing(bool editing)
-{
-    const Domain::Preset::SelectedPreset& preset =
-        m_project_interactor.preset_interactor().selected_printer_preset();
-
-    m_edit_extruders_button->set_checked(editing);
-    m_edit_extruders_button->set_visible(preset.materials.size() > 1);
-    m_confirm_extruders_button->set_visible(editing);
-
-    const size_t row_count = m_list_view->list_item_count();
-    m_edited_extruders.assign(row_count, false);
-    for (size_t i = 0; i < row_count; ++i) {
-        const bool enabled    = preset.is_extruder_enabled(i);
-        m_edited_extruders[i] = enabled;
-        m_list_view->item_at(i)->set_extruder_state(editing, enabled, enabled);
-    }
 }
 
 void SidebarBed::on_list_selection_changed(Domain::SelectionId new_selection)
@@ -495,29 +434,8 @@ void SidebarBed::on_preset_selection_changed(
             && type == Biz::Preset::PresetItemType::PrinterPreset)
         {
             refresh_preset_combobox_label_color();
-            set_extruders_editing(false);
         }
     }
-}
-
-void SidebarBed::on_config_container_selection_changed(
-    Domain::SelectionId project_id,
-    Domain::SelectionId config_container_id
-)
-{
-    if (m_project_interactor.selected_project_id() == project_id
-        && m_project_interactor.selected_config_container_id() == config_container_id)
-    {
-        set_extruders_editing(false);
-    }
-}
-
-void SidebarBed::on_enabled_extruders_changed(
-    Domain::SelectionId project_id,
-    Domain::SelectionId config_container_id
-)
-{
-    on_config_container_selection_changed(project_id, config_container_id);
 }
 
 void SidebarBed::on_selected_physical_printer_changed()

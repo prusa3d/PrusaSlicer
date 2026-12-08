@@ -1,0 +1,394 @@
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
+
+#include "Preset/ProjectInteractorFixtures.hpp"
+
+#include "Slic3r/Biz/Algorithms/ModelObject.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleSelector.hpp"
+#include "Slic3r/Domain/ConfigContainer.hpp"
+#include "Slic3r/Domain/Model.hpp"
+#include "Slic3r/Domain/Project.hpp"
+#include "Slic3r/Domain/Workbench.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <set>
+
+namespace {
+
+/// A new project on a printer with several material slots.
+struct ExtruderInteractorFixture : LoadedProjectInteractorFixture
+{
+    ExtruderInteractorFixture()
+    {
+        project_interactor.new_project();
+
+        auto& presets     = project_interactor.preset_interactor();
+        const auto& items = presets.printer_configs().items();
+        for (size_t i = 0, n = items.size(); i < n; ++i) {
+            const auto& hw_config =
+                workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+            if (hw_config.material_slot_count() > 1
+                && !std::ranges::empty(presets.get_printer_presets(hw_config.id)))
+            {
+                select_printer_config(hw_config.id);
+                return;
+            }
+        }
+        FAIL("No printer with several material slots");
+    }
+
+    const Slic3r::Domain::Preset::SelectedPreset& selected_preset()
+    {
+        return project_interactor.preset_interactor().selected_printer_preset();
+    }
+
+    /// Only the second extruder enabled.
+    std::vector<bool> second_only()
+    {
+        std::vector<bool> enabled(selected_preset().materials.size());
+        enabled.at(1) = true;
+        return enabled;
+    }
+};
+
+/// A bare project put into the workbench, with one printer group on default presets.
+struct ExtruderUsageFixture : BaseProjectInteractorFixture
+{
+    static constexpr Slic3r::Domain::SelectionId PROJECT_ID = 1000;
+
+    ExtruderUsageFixture()
+    {
+        config_container =
+            project()
+                .config_containers()
+                .emplace_back(std::make_unique<Slic3r::Domain::ConfigContainer>())
+                .get();
+    }
+
+    Slic3r::Domain::Project& project()
+    {
+        return workbench.projects()[PROJECT_ID];
+    }
+
+    Slic3r::Domain::ModelObject& add_cube()
+    {
+        return add_cube(config_container->id().id);
+    }
+
+    Slic3r::Domain::ModelObject& add_cube(size_t config_container_id)
+    {
+        Slic3r::Domain::ModelObject* object = project().model().add_object();
+        Slic3r::Biz::Algorithms::ModelObject::
+            add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+        object->add_instance()->set_last_bed({config_container_id, 0});
+        return *object;
+    }
+
+    std::vector<Slic3r::Biz::ExtruderUsage> usages(const std::vector<bool>& enabled)
+    {
+        return project_interactor.extruder_interactor()
+            .find_usages(PROJECT_ID, config_container->id().id, enabled);
+    }
+
+    Slic3r::Domain::ConfigContainer* config_container{nullptr};
+};
+
+} // namespace
+
+TEST_CASE_METHOD(
+    ExtruderUsageFixture,
+    "Print settings use the first extruder by default",
+    "[ExtruderInteractor]"
+)
+{
+    SECTION("disabling it reports the features")
+    {
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages({false, true});
+
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().extruder_id == 1);
+        CHECK(
+            std::set<std::string>(found.front().features.begin(), found.front().features.end())
+            == std::set<std::string>{
+                "perimeter_extruder",
+                "infill_extruder",
+                "solid_infill_extruder",
+                "support_material_extruder",
+                "support_material_interface_extruder"
+            }
+        );
+        CHECK(found.front().objects.empty());
+    }
+
+    SECTION("disabling another one reports nothing")
+    {
+        CHECK(usages({true, false}).empty());
+    }
+}
+
+TEST_CASE_METHOD(
+    ExtruderUsageFixture,
+    "Uses of a disabled extruder in the model are found",
+    "[ExtruderInteractor]"
+)
+{
+    Slic3r::Domain::ModelObject& cube   = add_cube();
+    Slic3r::Domain::ModelVolume& volume = *cube.volumes.front();
+    const Slic3r::Domain::ElementRef cube_ref{cube.id().id};
+    const Slic3r::Domain::ElementRef volume_ref{cube.id().id, 0, volume.id().id};
+    const std::vector<bool> second_disabled{true, false, true};
+
+    SECTION("object")
+    {
+        cube.object_settings.items.opt("extruder").set(2);
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().extruder_id == 2);
+        CHECK(found.front().objects == Slic3r::Domain::ElementRefs{cube_ref});
+    }
+
+    SECTION("object override")
+    {
+        cube.object_settings.overrides.set("support_material_extruder", 2);
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().objects == Slic3r::Domain::ElementRefs{cube_ref});
+    }
+
+    SECTION("part")
+    {
+        volume.volume_settings.overrides.set("extruder", 2);
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().objects == Slic3r::Domain::ElementRefs{volume_ref});
+    }
+
+    SECTION("height range")
+    {
+        const Slic3r::Domain::LayerHeightRange range{0., 5.};
+        cube.layer_config_ranges[range].overrides.set("infill_extruder", 2);
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(
+            found.front().height_ranges
+            == std::vector{Slic3r::Biz::HeightRangeRef{cube.id().id, range}}
+        );
+    }
+
+    SECTION("painting")
+    {
+        Slic3r::Biz::Algorithms::TriangleSelector selector{volume.mesh()};
+        selector.set_facet(0, Slic3r::Domain::TriangleSelector::TriangleStateType::Extruder2);
+        volume.mm_segmentation_facets.set_data(selector.serialize());
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().painted_volumes == Slic3r::Domain::ElementRefs{volume_ref});
+    }
+
+    SECTION("an enabled extruder is not reported")
+    {
+        cube.object_settings.items.opt("extruder").set(3);
+
+        CHECK(usages(second_disabled).empty());
+    }
+
+    SECTION("objects of another printer group are left out")
+    {
+        add_cube(config_container->id().id + 1).object_settings.items.opt("extruder").set(2);
+
+        CHECK(usages(second_disabled).empty());
+    }
+}
+
+TEST_CASE_METHOD(
+    ExtruderUsageFixture,
+    "A mix containing a disabled extruder is removed with it",
+    "[ExtruderInteractor]"
+)
+{
+    config_container->virtual_extruders() = {
+        Slic3r::Domain::VirtualExtruder{.id = 4, .components = {{1, 0.5}, {2, 0.5}}},
+        Slic3r::Domain::VirtualExtruder{.id = 5, .components = {{1, 0.5}, {3, 0.5}}},
+    };
+    Slic3r::Domain::ModelObject& cube = add_cube();
+    cube.object_settings.items.opt("extruder").set(4);
+
+    const std::vector<Slic3r::Biz::ExtruderUsage> found = usages({true, false, true});
+
+    REQUIRE(found.size() == 1);
+    CHECK(found.front().extruder_id == 2);
+    CHECK(found.front().virtual_extruders == std::vector<unsigned int>{4});
+    CHECK(
+        found.front().objects
+        == Slic3r::Domain::ElementRefs{Slic3r::Domain::ElementRef{cube.id().id}}
+    );
+}
+
+TEST_CASE_METHOD(
+    ExtruderInteractorFixture,
+    "Merging extruders re-points their uses",
+    "[ExtruderInteractor]"
+)
+{
+    using Slic3r::Domain::CustomGCode::Type;
+
+    Slic3r::Domain::ConfigContainer& config_container =
+        project_interactor.selected_config_container();
+    Slic3r::Domain::BedInstance& bed = *config_container.bed_instances().front();
+    bed.custom_gcode =
+        Slic3r::Domain::CustomGCode::Info{.gcodes = {{1., Type::ToolChange, 1, {}, {}}}};
+
+    const auto merge = [&](const Slic3r::Biz::ExtruderTargets& targets, std::vector<bool> enabled)
+    {
+        project_interactor.extruder_interactor().merge_extruders(
+            project_interactor.selected_project_id(),
+            config_container.id().id,
+            targets,
+            std::move(enabled)
+        );
+    };
+
+    Slic3r::Domain::ModelObject* object =
+        project_interactor.selected_project().model().add_object();
+    object->add_instance()->set_last_bed({config_container.id().id, bed.id().id});
+    object->object_settings.items.opt("extruder").set(1);
+    object->object_settings.overrides.set("perimeter_extruder", 1);
+    object->object_settings.overrides.enable("fill_density");
+
+    SECTION("with a target")
+    {
+        merge({{1, 2}}, second_only());
+
+        const auto& print = selected_preset().print.config_box().items;
+        CHECK(print.opt("perimeter_extruder").get<int>() == 2);
+        CHECK(print.opt("infill_extruder").get<int>() == 2);
+        CHECK(print.opt("solid_infill_extruder").get<int>() == 2);
+        CHECK(object->object_settings.items.opt("extruder").get<int>() == 2);
+        CHECK(object->object_settings.overrides.get("perimeter_extruder")->get<int>() == 2);
+        CHECK(bed.custom_gcode->gcodes.front().extruder == 2);
+        CHECK_FALSE(selected_preset().is_extruder_enabled(0));
+        CHECK(selected_preset().is_extruder_enabled(1));
+    }
+
+    SECTION("a mix with the disabled extruder is removed")
+    {
+        const auto mix_id = static_cast<unsigned int>(selected_preset().materials.size() + 1);
+        REQUIRE(
+            project_interactor.extruder_interactor()
+                .set_virtual_extruders(
+                    project_interactor.selected_project_id(),
+                    config_container.id().id,
+                    {Slic3r::Domain::
+                         VirtualExtruder{.id = mix_id, .components = {{1, 0.5}, {2, 0.5}}}}
+                )
+                .has_value()
+        );
+        object->object_settings.items.opt("extruder").set(static_cast<int>(mix_id));
+
+        merge({{1, 2}}, second_only());
+
+        CHECK(config_container.virtual_extruders().empty());
+        CHECK(object->object_settings.items.opt("extruder").get<int>() == 2);
+    }
+
+    SECTION("painting follows the target")
+    {
+        using Slic3r::Domain::TriangleSelector::TriangleStateType;
+
+        Slic3r::Biz::Algorithms::ModelObject::
+            add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+        Slic3r::Domain::ModelVolume& volume = *object->volumes.front();
+        Slic3r::Biz::Algorithms::TriangleSelector selector{volume.mesh()};
+        selector.set_facet(0, TriangleStateType::Extruder1);
+        volume.mm_segmentation_facets.set_data(selector.serialize());
+
+        merge({{1, 2}}, second_only());
+
+        const std::vector<bool>& used_states = volume.mm_segmentation_facets.get_data().used_states;
+        CHECK_FALSE(used_states[static_cast<size_t>(TriangleStateType::Extruder1)]);
+        CHECK(used_states[static_cast<size_t>(TriangleStateType::Extruder2)]);
+    }
+
+    SECTION("nothing to merge only enables")
+    {
+        std::vector<bool> first_two(selected_preset().materials.size());
+        first_two.at(0) = true;
+        first_two.at(1) = true;
+
+        merge({}, first_two);
+
+        CHECK(selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>() == 1);
+        CHECK(object->object_settings.items.opt("extruder").get<int>() == 1);
+        CHECK(selected_preset().is_extruder_enabled(1));
+    }
+}
+
+TEST_CASE_METHOD(
+    BaseProjectInteractorFixture,
+    "ExtruderInteractor tells which extruders are enabled",
+    "[ExtruderInteractor]"
+)
+{
+    using namespace Slic3r::Domain;
+
+    const SelectionId project_id = 1000;
+
+    ConfigContainer& config_container =
+        *workbench.projects()[project_id].config_containers().emplace_back(
+            std::make_unique<ConfigContainer>()
+        );
+    config_container.mutable_selected_preset().enabled_extruders = {true, false, true};
+    config_container.virtual_extruders()                         = {
+        VirtualExtruder{.id = 4, .components = {{1, 0.5}, {3, 0.5}}},
+        VirtualExtruder{.id = 5, .components = {{1, 0.5}, {2, 0.5}}},
+        VirtualExtruder{.id = 6, .gradient = VirtualExtruderGradient{.stops = {{3, 0.}, {1, 1.}}}},
+        VirtualExtruder{.id = 7, .gradient = VirtualExtruderGradient{.stops = {{2, 0.}, {1, 1.}}}},
+    };
+
+    const Slic3r::Biz::ExtruderInteractor& interactor = project_interactor.extruder_interactor();
+    const auto is_enabled                             = [&](unsigned int extruder_id)
+    { return interactor.is_extruder_enabled(project_id, config_container.id().id, extruder_id); };
+
+    SECTION("physical extruders follow the selected preset")
+    {
+        CHECK(is_enabled(1));
+        CHECK_FALSE(is_enabled(2));
+        CHECK(is_enabled(3));
+        CHECK_FALSE(is_enabled(0));
+        CHECK_FALSE(is_enabled(8));
+    }
+
+    SECTION("a virtual extruder needs all the extruders it mixes")
+    {
+        CHECK(is_enabled(4));
+        CHECK_FALSE(is_enabled(5));
+        CHECK(is_enabled(6));
+        CHECK_FALSE(is_enabled(7));
+    }
+
+    SECTION("only the first extruder is enabled by default")
+    {
+        config_container.mutable_selected_preset().enabled_extruders.clear();
+
+        CHECK(is_enabled(1));
+        CHECK_FALSE(is_enabled(3));
+        CHECK_FALSE(is_enabled(4));
+    }
+
+    SECTION("nothing is enabled in an unknown printer group")
+    {
+        CHECK_FALSE(interactor.is_extruder_enabled(project_id, INVALID_ID, 1));
+        CHECK_FALSE(interactor.is_extruder_enabled(project_id + 1, config_container.id().id, 1));
+    }
+}

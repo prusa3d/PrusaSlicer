@@ -179,8 +179,9 @@ PlaterScenePresenter::PlaterScenePresenter(
 
     m_project_interactor.project_settings_interactor()
         .add_listener<Biz::IColorsChangedListener>(this);
-    m_project_interactor.virtual_extruder_interactor()
-        .add_listener<Biz::IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().add_listener<Biz::IVirtualExtrudersChangedListener>(
+        this
+    );
 
     auto& scene_interactor = m_project_interactor.scene_interactor();
     scene_interactor.add_listener<Biz::Scene::ISceneChangedListener>(this);

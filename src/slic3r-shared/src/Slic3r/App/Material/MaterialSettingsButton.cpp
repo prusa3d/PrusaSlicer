@@ -145,9 +145,10 @@ MaterialSettingsButton::MaterialSettingsButton(
 
     on_data_update();
 
-    const bool enabled =
-        project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(index);
-    set_extruder_state(false, enabled, enabled);
+    set_extruder_state(
+        false,
+        project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(index)
+    );
 
     m_button_group.lock()->insert_button(this);
 
@@ -161,11 +162,10 @@ MaterialSettingsButton::~MaterialSettingsButton()
     }
 }
 
-void MaterialSettingsButton::set_extruder_state(bool editing, bool enabled, bool locked)
+void MaterialSettingsButton::set_extruder_state(bool editing, bool enabled)
 {
     m_enabled_toggle->set_visible(editing);
     m_enabled_toggle->set_checked(enabled);
-    m_enabled_toggle->set_enabled(!locked);
     set_visible(editing || enabled);
 }
 

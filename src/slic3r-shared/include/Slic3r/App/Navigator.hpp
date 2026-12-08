@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 
+#include "Slic3r/Biz/ExtruderUsage.hpp"
 #include "Slic3r/Biz/ProjectScoped.hpp"
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 
@@ -167,6 +168,14 @@ public:
         std::vector<Biz::FileOpen::ArchiveFile> files,
         Biz::FileOpen::OpenFilesOptions options,
         std::function<void(std::optional<Biz::FileOpen::ArchiveSelection>)> done
+    );
+
+    /// @brief Asks which enabled extruder takes over the uses of each disabled one.
+    void merge_extruders(
+        Biz::ProjectInteractor& project_interactor,
+        const std::vector<Biz::ExtruderUsage>& usages,
+        const std::vector<bool>& enabled,
+        std::function<void(const Biz::ExtruderTargets&)> done
     );
 
     bool has_fullscreen() const;

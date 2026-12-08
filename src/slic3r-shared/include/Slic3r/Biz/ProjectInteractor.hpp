@@ -8,7 +8,7 @@
 #include "Slic3r/Biz/IMdb.hpp"
 #include "Slic3r/Biz/PrintModeInteractor.hpp"
 #include "Slic3r/Biz/ProjectSettingsInteractor.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/SLAResultCache.hpp"
 #include "Slic3r/Biz/SLAObjectCache.hpp"
@@ -112,18 +112,22 @@ class ProjectInteractor final :
         IConfigContainerListChangedListener>
 {
 public:
-    ProjectInteractor(Domain::Workbench& workbench, Platform::IMainThreadDispatcher& dispatcher, Biz::Slicing::IThumbnailImageGenerator& thumbnail_image_generator) :
+    ProjectInteractor(
+        Domain::Workbench& workbench,
+        Platform::IMainThreadDispatcher& dispatcher,
+        Biz::Slicing::IThumbnailImageGenerator& thumbnail_image_generator
+    ) :
         m_workbench(workbench),
         m_scene_interactor(workbench),
         m_backup_store(*this),
         m_slicing_interactor(dispatcher, thumbnail_image_generator),
-        m_virtual_extruder_interactor(workbench),
+        m_extruder_interactor(workbench, m_preset_interactor, m_scene_interactor),
         m_preset_interactor(
             workbench,
             m_scene_interactor,
             m_backup_store,
             m_slicing_interactor,
-            m_virtual_extruder_interactor
+            m_extruder_interactor
         ),
         m_print_mode_interactor(*this),
         m_arrange_interactor(m_scene_interactor, workbench),
@@ -136,8 +140,18 @@ public:
         m_removable_drive_service(dispatcher),
         m_file_downloader_interactor(dispatcher),
         m_file_opening_interactor(*this),
-        m_physical_printer_interactor(workbench, *this, dispatcher, m_preset_interactor, m_user_account_interactor),
-        m_export_destination_interactor(m_physical_printer_interactor, m_user_account_interactor, m_removable_drive_service),
+        m_physical_printer_interactor(
+            workbench,
+            *this,
+            dispatcher,
+            m_preset_interactor,
+            m_user_account_interactor
+        ),
+        m_export_destination_interactor(
+            m_physical_printer_interactor,
+            m_user_account_interactor,
+            m_removable_drive_service
+        ),
         m_connect_message_handler(
             dispatcher,
             m_preset_interactor,
@@ -166,7 +180,7 @@ public:
         m_slicing_interactor.add_listener<Slicing::IBackgroundProcessStateListener>(&m_print_mode_interactor);
         m_project_settings_interactor.add_listener<IColorsChangedListener>(this);
         m_project_settings_interactor.add_listener<ISlicingInputChangedListener>(this);
-        m_virtual_extruder_interactor.add_listener<IVirtualExtrudersChangedListener>(this);
+        m_extruder_interactor.add_listener<IVirtualExtrudersChangedListener>(this);
         m_slicing_interactor.set_listener<Slicing::IFDMResultListener>(&m_fdm_result_cache);
         m_slicing_interactor.set_listener<Slicing::ISLAResultListener>(&m_sla_result_cache);
         m_slicing_interactor.set_listener<Slicing::ISLAObjectListener>(&m_sla_object_cache);
@@ -518,9 +532,9 @@ public:
         return m_backup_store;
     }
 
-    VirtualExtruderInteractor& virtual_extruder_interactor()
+    ExtruderInteractor& extruder_interactor()
     {
-        return m_virtual_extruder_interactor;
+        return m_extruder_interactor;
     }
 
     /**
@@ -916,7 +930,7 @@ private:
     Scene::SceneInteractor m_scene_interactor;
     BackupStore m_backup_store;
     Slicing::SlicingInteractor m_slicing_interactor;
-    VirtualExtruderInteractor m_virtual_extruder_interactor;
+    ExtruderInteractor m_extruder_interactor;
     Preset::PresetInteractor m_preset_interactor;
     PrintModeInteractor m_print_mode_interactor;
     ArrangeInteractor m_arrange_interactor;

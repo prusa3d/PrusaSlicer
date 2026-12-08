@@ -44,6 +44,12 @@ public:
      */
     std::optional<std::size_t> index_of_extruder_id(int extruder_id) const;
 
+    /**
+     * @brief Replaces the check that greys the items of disabled extruders, by default the
+     * extruders enabled in the project.
+     */
+    void set_extruder_enabled_fn(std::function<bool(int extruder_id)> is_extruder_enabled);
+
     std::function<void(std::size_t index)> on_color_selected{[](std::size_t index) {}};
 
     void on_colors_changed(
@@ -102,6 +108,7 @@ private:
     std::optional<std::size_t> m_current_index;
     std::vector<Domain::ColorRGBA> m_default_colors;
     std::vector<int> m_extruder_ids;
+    std::function<bool(int extruder_id)> m_is_extruder_enabled;
 };
 
 } // namespace Slic3r::App

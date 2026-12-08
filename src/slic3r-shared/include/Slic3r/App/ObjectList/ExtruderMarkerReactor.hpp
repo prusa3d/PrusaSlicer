@@ -5,7 +5,7 @@
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/ProjectSettingsInteractor.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
 #include <imgui/imgui.h>
@@ -109,7 +109,7 @@ private:
         m_preset_listener_scope;
     std::optional<Biz::ListenerScope<
         Biz::IVirtualExtrudersChangedListener,
-        Biz::VirtualExtruderInteractor,
+        Biz::ExtruderInteractor,
         ExtruderMarkerReactor>>
         m_virtual_extruders_listener_scope;
     std::optional<Biz::ListenerScope<

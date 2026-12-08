@@ -74,7 +74,15 @@ struct specialize<
 template <class Archive>
 void serialize(Archive& archive, Slic3r::Domain::Preset::SelectedPreset& preset)
 {
-    archive(preset.hw_config, preset.printer, preset.print, preset.tools, preset.materials);
+    archive(
+        preset.hw_config,
+        preset.printer,
+        preset.print,
+        preset.tools,
+        preset.materials,
+        preset.material_matdb_uuids,
+        preset.enabled_extruders
+    );
 }
 
 template <class Archive>
@@ -225,7 +233,10 @@ static void save_config_container(
 
     snapshot.separate_chunks[channel_id] = ConfigContainerChunk{
         oss.str(),
-        {config_container.selected_preset().hw_config.id, config_container.id().id}};
+        {config_container.selected_preset().hw_config.id,
+         config_container.id().id,
+         config_container.selected_preset().enabled_extruders}
+    };
     archive(channel_id);
 }
 

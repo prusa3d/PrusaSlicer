@@ -26,7 +26,7 @@ ConfigItemExtruderSelection::ConfigItemExtruderSelection(
     ConfigItemControl(index, config_item, cb_setter, cbi_index),
     ComboBox("ConfigItemCombo"),
     m_preset_changed_scope(project_interactor()->preset_interactor(), *this),
-    m_virtual_extruders_changed_scope(project_interactor()->virtual_extruder_interactor(), *this)
+    m_virtual_extruders_changed_scope(project_interactor()->extruder_interactor(), *this)
 {
     set_width(150);
 

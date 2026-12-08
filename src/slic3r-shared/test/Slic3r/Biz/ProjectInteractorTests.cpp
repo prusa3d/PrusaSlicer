@@ -1249,3 +1249,16 @@ TEST_CASE_METHOD(
     CHECK(selected_preset().is_extruder_enabled(0));
     CHECK_FALSE(selected_preset().is_extruder_enabled(1));
 }
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Any enabled extruders of the test printer share a print preset",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    CHECK(presets().has_common_print_preset(second_only()));
+    CHECK(
+        presets()
+            .has_common_print_preset(std::vector<bool>(selected_preset().materials.size(), true))
+    );
+}

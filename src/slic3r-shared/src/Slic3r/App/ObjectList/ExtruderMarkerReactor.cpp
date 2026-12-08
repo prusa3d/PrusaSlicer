@@ -23,8 +23,7 @@ void ExtruderMarkerReactor::bind(
     if (config_container_id) {
         m_colors_listener_scope.emplace(project_interactor.project_settings_interactor(), *this);
         m_preset_listener_scope.emplace(project_interactor.preset_interactor(), *this);
-        m_virtual_extruders_listener_scope
-            .emplace(project_interactor.virtual_extruder_interactor(), *this);
+        m_virtual_extruders_listener_scope.emplace(project_interactor.extruder_interactor(), *this);
         m_scene_changed_listener_scope.emplace(project_interactor.scene_interactor(), *this);
     }
 

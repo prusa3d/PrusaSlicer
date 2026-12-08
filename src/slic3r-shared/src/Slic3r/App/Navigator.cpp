@@ -325,6 +325,19 @@ bool Navigator::confirm_open_files(
     return true;
 }
 
+void Navigator::merge_extruders(
+    Biz::ProjectInteractor& project_interactor,
+    const std::vector<Biz::ExtruderUsage>& usages,
+    const std::vector<bool>& enabled,
+    std::function<void(const Biz::ExtruderTargets&)> done
+)
+{
+    current_render_module()
+        ->msg_box_handler()
+        ->merge_extruders(project_interactor, usages, enabled, std::move(done));
+    set_modal_dialog(ModalDialog::MsgBox);
+}
+
 bool Navigator::has_fullscreen() const
 {
     return m_canvas->has_fullscreen();

@@ -85,8 +85,7 @@ ColorDropdown::ColorDropdown(
     m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(
         this
     );
-    m_project_interactor.virtual_extruder_interactor()
-        .add_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().add_listener<IVirtualExtrudersChangedListener>(this);
 
     set_item_factory([this](int index) { return make_entry(static_cast<std::size_t>(index)); });
     callbacks().selection_changed = [this](int index)
@@ -97,6 +96,15 @@ ColorDropdown::ColorDropdown(
     };
 
     m_default_colors = {m_theme->color(Platform::Color::Text)};
+
+    m_is_extruder_enabled = [this](int extruder_id)
+    {
+        return m_project_interactor.extruder_interactor().is_extruder_enabled(
+            m_project_interactor.selected_project_id(),
+            m_project_interactor.selected_config_container_id(),
+            extruder_id
+        );
+    };
 
     this->reload_items();
 }
@@ -109,8 +117,9 @@ ColorDropdown::~ColorDropdown()
     m_project_interactor.preset_interactor().remove_listener<Biz::Preset::IPresetChangedListener>(
         this
     );
-    m_project_interactor.virtual_extruder_interactor()
-        .remove_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().remove_listener<IVirtualExtrudersChangedListener>(
+        this
+    );
 }
 
 void ColorDropdown::on_colors_changed(
@@ -216,6 +225,13 @@ void ColorDropdown::reload_items()
             this->set_current_index(index);
         }
     }
+}
+
+void
+ColorDropdown::set_extruder_enabled_fn(std::function<bool(int extruder_id)> is_extruder_enabled)
+{
+    m_is_extruder_enabled = std::move(is_extruder_enabled);
+    reload();
 }
 
 void ColorDropdown::set_items(
@@ -487,14 +503,7 @@ Yoga::ItemPtr ColorDropdown::make_entry(std::optional<std::size_t> index)
 
     auto entry{std::make_unique<Yoga::Item>()};
     const int extruder_id{index ? extruder_id_at(*index) : 0};
-    entry->set_enabled(
-        extruder_id == 0
-        || m_project_interactor.virtual_extruder_interactor().is_extruder_enabled(
-            m_project_interactor.selected_project_id(),
-            m_project_interactor.selected_config_container_id(),
-            extruder_id
-        )
-    );
+    entry->set_enabled(extruder_id == 0 || m_is_extruder_enabled(extruder_id));
     entry->set_flex_grow(1);
     entry->set_align_items(YGAlignCenter);
     entry->set_gap(6_fpx);

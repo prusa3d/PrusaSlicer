@@ -1,0 +1,102 @@
+#pragma once
+
+#include "Slic3r/App/Material/MaterialSettingsButton.hpp"
+#include "Slic3r/App/Yoga/ButtonGroup.hpp"
+#include "Slic3r/App/Yoga/Item.hpp"
+#include "Slic3r/App/Yoga/ListView.hpp"
+
+#include "Slic3r/Biz/ExtruderUsage.hpp"
+#include "Slic3r/Biz/Platform/ListenerScope.hpp"
+#include "Slic3r/Biz/Preset/PresetInteractor.hpp"
+
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace Slic3r::Biz {
+class ProjectInteractor;
+} // namespace Slic3r::Biz
+
+namespace Slic3r::App {
+
+class Navigator;
+class WarningPanel;
+
+/**
+ * @brief List of the extruders with their materials and an edit mode that enables and disables
+ * them.
+ */
+class ExtruderListForm : public Yoga::Item, public Biz::Preset::IPresetChangedListener
+{
+public:
+    struct Callbacks
+    {
+        /// The material of the slot got checked, std::nullopt when it got unchecked.
+        std::function<void(std::optional<size_t> index)> material_selected{
+            [](std::optional<size_t>) {}
+        };
+        std::function<void(size_t index)> material_settings_requested{[](size_t) {}};
+        std::function<void(size_t index)> nozzle_requested{[](size_t) {}};
+    };
+
+    ExtruderListForm(Biz::ProjectInteractor& project_interactor, Navigator& navigator);
+
+    Callbacks& callbacks();
+
+    /// @brief Checks the material of the slot, std::nullopt unchecks all of them.
+    void select_material(std::optional<size_t> index);
+
+    void on_preset_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        Biz::Preset::PresetItemType type
+    ) override;
+    void on_config_container_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
+private:
+    /// @brief Switches the rows between show and edit mode, dropping unconfirmed edits.
+    void set_editing(bool editing);
+    void update_validity();
+    void confirm();
+    void apply(const Biz::ExtruderTargets& targets);
+
+private:
+    using MaterialListViewFactory = Yoga::ViewFactory<
+        MaterialSettingsButton,
+        Biz::Preset::PresetItemObservableList,
+        std::weak_ptr<Yoga::ButtonGroup>,
+        MaterialSettingsButton::FnIndexClicked,
+        MaterialSettingsButton::FnIndexClicked,
+        MaterialSettingsButton::FnEnabledChanged,
+        Biz::ProjectInteractor&>;
+    using MaterialListView = Yoga::ListView<
+        MaterialSettingsButton,
+        Biz::Preset::PresetItemObservableList,
+        MaterialListViewFactory>;
+
+    Biz::ListenerScope<
+        Biz::Preset::IPresetChangedListener,
+        Biz::Preset::PresetInteractor,
+        ExtruderListForm>
+        m_preset_changed_listener_scope;
+
+    Biz::ProjectInteractor& m_project_interactor;
+    Navigator& m_navigator;
+    Callbacks m_callbacks;
+
+    std::shared_ptr<Yoga::ButtonGroup> m_material_button_group;
+    MaterialListView* m_list_view{nullptr};
+    WarningPanel* m_warning{nullptr};
+    Yoga::LayoutButton* m_edit_button{nullptr};
+    Yoga::LayoutButton* m_confirm_button{nullptr};
+    std::vector<bool> m_edited_extruders;
+};
+
+} // namespace Slic3r::App

@@ -215,6 +215,10 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/CubeView.cpp
         include/Slic3r/App/SidebarBed.hpp
         src/Slic3r/App/SidebarBed.cpp
+        include/Slic3r/App/ExtruderListForm.hpp
+        src/Slic3r/App/ExtruderListForm.cpp
+        include/Slic3r/App/ExtruderMergeDialog.hpp
+        src/Slic3r/App/ExtruderMergeDialog.cpp
         include/Slic3r/App/SidebarPrint.hpp
         src/Slic3r/App/SidebarPrint.cpp
         include/Slic3r/App/SidebarObject.hpp
@@ -1188,8 +1192,9 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/ArrangeInteractor.cpp
         include/Slic3r/Biz/ClipboardInteractor.hpp
         src/Slic3r/Biz/ClipboardInteractor.cpp
-        include/Slic3r/Biz/VirtualExtruderInteractor.hpp
-        src/Slic3r/Biz/VirtualExtruderInteractor.cpp
+        include/Slic3r/Biz/ExtruderInteractor.hpp
+        src/Slic3r/Biz/ExtruderInteractor.cpp
+        include/Slic3r/Biz/ExtruderUsage.hpp
 
         include/Slic3r/Biz/IMdb.hpp
         include/Slic3r/Biz/IColorsChangedListener.hpp
@@ -1819,7 +1824,7 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/Biz/ArrangeInteractorTests.cpp
             test/Slic3r/Biz/ProjectSettingsInteractorTests.cpp
-            test/Slic3r/Biz/VirtualExtruderInteractorTests.cpp
+            test/Slic3r/Biz/ExtruderInteractorTests.cpp
             test/Slic3r/Biz/VolumeReloadLogicTests.cpp
 
             test/Slic3r/Biz/Utils/PathComponentTests.cpp

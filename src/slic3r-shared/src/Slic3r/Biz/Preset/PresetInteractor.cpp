@@ -20,7 +20,7 @@
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
 #include "Slic3r/Biz/BackupStore.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 
 #include "tbb/parallel_for.h"
 #include "tbb/blocked_range.h"
@@ -170,13 +170,13 @@ PresetInteractor::PresetInteractor(
     Scene::SceneInteractor& scene_interactor,
     BackupStore& backup_store,
     Slicing::SlicingInteractor& slicing_interactor,
-    VirtualExtruderInteractor& virtual_extruder_interactor
+    ExtruderInteractor& extruder_interactor
 ) :
     m_workbench(workbench),
     m_scene_interactor(scene_interactor),
     m_slicing_interactor(slicing_interactor),
     m_backup_store(backup_store),
-    m_virtual_extruder_interactor(virtual_extruder_interactor),
+    m_extruder_interactor(extruder_interactor),
     m_object_settings_interactor(
         m_object_settings_interactor_accessor,
         m_workbench,
@@ -3175,7 +3175,7 @@ void PresetInteractor::select_printer_preset_internal(
 
     update_print_tool_cbi(selected_preset, ccc.config_container_id);
 
-    m_virtual_extruder_interactor
+    m_extruder_interactor
         .adapt_virtual_extruders_to_printer(m_selected_project_id, cc->id().id, bag);
 
     bag.add([this, project_id = m_selected_project_id, cc]{
@@ -3570,6 +3570,41 @@ void PresetInteractor::set_enabled_extruders(std::vector<bool> enabled, bool use
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
     }
+}
+
+bool PresetInteractor::has_common_print_preset(const std::vector<bool>& enabled) const
+{
+    const Domain::Preset::SelectedPreset& selected   = selected_printer_preset();
+    const Domain::Preset::HwPrinterConfig& hw_config = selected.hw_config;
+    if (hw_config.tool_count <= 1) {
+        return true;
+    }
+
+    const auto is_covered = [&](const std::string& print_id, size_t slot_index)
+    {
+        return !enabled[slot_index]
+            || !std::ranges::empty(get_tool_print_presets(
+                m_selected_project_id,
+                hw_config.id,
+                selected.printer.id,
+                print_id,
+                Domain::Preset::MaterialIterator::from_slot_index(hw_config, slot_index)
+                    .tool_index()
+            ));
+    };
+
+    for (const auto& print :
+         get_print_presets(m_selected_project_id, hw_config.id, selected.printer.id))
+    {
+        if (std::ranges::all_of(
+                std::views::iota(size_t{0}, enabled.size()),
+                [&](size_t slot_index) { return is_covered(print.first.get().id, slot_index); }
+            ))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool PresetInteractor::change_hw_config_and_validate(

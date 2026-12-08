@@ -3,7 +3,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/IListObserver.hpp"
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 
 #include <Slic3r/Biz/Platform/ListenerScope.hpp>
 
@@ -68,7 +68,7 @@ private:
 
     Biz::ListenerScope<
         Biz::IVirtualExtrudersChangedListener,
-        Biz::VirtualExtruderInteractor,
+        Biz::ExtruderInteractor,
         ConfigItemExtruderSelection>
         m_virtual_extruders_changed_scope;
 };

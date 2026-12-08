@@ -2,10 +2,8 @@
 
 #include "Slic3r/App/Yoga/Window.hpp"
 
-#include "Slic3r/App/Yoga/ListView.hpp"
-#include "Slic3r/App/Yoga/ButtonGroup.hpp"
-#include "Slic3r/App/Material/MaterialSettingsButton.hpp"
 #include "Slic3r/App/Yoga/ComboBoxListViewSelection.hpp"
+#include "Slic3r/App/Yoga/LayoutButton.hpp"
 
 #include "Slic3r/Biz/ObservableListWithSelection.hpp"
 #include "Slic3r/Biz/ISelectedBedInstanceChangedListener.hpp"
@@ -29,7 +27,7 @@ class PrinterAdvancedSettingsDialog;
 class PrinterSettingsDialog;
 class PrinterAddDialog;
 class MaterialSelectionDialog;
-class MaterialListView;
+class ExtruderListForm;
 class PrinterSettingsButton;
 
 namespace Yoga {
@@ -72,14 +70,6 @@ public:
         Domain::SelectionId config_container_id,
         Biz::Preset::PresetItemType type
     ) override;
-    void on_config_container_selection_changed(
-        Domain::SelectionId project_id,
-        Domain::SelectionId config_container_id
-    ) override;
-    void on_enabled_extruders_changed(
-        Domain::SelectionId project_id,
-        Domain::SelectionId config_container_id
-    ) override;
     void on_preset_bundles_reloaded() override;
 
     void on_selected_physical_printer_changed() override;
@@ -96,24 +86,9 @@ private:
     void update_color_mix_visibility();
     void update_purging_volumes_button_visibility();
     void update_printer_button();
-    /// @brief Switches the extruder rows between show and edit mode, dropping unconfirmed edits.
-    void set_extruders_editing(bool editing);
 
 private:
     using PresetComboBox = Yoga::ComboBoxListViewSelection<Biz::Preset::PresetItem>;
-
-    using MaterialListViewFactory = Yoga::ViewFactory<
-        MaterialSettingsButton,
-        Biz::Preset::PresetItemObservableList,
-        std::weak_ptr<Yoga::ButtonGroup>,
-        MaterialSettingsButton::FnIndexClicked,
-        MaterialSettingsButton::FnIndexClicked,
-        MaterialSettingsButton::FnEnabledChanged,
-        Biz::ProjectInteractor&>;
-    using MaterialListView = Yoga::ListView<
-        MaterialSettingsButton,
-        Biz::Preset::PresetItemObservableList,
-        MaterialListViewFactory>;
 
     Biz::ListenerScope<
         Biz::Preset::IPresetChangedListener,
@@ -133,13 +108,9 @@ private:
     PrinterSettingsButton* m_logical_printer_button{nullptr};
     PresetComboBox* m_preset_combo_box{nullptr};
 
-    std::shared_ptr<Yoga::ButtonGroup> m_material_button_group;
+    ExtruderListForm* m_extruder_list_form{nullptr};
     Yoga::LayoutButton* m_purging_volumes_button{nullptr};
 
-    MaterialListView* m_list_view{nullptr};
-    Yoga::LayoutButton* m_edit_extruders_button{nullptr};
-    Yoga::LayoutButton* m_confirm_extruders_button{nullptr};
-    std::vector<bool> m_edited_extruders;
     PrinterSettingsDialog* m_printer_settings_dialog{nullptr};
     PrinterAdvancedSettingsDialog* m_advanced_dialog{nullptr};
     PrinterAddDialog* m_printer_add_dialog{nullptr};

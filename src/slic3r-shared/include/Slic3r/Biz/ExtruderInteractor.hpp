@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Slic3r/Biz/ExtruderUsage.hpp"
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Platform/WithListeners.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
@@ -14,16 +15,28 @@ class ConfigContainer;
 class Workbench;
 } // namespace Slic3r::Domain
 
+namespace Slic3r::Biz::Preset {
+class PresetInteractor;
+} // namespace Slic3r::Biz::Preset
+
+namespace Slic3r::Biz::Scene {
+class SceneInteractor;
+} // namespace Slic3r::Biz::Scene
+
 namespace Slic3r::Biz {
 
 /**
- * @brief Owns the virtual extruder definitions of every printer group.
+ * @brief Owns the virtual extruder definitions of every printer group and changes which
+ * extruders a printer group uses.
  */
-class VirtualExtruderInteractor final :
-    public WithListeners<IVirtualExtrudersChangedListener>
+class ExtruderInteractor final : public WithListeners<IVirtualExtrudersChangedListener>
 {
 public:
-    explicit VirtualExtruderInteractor(Domain::Workbench& workbench);
+    ExtruderInteractor(
+        Domain::Workbench& workbench,
+        Preset::PresetInteractor& preset_interactor,
+        Scene::SceneInteractor& scene_interactor
+    );
 
     /**
      * @brief Returns the current virtual extruder definitions of the given printer group.
@@ -54,6 +67,28 @@ public:
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
         const Domain::VirtualExtruders& virtual_extruders
+    );
+
+    /**
+     * @brief Uses of every extruder that @p enabled turns off, extruders without a use left out.
+     */
+    std::vector<ExtruderUsage> find_usages(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const std::vector<bool>& enabled
+    ) const;
+
+    /**
+     * @brief Enables the given extruders of the selected printer group and re-points whatever
+     * uses a disabled one to its target.
+     *
+     * @param targets A target for every disabled extruder that is still used.
+     */
+    void merge_extruders(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const ExtruderTargets& targets,
+        std::vector<bool> enabled
     );
 
     void notify_virtual_extruders_changed(
@@ -89,6 +124,8 @@ private:
     );
 
     Domain::Workbench& m_workbench;
+    Preset::PresetInteractor& m_preset_interactor;
+    Scene::SceneInteractor& m_scene_interactor;
 };
 
 } // namespace Slic3r::Biz

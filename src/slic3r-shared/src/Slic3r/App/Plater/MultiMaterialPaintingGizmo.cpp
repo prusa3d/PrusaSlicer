@@ -61,8 +61,7 @@ MultiMaterialPaintingGizmo::MultiMaterialPaintingGizmo(
 
     m_project_interactor.project_settings_interactor().add_listener<IColorsChangedListener>(this);
     m_project_interactor.preset_interactor().add_listener<IPresetChangedListener>(this);
-    m_project_interactor.virtual_extruder_interactor()
-        .add_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().add_listener<IVirtualExtrudersChangedListener>(this);
 
     m_dialog->callbacks().tool_type_changed = [this](const PaintOnGizmoBase::ToolType tool_type)
     { this->set_tool_type(tool_type); };
@@ -107,8 +106,9 @@ MultiMaterialPaintingGizmo::~MultiMaterialPaintingGizmo()
         this
     );
     m_project_interactor.preset_interactor().remove_listener<IPresetChangedListener>(this);
-    m_project_interactor.virtual_extruder_interactor()
-        .remove_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().remove_listener<IVirtualExtrudersChangedListener>(
+        this
+    );
 }
 
 float MultiMaterialPaintingGizmo::get_cursor_edge_limit() const
@@ -330,7 +330,7 @@ PaintingPalette MultiMaterialPaintingGizmo::create_painting_colors() const
     }
 
     for (PaletteEntry& entry : palette) {
-        entry.enabled = m_project_interactor.virtual_extruder_interactor().is_extruder_enabled(
+        entry.enabled = m_project_interactor.extruder_interactor().is_extruder_enabled(
             m_project_interactor.selected_project_id(),
             config_container_id,
             entry.state

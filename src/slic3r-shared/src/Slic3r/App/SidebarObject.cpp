@@ -181,6 +181,16 @@ public:
         }
     }
 
+    void
+    on_virtual_extruders_changed(SelectionId project_id, SelectionId config_container_id) override
+    {
+        ColorDropdown::on_virtual_extruders_changed(project_id, config_container_id);
+
+        if (project_id == m_project_interactor.selected_project_id()) {
+            this->reload(project_id);
+        }
+    }
+
     void reload(std::size_t project_id)
     {
         const Domain::Project& project{m_project_interactor.workbench().project(project_id)};
