@@ -27,13 +27,13 @@ std::string to_string(MoveType type)
         return _u8L("Seam");
     }
     case MoveType::ToolChange: {
-        return _u8L("Tool Change");
+        return _u8L("Tool change");
     }
     case MoveType::ColorChange: {
-        return _u8L("Color Change");
+        return _u8L("Color change");
     }
     case MoveType::PausePrint: {
-        return _u8L("Pause Print");
+        return _u8L("Pause print");
     }
     case MoveType::CustomGCode: {
         return _u8L("Custom G-code");

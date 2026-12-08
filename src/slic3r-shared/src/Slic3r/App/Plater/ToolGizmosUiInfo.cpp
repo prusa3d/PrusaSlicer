@@ -56,7 +56,7 @@ static const std::unordered_map<Scene::ToolType, ToolGizmoUiInfo> tool_gizmos_ui
       Platform::KeyCode::H,
       Render::Icon::PaintFuzzySkin}},
     {Scene::ToolType::MultiMaterialPaintingGizmo,
-     {Biz::L("Multimaterial painting"),
+     {Biz::L("Multi-material painting"),
       Platform::CommandName::MultiMaterialPaintingGizmo,
       Platform::KeyCode::N,
       Render::Icon::PaintMultiMaterial}},

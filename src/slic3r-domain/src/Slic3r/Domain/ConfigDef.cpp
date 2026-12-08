@@ -75,7 +75,7 @@ std::string ConfigItemDef::translate_category(Category category, const PrinterTe
     case ConfigItemDef::Category::Printer_MultipleExtruders:
         return L("Multiple extruders");
     case ConfigItemDef::Category::Printer_SingleExtruderMMSetup:
-        return L("Single extruder MM setup");
+        return L("Single-extruder MM setup");
     case ConfigItemDef::Category::Printer_Notes:
         return L("Printer notes");
     case ConfigItemDef::Category::Object_Extruders:
@@ -249,7 +249,7 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
     case ConfigItemDef::OptionGroup::Filament_Cooling_DynamicFanSpeed:
         return L("Dynamic fan speed");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming:
-        return L("Multitool ramming");
+        return L("Multi-tool ramming");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_TipShapingCooling:
         return L("Tip shaping & cooling");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_MovementTiming:
@@ -306,7 +306,7 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Position");
     case ConfigItemDef::OptionGroup::
         Printer_SingleExtruderMMSetup_SingleExtruderMultimaterialParameters:
-        return L("Single extruder multimaterial parameters");
+        return L("Single-extruder multi-material parameters");
     case ConfigItemDef::OptionGroup::Printer_CustomGCode:
         return L("Custom G-code");
     case ConfigItemDef::OptionGroup::Printer_Notes_Notes:

@@ -54,7 +54,6 @@ src/slic3r-shared/src/Slic3r/App/Config/ConfigItemSubstitutions.cpp
 src/slic3r-shared/src/Slic3r/App/Config/ConfigItemTextField.cpp
 src/slic3r-shared/src/Slic3r/App/Config/ConfigItemUnitPercentage.cpp
 src/slic3r-shared/src/Slic3r/App/Config/ConfigItemUtils.cpp
-src/slic3r-shared/src/Slic3r/App/Config/ConfigRowItem.cpp
 src/slic3r-shared/src/Slic3r/App/Config/ExplanationContainer.cpp
 src/slic3r-shared/src/Slic3r/App/Config/FavoriteButton.cpp
 src/slic3r-shared/src/Slic3r/App/Config/OverridableConfigRowItem.cpp
@@ -70,6 +69,7 @@ src/slic3r-shared/src/Slic3r/App/DisplayStrings.cpp
 src/slic3r-shared/src/Slic3r/App/EffectiveValuesDialog.cpp
 src/slic3r-shared/src/Slic3r/App/ExportDestinationButton.cpp
 src/slic3r-shared/src/Slic3r/App/InvalidDataDialog.cpp
+src/slic3r-shared/src/Slic3r/App/LoadingProgressDialog.cpp
 src/slic3r-shared/src/Slic3r/App/LogicalPrinterSettingsButton.cpp
 src/slic3r-shared/src/Slic3r/App/Lua/PluginBundle.cpp
 src/slic3r-shared/src/Slic3r/App/Lua/PluginDialog.cpp
@@ -85,6 +85,7 @@ src/slic3r-shared/src/Slic3r/App/MenuBuilder.cpp
 src/slic3r-shared/src/Slic3r/App/MenuCommandRegistrar.cpp
 src/slic3r-shared/src/Slic3r/App/MsgBoxHandler.cpp
 src/slic3r-shared/src/Slic3r/App/NumberEntryDialog.cpp
+src/slic3r-shared/src/Slic3r/App/ObjectList/BedSlicedInfo.cpp
 src/slic3r-shared/src/Slic3r/App/ObjectList/ConfigContainerBedItem.cpp
 src/slic3r-shared/src/Slic3r/App/ObjectList/InstanceItem.cpp
 src/slic3r-shared/src/Slic3r/App/ObjectList/ObjectItem.cpp
@@ -187,6 +188,7 @@ src/slic3r-shared/src/Slic3r/Biz/FileOpen/FileOpeningInteractor.cpp
 src/slic3r-shared/src/Slic3r/Biz/Format/3mf.cpp
 src/slic3r-shared/src/Slic3r/Biz/Format/3mf/Model3mf.cpp
 src/slic3r-shared/src/Slic3r/Biz/Format/3mf/PrusaFile.cpp
+src/slic3r-shared/src/Slic3r/Biz/Format/3mf/Relations.cpp
 src/slic3r-shared/src/Slic3r/Biz/MeshExportLogic.cpp
 src/slic3r-shared/src/Slic3r/Biz/MiniZErrorTranslation.cpp
 src/slic3r-shared/src/Slic3r/Biz/Network/HttpCurl.cpp
@@ -210,6 +212,7 @@ src/slic3r-shared/src/Slic3r/Biz/PrintHost/PrintHostPrusaLinkStorage.cpp
 src/slic3r-shared/src/Slic3r/Biz/PrintHost/PrintHostRepetier.cpp
 src/slic3r-shared/src/Slic3r/Biz/ProjectInteractor.cpp
 src/slic3r-shared/src/Slic3r/Biz/ResultExport/SLA/Zipper.cpp
+src/slic3r-shared/src/Slic3r/Biz/Scene/SceneInteractor.cpp
 src/slic3r-shared/src/Slic3r/Biz/Units.cpp
 src/slic3r-shared/src/Slic3r/Biz/VolumeReloadLogic.cpp
 src/slic3r-shared-wx/src/Slic3r/App/WX/BitmapGetters.cpp

@@ -89,7 +89,7 @@ std::string to_display_string(Biz::Slicing::ErrorCode code)
         return _u8L("The wipe tower currently does not support volumetric E (use_volumetric_e=0).");
     case ErrorCode::WipeTowerSequentialPrint:
         return _u8L(
-            "The wipe tower is currently not supported for multimaterial sequential prints."
+            "The wipe tower is currently not supported for multi-material sequential prints."
         );
     case ErrorCode::WipeTowerDifferentObjectsLayerHeights:
         return _u8L(
@@ -143,13 +143,13 @@ std::string to_display_string(Biz::Slicing::ErrorCode code)
             "Organic support branch diameter must not be smaller than support tree tip diameter."
         );
     case ErrorCode::FirstLayerHeightTooLarge:
-        return _u8L("First layer height can't be greater than nozzle diameter");
+        return _u8L("First layer height can't be greater than nozzle diameter.");
     case ErrorCode::FirstLayerHeightTooSmall:
-        return _u8L("First layer height too small");
+        return _u8L("First layer height too small.");
     case ErrorCode::LayerHeightTooLarge:
-        return _u8L("Layer height can't be greater than nozzle diameter");
+        return _u8L("Layer height can't be greater than nozzle diameter.");
     case ErrorCode::LayerHeightTooSmall:
-        return _u8L("Layer height too small");
+        return _u8L("Layer height too small.");
     case ErrorCode::MissingG92E0:
         return _u8L(
             "Relative extruder addressing requires resetting the extruder position at each layer "
@@ -192,9 +192,9 @@ std::string to_display_string(Biz::Slicing::ErrorCode code)
     case ErrorCode::MissingHwConfigNozzleDiameter:
         return _u8L("A tool configuration is missing nozzle diameter in hardware config.");
     case ErrorCode::NoHwConfigTools:
-        return _u8L("Invalid hardware configuration, there are no tools");
+        return _u8L("Invalid hardware configuration, there are no tools.");
     case ErrorCode::HwConfigLessMaterialsThanTools:
-        return _u8L("Material count is less than tool count");
+        return _u8L("Material count is less than tool count.");
     case ErrorCode::FailedToParseCustomParameters:
         return _u8L("Unable to parse custom parameters.");
     case ErrorCode::UnsupportedOutputFormat:
@@ -224,9 +224,9 @@ std::string to_display_string(Biz::Slicing::Error error, const Domain::Project& 
             // TRN {} is the expected format of thumbnail sizes, "XxY/EXT, XxY/EXT, ..."
             error_str +="\n - " + fmt::format(fmt::runtime(_u8L("Invalid input format. Expected vector of dimensions in the following format: \"{}\"")), "XxY/EXT, XxY/EXT, ...");
         if (payload.out_of_range)
-            error_str += "\n - " + _u8L("Input value is out of range");
+            error_str += "\n - " + _u8L("Input value is out of range.");
         if (payload.invalid_ext)
-            error_str += "\n - " + _u8L("Some extension in the input is invalid");
+            error_str += "\n - " + _u8L("Some extension in the input is invalid.");
         return error_str;
     }
     default: return to_display_string(error.code) + item_keys_info + object_info;

@@ -341,7 +341,7 @@ SidebarObject::SidebarObject(Biz::ProjectInteractor& project_interactor) :
     m_add_settings_button->set_content_padding({1.25_rem, 0.25_rem});
 
     m_no_overrides_label =
-        m_scroll_area->emplace_back<Text>(Biz::_u8L("No settings can be added for this selection"));
+        m_scroll_area->emplace_back<Text>(Biz::_u8L("No settings can be added for this selection."));
     m_no_overrides_label->set_wrap_mode(Text::WrapMode::Wrap);
 
     m_override_group_filter = std::make_shared<ObservableOverrideCategorizer>();

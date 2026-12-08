@@ -98,7 +98,7 @@ ToolToFeatureDialog::ToolToFeatureDialog(
     Biz::ProjectInteractor& project_interactor,
     Navigator& navigator
 ) :
-    Dialog({Biz::_u8L("Extruder Assignment")}, "ExtruderAssignmentDialog"),
+    Dialog({Biz::_u8L("Extruder assignment")}, "ExtruderAssignmentDialog"),
     m_project_interactor(project_interactor),
     m_navigator(navigator)
 {

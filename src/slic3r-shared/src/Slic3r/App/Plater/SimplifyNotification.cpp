@@ -350,7 +350,7 @@ void SimplifyNotification::on_paint_removed_after_simplify()
             PopNotificationLevel::Warning,
             0s,
             PopNotificationLayoutText(_u8L(
-                "Custom supports, seams, fuzzy skin and multimaterial painting were removed after simplifying the mesh."
+                "Custom supports, seams, fuzzy skin and multi-material painting were removed after simplifying the mesh."
             )),
             {},
             m_project_interactor.selected_project_id()

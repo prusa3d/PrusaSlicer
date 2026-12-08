@@ -225,7 +225,7 @@ std::string ConnectLocalSetupLogic::setup_page_init_script() const
         {"certTitle", Biz::_u8L("The server certificate is not trusted")},
         {"certIntro",
          Biz::_u8L(
-             "This system does not trust the certificate of the server, which is common for a server with a self-signed certificate. Compare the fingerprint with the one of your local Prusa Connect server before you trust it, or load the certificate of the authority that issued it."
+             "This system does not trust the certificate of the server, which is common for a server with a self-signed certificate. Compare the fingerprint with that of your local Prusa Connect server before you trust it, or load the certificate of the authority that issued it."
          )},
         {"fingerprint", Biz::_u8L("SHA-256 fingerprint")},
         {"subject", Biz::_u8L("Issued to")},

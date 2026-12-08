@@ -823,7 +823,7 @@ std::string create_shape_warnings(const Domain::EmbossShape& shape, float min_sc
         size_t index = 0;
         add_warning(
             index,
-            _u8L("Final shape constains selfintersection or multiple points with same coordinate.")
+            _u8L("Final shape contains self-intersection or multiple points with the same coordinates.")
         );
     }
 

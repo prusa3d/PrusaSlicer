@@ -292,7 +292,7 @@ void PhysicalPrinterForm::build_form()
 
 
     m_add_connection_button = emplace_back<LayoutButton>(
-        Biz::_u8L("Add Connection"),
+        Biz::_u8L("Add connection"),
         Render::Icon::Plus,
         Biz::_u8L("Add network connection to this printer.")
     );

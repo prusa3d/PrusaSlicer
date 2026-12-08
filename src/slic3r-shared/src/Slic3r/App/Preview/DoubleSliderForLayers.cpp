@@ -723,7 +723,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
             "" :
             _u8L("Edit current color - Right click the colored slider segment");
     if (m_focus == FocusedItem::SmartWipeTower)
-        return _u8L("This is wipe tower layer");
+        return _u8L("This is wipe tower layer.");
     if (m_draw_mode == DrawMode::SlaPrint)
         return ""; // no drawn ticks and no tooltips for them in SlaPrinting mode
 
@@ -736,7 +736,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
         if (m_draw_mode == DrawMode::SequentialFffPrint)
             return _u8L(
                        "The sequential print is on.\n"
-                       "It's impossible to apply any custom G-code for objects printing sequentually."
+                       "It's impossible to apply any custom G-code for objects printing sequentially."
                    )
                 + "\n";
 
@@ -776,7 +776,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
         if (m_draw_mode == DrawMode::SequentialFffPrint)
             return _u8L(
                 "The sequential print is on.\n"
-                "It's impossible to apply any custom G-code for objects printing sequentually.\n"
+                "It's impossible to apply any custom G-code for objects printing sequentially.\n"
                 "This code won't be processed during G-code generation."
             );
 
@@ -1432,7 +1432,7 @@ void DoubleSliderForLayers::render_sequential_print_info()
     if (ImGui::BeginPopup("sequential_print_info_popup")) {
         ImGui::TextUnformatted(_u8L(
             "The sequential print is on.\n"
-            "It's impossible to apply any custom G-code for objects printing sequentually."
+            "It's impossible to apply any custom G-code for objects printing sequentially."
         ).c_str());
         ImGui::EndPopup();
     }

@@ -814,7 +814,7 @@ public:
         m_printer_sync_stop_source->store(false);
 
         m_title->set_title(Biz::_u8L("Synchronization in progress"));
-        m_title->set_sub_title(Biz::_u8L("Please wait while we fetch your printers"));
+        m_title->set_sub_title(Biz::_u8L("Please wait while we fetch your printers."));
         m_add_button->set_visible(false);
 
         auto handle_error{
@@ -931,11 +931,11 @@ public:
                                 } else {
                                     m_title->set_title(Biz::_u8L("Printers failed to synchronize"));
                                 }
-                                m_title->set_sub_title("Please add them manually");
+                                m_title->set_sub_title(Biz::_u8L("Please add them manually."));
                             } else {
                                 SPDLOG_DEBUG("Response body: {}", body);
                                 m_title->set_title(Biz::_u8L("Printers synchronized with warnings"));
-                                m_title->set_sub_title("Please resolve any inconsistencies manually");
+                                m_title->set_sub_title(Biz::_u8L("Please resolve any inconsistencies manually."));
                             }
 
                             if (!parsing_failures.empty()) {

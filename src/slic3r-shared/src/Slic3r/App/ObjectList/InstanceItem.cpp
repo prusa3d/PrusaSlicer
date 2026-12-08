@@ -240,7 +240,7 @@ ExtractInstancesDropArea::ExtractInstancesDropArea(Biz::ProjectInteractor& proje
     set_min_height(28_fpx);
 
     Text* label =
-        emplace_back<Text>(Biz::_u8L("Drop instance(s) here to be separated to object(s)"));
+        emplace_back<Text>(Biz::_u8L("Drop instances here to separate them into objects"));
     label->set_text_color(
         m_theme->color_imgui(Platform::Color::Text, Platform::ColorGroup::Disabled)
     );

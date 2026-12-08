@@ -100,7 +100,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->category     = Domain::ConfigItemDef::Category::AppConfig_General;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_General_Application;
     def->gui_type     = GUIType::combobox;
-    def->tooltip      = L("Controls how mouse buttons orbit, pan and select in the 3D scene");
+    def->tooltip      = L("Controls how mouse buttons orbit, pan and select in the 3D scene.");
     def->init_fn      = Domain::init_with(
         MouseNavigationScheme::PrusaSlicer,
         {
@@ -157,7 +157,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->location = Domain::AppConfigLocation{};
     def->gui_type = GUIType::checkbox;
     def->label = L("Reverse direction of zoom with mouse wheel");
-    def->tooltip = L("If enabled, reverses the direction of zoom with mouse wheel");
+    def->tooltip = L("If enabled, reverses the direction of zoom with mouse wheel.");
     def->category = Domain::ConfigItemDef::Category::AppConfig_General;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_General_Application;
     def->init_fn = []() { return Domain::ConfigValue(false); };
@@ -324,7 +324,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->category     = Domain::ConfigItemDef::Category::AppConfig_General;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_General_Application;
     def->gui_type     = GUIType::combobox;
-    def->tooltip      = L("Controls rendering quality and performance of the 3D scene");
+    def->tooltip      = L("Controls rendering quality and performance of the 3D scene.");
     def->init_fn      = Domain::init_with(
         App::GraphicsQuality::High,
         {
@@ -382,7 +382,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->gui_type = GUIType::checkbox;
     def->label    = L("Prusa Connect (local)");
     def->tooltip  = L(
-        "Enables signing into your own local Prusa Connect server, the Connect tab with its printers and uploading files to it. The server is set up in the Connect tab."
+        "Enables signing in to your own local Prusa Connect server, the Connect tab with its printers and uploading files to it. You can set up the server in the Connect tab."
     );
     def->category      = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group  = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
@@ -710,7 +710,7 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->location = Domain::AppConfigLocation{};
     def->gui_type = GUIType::checkbox;
     def->label = L("Enable crash reporting");
-    def->tooltip = L("Automatically send crash reports to Prusa3D when the application crashes");
+    def->tooltip = L("Automatically send crash reports to Prusa3D when the application crashes.");
     def->category = Domain::ConfigItemDef::Category::AppConfig_Services;
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup;
     def->order = 4;

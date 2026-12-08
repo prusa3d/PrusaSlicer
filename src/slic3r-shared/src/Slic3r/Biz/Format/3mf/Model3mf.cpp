@@ -1581,7 +1581,7 @@ public:
     void commit()
     {
         if (exceeds_non_zip64_limit()) {
-            throw Store3mfException(Biz::_u8L("The model is too large to be saved without zip64"));
+            throw Store3mfException(Biz::_u8L("The model is too large to be saved without ZIP64."));
         }
         const bool added = m_backend == ZipBackend::Uncompressed
             ? m_archive.add_entry_no_compression(m_filepath, m_buffer->data(), m_buffer->size())

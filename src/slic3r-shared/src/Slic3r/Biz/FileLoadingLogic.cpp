@@ -282,9 +282,9 @@ static void remove_objects_with_zero_volume(
             fmt::vformat(
                 _L_PLURAL_u8(
                     "Some object size from file {} appears to be zero.\n"
-                    "This object has been removed from the model",
+                    "This object has been removed from the model.",
                     "Some objects size from file {} appears to be zero.\n"
-                    "These objects have been removed from the model",
+                    "These objects have been removed from the model.",
                     removed
                 ),
                 fmt::make_format_args(file_name)
@@ -745,7 +745,7 @@ static tl::expected<ImportedFileData, FileLoadError> read_data_from_file(
                 return tl::make_unexpected(FileLoadError::error(
                     fmt::vformat(
                         // TRN {} is the name of the loaded 3MF file
-                        _u8L("Model from {} couldn't be read because it's empty"),
+                        _u8L("Model from {} couldn't be read because it's empty."),
                         fmt::make_format_args(ret.file_name)
                     )
                 ));

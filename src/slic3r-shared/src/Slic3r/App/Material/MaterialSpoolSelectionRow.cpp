@@ -169,8 +169,8 @@ void MaterialSpoolSelectionRow::update_warning()
     m_bottom_row->set_visible(checked() && has_presets);
     m_warning->set_visible(checked() && (!has_presets || is_generic));
     m_warning_text->set_text(
-        has_presets ? Biz::_u8L("Generic profile is used")
-                    : Biz::_u8L("There is no compatible preset with this material")
+        has_presets ? Biz::_u8L("Generic profile is used.")
+                    : Biz::_u8L("There is no compatible preset with this material.")
     );
 }
 

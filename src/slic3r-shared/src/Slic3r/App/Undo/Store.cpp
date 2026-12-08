@@ -204,7 +204,7 @@ static std::string to_string(Biz::UndoSnapshotType type)
     case Type::PaintOnFuzzySkinStroke:
         return _u8L("Fuzzy skin painting stroke");
     case Type::MMPaintingStroke:
-        return _u8L("Multi material painting stroke");
+        return _u8L("Multi-material painting stroke");
     case Type::ActivateGizmo:
         return _u8L("Open tool dialog");
     case Type::DeactivateGizmo:

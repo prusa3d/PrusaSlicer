@@ -185,13 +185,13 @@ void SidebarPrint::create_print_extras()
     };
 
     m_print_mode_btn = add_extras_button(
-        Biz::_u8L("Print Goals"),
+        Biz::_u8L("Print goals"),
         Render::Icon::PrintGoals,
         m_print_mode_dialog
     );
     m_print_mode_btn->set_object_name("PrintModeButton");
     m_extruder_assignment_btn = add_extras_button(
-        Biz::_u8L("Extruder Assignment"),
+        Biz::_u8L("Extruder assignment"),
         Render::Icon::ExtruderAssignment,
         m_tool_to_feature_dialog
     );

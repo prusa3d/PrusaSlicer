@@ -471,7 +471,7 @@ void ColorMixDialog::create_presets_pane(Item* pane)
     intro_text->set_flex_shrink(0);
 
     Text* filter_label =
-        pane->emplace_back<Text>(_u8L("Toggle extruders to filter the blends shown below"));
+        pane->emplace_back<Text>(_u8L("Toggle extruders to filter the blends shown below."));
     filter_label->set_text_color(muted_text_color);
     filter_label->set_flex_shrink(0);
 

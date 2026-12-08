@@ -867,7 +867,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("This end procedure is inserted at the end of the output file, before the printer end gcode (and "
-                   "before any toolchange from this filament in case of multimaterial printers). "
+                   "before any toolchange from this filament in case of multi-material printers). "
                    "Note that you can use placeholder variables for all PrusaSlicer settings. "
                    "If you have multiple extruders, the gcode is processed in extruder order.");
     def->multiline = true;
@@ -1431,12 +1431,12 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming", typeid(bool));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Enable ramming for multitool setups");
+    def->label = L("Enable ramming for multi-tool setups");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Perform ramming when using multitool printer (i.e. when the 'Single extruder multimaterial' in Printer settings is unchecked). "
+    def->tooltip = L("Perform ramming when using multi-tool printer (i.e. when the 'Single-extruder multi-material' in Printer settings is unchecked). "
                      "When checked, a small amount of filament is rapidly extruded on the wipe tower just before the toolchange. "
                      "This option is only used when the wipe tower is enabled.");
     def->init_fn = init_with(false);
@@ -1444,7 +1444,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming_volume", typeid(double));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Multitool ramming volume");
+    def->label = L("Multi-tool ramming volume");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 1;
@@ -1457,7 +1457,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming_flow", typeid(double));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Multitool ramming flow");
+    def->label = L("Multi-tool ramming flow");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 2;
@@ -2111,7 +2111,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->tooltip = L("Selects whether labels should be exported at object boundaries and in what format.\n"
                      "OctoPrint = comments to be consumed by OctoPrint CancelObject plugin.\n"
                      "Firmware = firmware specific G-code (it will be chosen based on firmware flavor and it can end up to be empty).\n\n"
-                     "This settings is NOT compatible with Single extruder multi material setup and Wipe into object / Wipe into infill.");
+                     "This settings is NOT compatible with Single-extruder multi-material setup and Wipe into object / Wipe into infill.");
     def->init_fn = init_with(
         LabelObjectsStyle::Disabled,
         {{int(LabelObjectsStyle::Disabled), "disabled", L("Disabled")},
@@ -2425,7 +2425,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 7;
     def->tooltip = L("Interlocking depth of a segmented region. It will be ignored if "
                        "\"mmu_segmented_region_max_width\" is zero or if \"mmu_segmented_region_interlocking_depth\""
-                       "is bigger then \"mmu_segmented_region_max_width\". Zero disables this feature.");
+                       " is bigger than \"mmu_segmented_region_max_width\". Zero disables this feature.");
     def->units = {L("mm")};
     def->min = 0;
     def->gui_type = ConfigItemDef::GUIType::textfield;
@@ -2439,7 +2439,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_LayersSurfaces;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Enable ironing of the top layers with the hot print head for smooth surface");
+    def->tooltip = L("Enable ironing of the top layers with the hot print head for smooth surface.");
     def->init_fn = init_with(false);
 
     def           = defs.add("interlocking_beam", typeid(bool));
@@ -2607,7 +2607,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Printer_General;
     def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("The firmware supports stealth mode");
+    def->tooltip = L("The firmware supports stealth mode.");
     def->init_fn = init_with(true);
 
     def = defs.add("binary_gcode", typeid(bool));
@@ -3926,7 +3926,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->option_group = ConfigItemDef::OptionGroup::Printer_CustomGCode;
     def->order = 7;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This G-code will be used as a code for the color change");
+    def->tooltip = L("This G-code will be used as a code for the color change.");
     def->multiline = true;
     def->full_width = true;
     def->height = 12;
@@ -3939,7 +3939,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 8;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->label = L("Pause print G-code");
-    def->tooltip = L("This G-code will be used as a code for the pause print");
+    def->tooltip = L("This G-code will be used as a code for the pause print.");
     def->multiline = true;
     def->full_width = true;
     def->height = 12;
@@ -3952,7 +3952,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->option_group = ConfigItemDef::OptionGroup::Printer_CustomGCode;
     def->order = 9;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This G-code will be used as a custom code");
+    def->tooltip = L("This G-code will be used as a custom code.");
     def->multiline = true;
     def->full_width = true;
     def->height = 12;
@@ -3964,7 +3964,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Printer_General;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Single extruder multi material");
+    def->label = L("Single-extruder multi-material");
     def->tooltip = L("The printer multiplexes filaments into a single hot end.");
     def->init_fn = init_with(false);
 
@@ -4251,7 +4251,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::i_enum_open;
     def->tooltip = L("Number of interface layers to insert between the object(s) and support material. "
-                     "Set to -1 to use support_material_interface_layers");
+                     "Set to -1 to use support_material_interface_layers.");
     def->units = {L("layers")};
     def->min = -1;
     def->choices = {
@@ -4759,7 +4759,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 4;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("If your firmware requires relative E values, check this, "
-                   "otherwise leave it unchecked. Most firmwares use absolute values.");
+                   "otherwise leave it unchecked. Most firmware uses absolute values.");
     def->init_fn = init_with(false);
 
     def = defs.add("use_volumetric_e", typeid(bool));
@@ -4818,7 +4818,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Multi material printers may need to prime or purge extruders on tool changes. "
+    def->tooltip = L("Multi-material printers may need to prime or purge extruders on tool changes. "
                    "Extrude the excess material into the wipe tower.");
     def->init_fn = init_with(false);
 
@@ -4826,7 +4826,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Project;
     def->category = ConfigItemDef::Category::Hidden;
     def->label = L("Purging volumes - matrix");
-    def->tooltip = L("This matrix describes volumes (in cubic milimetres) required to purge the"
+    def->tooltip = L("This matrix describes volumes (in cubic millimeters) required to purge the"
                      " new filament on the wipe tower for any given pair of tools.");
     def->init_fn = init_with(std::vector
                 {   0., 140., 140., 140., 140.,
@@ -4955,7 +4955,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type     = ConfigItemDef::GUIType::checkbox;
     def->label        = L("Wipe into infill");
     def->tooltip      = L(
-        "Purging after toolchange will be done inside the objects' infill. "
+        "Purging after a toolchange will be done inside the objects' infill. "
         "This lowers the amount of waste but may result in longer print time "
         "due to additional travel moves."
     );
@@ -4970,8 +4970,8 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type     = ConfigItemDef::GUIType::checkbox;
     def->label        = L("Wipe into objects");
     def->tooltip      = L(
-        "Object will be used to purge the nozzle after a toolchange to save material "
-        "that would otherwise end up in the wipe tower and decrease print time. "
+        "Objects will be used to purge the nozzle after a toolchange to save material "
+        "that would otherwise end up in the wipe tower and to decrease print time. "
         "Colors of the objects will be mixed as a result."
     );
     def->init_fn      = init_with(false);
