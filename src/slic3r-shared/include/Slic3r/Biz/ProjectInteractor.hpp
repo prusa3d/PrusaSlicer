@@ -121,19 +121,13 @@ public:
         m_scene_interactor(workbench),
         m_backup_store(*this),
         m_slicing_interactor(dispatcher, thumbnail_image_generator),
-        m_extruder_interactor(workbench, m_preset_interactor, m_scene_interactor),
-        m_preset_interactor(
-            workbench,
-            m_scene_interactor,
-            m_backup_store,
-            m_slicing_interactor,
-            m_extruder_interactor
-        ),
+        m_preset_interactor(workbench, m_scene_interactor, m_backup_store, m_slicing_interactor),
         m_print_mode_interactor(*this),
         m_arrange_interactor(m_scene_interactor, workbench),
         m_clipboard_interactor(m_scene_interactor, m_arrange_interactor, workbench),
         m_matdb_interactor(m_workbench, *this),
         m_project_settings_interactor(workbench, m_matdb_interactor),
+        m_extruder_interactor(workbench, m_preset_interactor, m_scene_interactor),
         m_result_export_interactor(dispatcher),
         m_user_account_interactor(dispatcher),
         m_preset_updater_interactor(dispatcher, m_user_account_interactor),
@@ -164,6 +158,7 @@ public:
         m_undo_provider(std::make_unique<NoopUndoProvider>())
     {
         m_scene_interactor.set_preset_visual_getter(&m_preset_interactor);
+        m_preset_interactor.set_printer_change_adapter(&m_extruder_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_preset_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_scene_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_project_settings_interactor);
@@ -930,13 +925,13 @@ private:
     Scene::SceneInteractor m_scene_interactor;
     BackupStore m_backup_store;
     Slicing::SlicingInteractor m_slicing_interactor;
-    ExtruderInteractor m_extruder_interactor;
     Preset::PresetInteractor m_preset_interactor;
     PrintModeInteractor m_print_mode_interactor;
     ArrangeInteractor m_arrange_interactor;
     ClipboardInteractor m_clipboard_interactor;
     MatDb::MatDbInteractor m_matdb_interactor;
     ProjectSettingsInteractor m_project_settings_interactor;
+    ExtruderInteractor m_extruder_interactor;
     FDMResultCache m_fdm_result_cache;
     SLAResultCache m_sla_result_cache;
     SLAObjectCache m_sla_object_cache;

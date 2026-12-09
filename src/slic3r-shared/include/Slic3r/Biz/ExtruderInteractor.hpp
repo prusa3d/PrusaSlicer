@@ -3,6 +3,7 @@
 #include "Slic3r/Biz/ExtruderUsage.hpp"
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Platform/WithListeners.hpp"
+#include "Slic3r/Biz/Preset/IPrinterChangeAdapter.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
 #include "Slic3r/Domain/VirtualExtruder.hpp"
 #include "Slic3r/InvokeLaterBag.hpp"
@@ -29,7 +30,9 @@ namespace Slic3r::Biz {
  * @brief Owns the virtual extruder definitions of every printer group and changes which
  * extruders a printer group uses.
  */
-class ExtruderInteractor final : public WithListeners<IVirtualExtrudersChangedListener>
+class ExtruderInteractor final :
+    public Preset::IPrinterChangeAdapter,
+    public WithListeners<IVirtualExtrudersChangedListener>
 {
 public:
     ExtruderInteractor(
@@ -109,15 +112,13 @@ public:
     );
 
     /**
-     * @brief Adapts the virtual extruders to the newly selected printer, before any listener sees the printer.
-     *
-     * @param listener_notifications Receives the change notification.
+     * @brief Adapts the virtual extruders to the newly selected printer.
      */
-    void adapt_virtual_extruders_to_printer(
+    void adapt_to_printer(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
         InvokeLaterBag& listener_notifications
-    );
+    ) override;
 
 private:
     /**

@@ -5,6 +5,8 @@
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleSelector.hpp"
+#include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
+#include "Slic3r/Biz/IColorsChangedListener.hpp"
 #include "Slic3r/Domain/ConfigContainer.hpp"
 #include "Slic3r/Domain/Model.hpp"
 #include "Slic3r/Domain/Project.hpp"
@@ -50,6 +52,56 @@ struct ExtruderInteractorFixture : LoadedProjectInteractorFixture
         enabled.at(1) = true;
         return enabled;
     }
+};
+
+/// Counts the notifications that arrive while a mix still uses a slot the printer lacks.
+struct StaleMixProbe :
+    Slic3r::Biz::Preset::IPresetChangedListener,
+    Slic3r::Biz::IColorsChangedListener
+{
+    explicit StaleMixProbe(Slic3r::Biz::ProjectInteractor& project_interactor) :
+        project_interactor(project_interactor)
+    {}
+
+    void on_preset_selection_changed(
+        Slic3r::Domain::SelectionId,
+        Slic3r::Domain::SelectionId,
+        Slic3r::Biz::Preset::PresetItemType
+    ) override
+    {
+        check();
+    }
+
+    void on_colors_changed(
+        Slic3r::Domain::SelectionId,
+        Slic3r::Domain::SelectionId,
+        const std::vector<Slic3r::Domain::ColorRGB>&
+    ) override
+    {
+        ++color_calls;
+        check();
+    }
+
+    void check()
+    {
+        const Slic3r::Domain::ConfigContainer& config_container =
+            project_interactor.selected_config_container();
+        const auto slot_count = static_cast<unsigned int>(
+            config_container.selected_preset().hw_config.material_slot_count()
+        );
+        ++calls;
+        if (Slic3r::Biz::Algorithms::VirtualExtruder::
+                compatible_virtual_extruders(config_container.virtual_extruders(), slot_count)
+            != config_container.virtual_extruders())
+        {
+            ++stale_calls;
+        }
+    }
+
+    Slic3r::Biz::ProjectInteractor& project_interactor;
+    size_t calls{0};
+    size_t color_calls{0};
+    size_t stale_calls{0};
 };
 
 /// A bare project put into the workbench, with one printer group on default presets.
@@ -346,6 +398,43 @@ TEST_CASE_METHOD(
         CHECK(object->object_settings.items.opt("extruder").get<int>() == 1);
         CHECK(selected_preset().is_extruder_enabled(1));
     }
+}
+
+TEST_CASE_METHOD(
+    ExtruderInteractorFixture,
+    "Listeners of a printer switch see the mixes adapted to the new printer",
+    "[ExtruderInteractor]"
+)
+{
+    Slic3r::Domain::ConfigContainer& config_container =
+        project_interactor.selected_config_container();
+    REQUIRE(
+        project_interactor.extruder_interactor()
+            .set_virtual_extruders(
+                project_interactor.selected_project_id(),
+                config_container.id().id,
+                {Slic3r::Domain::VirtualExtruder{.id = 5, .components = {{3, 0.5}, {4, 0.5}}}}
+            )
+            .has_value()
+    );
+
+    StaleMixProbe probe{project_interactor};
+    project_interactor.preset_interactor()
+        .add_listener<Slic3r::Biz::Preset::IPresetChangedListener>(&probe);
+    project_interactor.project_settings_interactor()
+        .add_listener<Slic3r::Biz::IColorsChangedListener>(&probe);
+
+    select_printer_config(find_printer_config_id("c1-default"));
+
+    project_interactor.preset_interactor()
+        .remove_listener<Slic3r::Biz::Preset::IPresetChangedListener>(&probe);
+    project_interactor.project_settings_interactor()
+        .remove_listener<Slic3r::Biz::IColorsChangedListener>(&probe);
+
+    CHECK(config_container.virtual_extruders().empty());
+    CHECK(probe.calls > 0);
+    CHECK(probe.color_calls > 0);
+    CHECK(probe.stale_calls == 0);
 }
 
 TEST_CASE_METHOD(

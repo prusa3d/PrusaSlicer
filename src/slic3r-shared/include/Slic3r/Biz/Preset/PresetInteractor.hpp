@@ -28,7 +28,6 @@
 
 namespace Slic3r::Biz {
 class BackupStore;
-class ExtruderInteractor;
 } // namespace Slic3r::Biz
 
 namespace Slic3r::Biz::Slicing {
@@ -54,6 +53,7 @@ public:
 
 class IPresetChangedListener;
 class IMatDbLinkChecker;
+class IPrinterChangeAdapter;
 
 class PresetInteractor;
 
@@ -150,8 +150,7 @@ public:
         Domain::Workbench& workbench,
         Scene::SceneInteractor& scene_interactor,
         BackupStore& backup_store,
-        Slicing::SlicingInteractor& slicing_interactor,
-        ExtruderInteractor& extruder_interactor
+        Slicing::SlicingInteractor& slicing_interactor
     );
 
     PresetInteractor(PresetInteractor&&) = default;
@@ -987,6 +986,12 @@ public:
         m_matdb_link_checker = matdb_link_checker;
     }
 
+    /** @brief Sets the adapter called when another printer gets selected. */
+    void set_printer_change_adapter(IPrinterChangeAdapter* printer_change_adapter)
+    {
+        m_printer_change_adapter = printer_change_adapter;
+    }
+
     void set_unsaved_changes(PresetsSwitchStates&& unsaved_changes);
 
     bool has_invalid_hw_config() const {
@@ -1349,7 +1354,6 @@ private:
     Scene::SceneInteractor& m_scene_interactor;
     Slicing::SlicingInteractor& m_slicing_interactor;
     BackupStore& m_backup_store;
-    ExtruderInteractor& m_extruder_interactor;
     IO::BundlePaths m_bundle_paths;
 
     PresetItemObservableList m_printer_configs;
@@ -1379,6 +1383,7 @@ private:
 
     IPresetDialogManager* m_dialog_manager{ nullptr };
     IMatDbLinkChecker* m_matdb_link_checker{ nullptr };
+    IPrinterChangeAdapter* m_printer_change_adapter{nullptr};
     PresetsSwitchStates m_unsaved_changes;
     SelectedPresetIds m_unsaved_changes_selected_ids;
 

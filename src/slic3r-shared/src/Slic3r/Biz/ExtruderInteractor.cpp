@@ -629,7 +629,7 @@ void ExtruderInteractor::restore_virtual_extruders_after_undo(
     );
 }
 
-void ExtruderInteractor::adapt_virtual_extruders_to_printer(
+void ExtruderInteractor::adapt_to_printer(
     SelectionId project_id,
     SelectionId config_container_id,
     InvokeLaterBag& listener_notifications

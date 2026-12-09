@@ -14,13 +14,13 @@
 #include "Slic3r/Biz/Preset/IO/PresetSaver.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IMatDbLinkChecker.hpp"
+#include "Slic3r/Biz/Preset/IPrinterChangeAdapter.hpp"
 #include "Slic3r/Biz/Preset/ProjectPresetView.hpp"
 #include "Slic3r/Biz/Preset/PresetCollectionEvaluator.hpp"
 
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
 #include "Slic3r/Biz/BackupStore.hpp"
-#include "Slic3r/Biz/ExtruderInteractor.hpp"
 
 #include "tbb/parallel_for.h"
 #include "tbb/blocked_range.h"
@@ -169,14 +169,12 @@ PresetInteractor::PresetInteractor(
     Domain::Workbench& workbench,
     Scene::SceneInteractor& scene_interactor,
     BackupStore& backup_store,
-    Slicing::SlicingInteractor& slicing_interactor,
-    ExtruderInteractor& extruder_interactor
+    Slicing::SlicingInteractor& slicing_interactor
 ) :
     m_workbench(workbench),
     m_scene_interactor(scene_interactor),
     m_slicing_interactor(slicing_interactor),
     m_backup_store(backup_store),
-    m_extruder_interactor(extruder_interactor),
     m_object_settings_interactor(
         m_object_settings_interactor_accessor,
         m_workbench,
@@ -3175,8 +3173,9 @@ void PresetInteractor::select_printer_preset_internal(
 
     update_print_tool_cbi(selected_preset, ccc.config_container_id);
 
-    m_extruder_interactor
-        .adapt_virtual_extruders_to_printer(m_selected_project_id, cc->id().id, bag);
+    if (m_printer_change_adapter != nullptr) {
+        m_printer_change_adapter->adapt_to_printer(m_selected_project_id, cc->id().id, bag);
+    }
 
     bag.add([this, project_id = m_selected_project_id, cc]{
         // notify on change
