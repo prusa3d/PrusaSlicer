@@ -55,6 +55,7 @@ namespace Slic3r {
 bool load_svg(const std::string &input_file, Model &output_model)
 {
     EmbossShape::SvgFile svg_file{input_file};
+    svg_file.file_data = read_from_disk(input_file);
     const NSVGimage* image = init_image(svg_file);
     if (image == nullptr) {
         BOOST_LOG_TRIVIAL(error) << "SVG file(\"" << input_file << "\") couldn't be parsed by nano svg.";

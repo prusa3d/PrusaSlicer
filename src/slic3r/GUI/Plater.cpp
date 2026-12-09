@@ -2873,7 +2873,8 @@ void Plater::priv::replace_with_stl()
     const ModelVolume* volume = object->volumes[volume_idx];
 
     fs::path input_path;
-    if (!volume->source.input_file.empty() && fs::exists(volume->source.input_file))
+    // The source path may come from a project file, do not touch it when its access may connect to a remote server (PD-31239).
+    if (!volume->source.input_file.empty() && is_local_path(volume->source.input_file) && fs::exists(volume->source.input_file))
         input_path = volume->source.input_file;
 
     wxString title = _L("Select the new file");
@@ -2945,7 +2946,9 @@ void Plater::priv::reload_from_disk()
     for (auto [obj_idx, vol_idx] : selected_volumes) {
         const ModelObject* object = model.objects[obj_idx];
         const ModelVolume* volume = object->volumes[vol_idx];
-        if (fs::exists(volume->source.input_file))
+        // The source path may come from a project file, do not touch it when its access may connect to a remote server.
+        // Such a file is searched next to the object or the user is asked to select it (PD-31239).
+        if (is_local_path(volume->source.input_file) && fs::exists(volume->source.input_file))
             input_paths.push_back(volume->source.input_file);
         else {
             // searches the source in the same folder containing the object
@@ -6376,6 +6379,8 @@ void publish(Model &model) {
                 continue;
 
             SvgFile* svg = &(*volume->emboss_shape->svg_file);
+            if (svg->file_data == nullptr)
+                continue; // Nothing to store, e.g. the SVG was missing in the loaded project (PD-31239).
             if (svg->path_in_3mf.empty())
                 exist_new = true;
             svgfiles.push_back(svg);

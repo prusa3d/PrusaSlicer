@@ -77,6 +77,7 @@ std::unique_ptr<std::string> read_from_disk(const std::string &path);
 using NSVGimage_ptr = std::unique_ptr<NSVGimage, void (*)(NSVGimage*)>;
 NSVGimage_ptr nsvgParseFromFile(const std::string &svg_file_path, const char *units = "mm", float dpi = 96.0f);
 NSVGimage_ptr nsvgParse(const std::string& file_data, const char *units = "mm", float dpi = 96.0f);
+// Parse svg_file.file_data into svg_file.image (when not parsed yet). Does not read svg_file.path from disk.
 NSVGimage *init_image(EmbossShape::SvgFile &svg_file);
 
 /// <summary>

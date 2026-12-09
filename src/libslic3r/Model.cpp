@@ -1293,19 +1293,29 @@ void ModelObject::print_info() const
 
 std::string ModelObject::get_export_filename() const
 {
+    // The name may come from a project file. Use it as a file name only, it must never choose the directory,
+    // where the CLI or the G-code export writes by default (PD-31239).
+    std::string file_name = name;
+    for (char &c : file_name)
+        if (c == '/' || c == '\\'
+#ifdef _WIN32
+            || c == ':' // drive letter or alternate data stream
+#endif
+            )
+            c = '_';
+    if (file_name == "." || file_name == "..")
+        file_name.clear();
+
     std::string ret = input_file;
 
-    if (!name.empty())
+    if (!file_name.empty())
     {
         if (ret.empty())
             // input_file was empty, just use name
-            ret = name;
+            ret = file_name;
         else
-        {
-            // Replace file name in input_file with name, but keep the path and file extension.
-            ret = (boost::filesystem::path(name).parent_path().empty()) ?
-                (boost::filesystem::path(ret).parent_path() / name).make_preferred().string() : name;
-        }
+            // Replace file name in input_file with name, but keep the path.
+            ret = (boost::filesystem::path(ret).parent_path() / file_name).make_preferred().string();
     }
 
     return ret;

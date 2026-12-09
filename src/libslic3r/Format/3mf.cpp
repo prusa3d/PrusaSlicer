@@ -4392,19 +4392,19 @@ bool to_xml(std::stringstream &stream, const EmbossShape::SvgFile &svg, const Mo
     if (svg.path_in_3mf.empty())
         return true; // EmbossedText OR unwanted store .svg file into .3mf (protection of copyRight)
 
+    // Store only the data already in memory (loaded from the 3MF archive or from a file the user picked).
+    // Never fall back to reading svg.path from disk: a crafted project could make us embed an arbitrary
+    // local file into the saved 3MF (PD-31239). Also do not write a reference to a missing archive entry.
+    if (svg.file_data == nullptr) {
+        BOOST_LOG_TRIVIAL(warning) << "Can't write svg file no filedata";
+        return false;
+    }
+
     if (!svg.path.empty())
         stream << SVG_FILE_PATH_ATTR << "=\"" << xml_escape_double_quotes_attribute_value(svg.path) << "\" ";
     stream << SVG_FILE_PATH_IN_3MF_ATTR << "=\"" << xml_escape_double_quotes_attribute_value(svg.path_in_3mf) << "\" ";
 
-    std::shared_ptr<std::string> file_data = svg.file_data;
-    assert(file_data != nullptr); 
-    if (file_data == nullptr && !svg.path.empty())
-        file_data = read_from_disk(svg.path);
-    if (file_data == nullptr) {
-        BOOST_LOG_TRIVIAL(warning) << "Can't write svg file no filedata";
-        return false;
-    }
-    const std::string &file_data_str = *file_data; 
+    const std::string &file_data_str = *svg.file_data;
 
     return mz_zip_writer_add_mem(&archive, svg.path_in_3mf.c_str(), 
         (const void *) file_data_str.c_str(), file_data_str.size(), MZ_DEFAULT_COMPRESSION);
