@@ -339,7 +339,11 @@ load_fdm(const ordered_json& json, const Domain::Preset::HwPrinterConfig& hw_con
             && tool_load_result.settings.front().overrides.overridden_items().empty())
         {
             tool_load_result.settings.resize(hw_config.tool_count);
-        } else {
+        } else if (
+            tool_load_result.settings.size() != hw_config.tool_count
+            || filament_load_result.settings.size() != hw_config.material_slot_count()
+        )
+        {
             return tl::unexpected{GlobalParsingIssue::FilamentsAndToolsCountIsNotEqual};
         }
     }

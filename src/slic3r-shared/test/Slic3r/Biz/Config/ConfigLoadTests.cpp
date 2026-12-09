@@ -475,6 +475,25 @@ TEST_CASE_METHOD(
     }
 }
 
+TEST_CASE_METHOD(ConfigLoadFDMFixture, "A feeder gives one tool several filaments", "[ConfigLoad]")
+{
+    json["toolprint_settings"] = {{"retract_length", ordered_json::array({1.4})}};
+    json["filament_settings"]  = {
+        {"filament_colour", ordered_json::array({"red", "blue", "green", "white"})}
+    };
+
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config{fdm_hw_config};
+    hw_config.feeders[{0}].slot_count = 4;
+
+    const auto result{load(json, hw_config)};
+    REQUIRE(result.has_value());
+    const auto result_config{std::get<ConfigPackFDM>(result->config)};
+    CHECK(result_config.tool.size() == 1);
+    CHECK(result_config.filament.size() == 4);
+
+    CHECK(!load(json, fdm_hw_config).has_value());
+}
+
 TEST_CASE_METHOD(ConfigLoadFDMFixture, "Per filament not-loaded values are reported per filament", "[ConfigLoad]")
 {
     json["toolprint_settings"] = {
