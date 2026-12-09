@@ -169,7 +169,12 @@ public:
     const libvgcode::Interval& view_enabled_range() const { return m_viewer.view_enabled_range(); }
 
     bool is_option_visible(Biz::libpgcode::OptionType type) { return m_viewer.is_option_visible(type); }
-    void toggle_option_visibility(Biz::libpgcode::OptionType type) { m_viewer.toggle_option_visibility(type); }
+
+    /**
+     * @brief Shows or hides an option and updates the horizontal slider.
+     */
+    void toggle_option_visibility(Biz::libpgcode::OptionType type);
+
     const Biz::libpgcode::OptionTypes& options() const { return m_viewer.options(); }
 
     bool is_legend_shown() const { return m_legend_params.is_shown(); }

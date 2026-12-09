@@ -59,6 +59,10 @@ using namespace Slic3r::Biz::libpgcode;
 using namespace Slic3r::App::libvgcode;
 using namespace Slic3r::App::Yoga;
 
+using Slic3r::Biz::BedTrackingChanges;
+using Slic3r::Biz::Scene::TransformState;
+using Slic3r::Domain::ElementRefs;
+using Slic3r::Domain::SelectionId;
 using Slic3r::Domain::Transform3d;
 using Slic3r::Domain::Vec2d;
 using Slic3r::Domain::Vec3d;
@@ -375,8 +379,12 @@ void PreviewRenderModule::on_status_cache_status_code_changed(const Domain::Slic
     }
 
     const auto status{m_project_interactor.status_cache().get_status(id)};
-    if (status && status->code == Slicing::StatusCode::Modified) {
+    if (id == m_project_interactor.selected_bed_slicing_id()
+        && status
+        && status->code == Slicing::StatusCode::Modified)
+    {
         m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+        this->update_toolbar_visibility();
     }
 
     // request redraw
@@ -399,6 +407,63 @@ void PreviewRenderModule::on_selected_project_changed(size_t project_id)
     } else if (m_viewer == &m_sla_viewer && !bed_selection.empty()) {
         update_sla_viewer_data(m_project_interactor.selected_bed_slicing_id());
     }
+}
+
+void PreviewRenderModule::on_instance_added(SelectionId project_id, const ElementRefs& instances)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_instance_removed(SelectionId project_id, const ElementRefs& instances)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_instance_transformed(
+    SelectionId project_id,
+    const ElementRefs& elements,
+    TransformState state,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_added(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_removed(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_transformed(
+    SelectionId project_id,
+    const ElementRefs& elements,
+    TransformState state,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_type_changed(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
 }
 
 void PreviewRenderModule::on_bed_instance_updated(Domain::SelectionId project_id, const Domain::BedRefs& instances)
@@ -489,6 +554,7 @@ void PreviewRenderModule::on_init(
     m_project_interactor.sla_object_cache().add_listener<Biz::ISLAObjectCacheChangedListener>(this);
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(this);
     m_project_interactor.add_listener<Biz::ISelectedProjectChangedListener>(this);
+    m_project_interactor.scene_interactor().add_listener<Biz::Scene::ISceneChangedListener>(this);
     m_project_interactor.scene_interactor().add_listener<ISceneBedInstanceChangedListener>(this);
 
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(
@@ -1132,6 +1198,11 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
 
     if (!fdm_result) {
         m_fdm_viewer.reset();
+
+        this->update_toolbar_visibility();
+        m_scene_presenter->update_shells_visibility();
+        this->request_render();
+
         return;
     }
 
@@ -1143,6 +1214,13 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
     }
 
     m_fdm_viewer.load_from_result(*fdm_result, bed_instance->transformation.get_matrix());
+
+    // Loading always shows the G-code as up to date. If the bed changed after its slicing,
+    // show the G-code as outdated again.
+    const std::optional<Slicing::Status> status{m_project_interactor.status_cache().get_status(id)};
+    if (status.has_value() && status->code == Slicing::StatusCode::Modified) {
+        m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+    }
 
     update_toolbar_visibility();
 
@@ -1409,6 +1487,17 @@ void PreviewRenderModule::update_shells()
     m_scene_presenter->remove_all_shells();
     m_scene_presenter->add_shells();
     m_scene_presenter->update_shells_visibility();
+}
+
+void PreviewRenderModule::update_shells_if_shown()
+{
+    if (!m_active) {
+        return;
+    }
+
+    // The old shells can point to meshes of removed volumes that the plater has already freed.
+    this->update_shells();
+    this->request_render();
 }
 
 void PreviewRenderModule::update_bed_instances()
