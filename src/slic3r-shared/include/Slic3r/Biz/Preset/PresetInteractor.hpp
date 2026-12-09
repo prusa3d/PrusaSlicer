@@ -27,6 +27,7 @@
 
 namespace Slic3r::Biz {
 class BackupStore;
+class VirtualExtruderInteractor;
 } // namespace Slic3r::Biz
 
 namespace Slic3r::Biz::Slicing {
@@ -123,7 +124,8 @@ public:
         Domain::Workbench& workbench,
         Scene::SceneInteractor& scene_interactor,
         BackupStore& backup_store,
-        Slicing::SlicingInteractor& slicing_interactor
+        Slicing::SlicingInteractor& slicing_interactor,
+        VirtualExtruderInteractor& virtual_extruder_interactor
     );
 
     PresetInteractor(PresetInteractor&&) = default;
@@ -1177,6 +1179,7 @@ private:
     Scene::SceneInteractor& m_scene_interactor;
     Slicing::SlicingInteractor& m_slicing_interactor;
     BackupStore& m_backup_store;
+    VirtualExtruderInteractor& m_virtual_extruder_interactor;
     IO::BundlePaths m_bundle_paths;
 
     PresetItemObservableList m_printer_configs;

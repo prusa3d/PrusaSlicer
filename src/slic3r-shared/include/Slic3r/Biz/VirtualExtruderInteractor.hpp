@@ -2,7 +2,6 @@
 
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Platform/WithListeners.hpp"
-#include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
 #include "Slic3r/Domain/VirtualExtruder.hpp"
 #include "Slic3r/InvokeLaterBag.hpp"
@@ -21,7 +20,6 @@ namespace Slic3r::Biz {
  * @brief Owns the virtual extruder definitions of every printer group.
  */
 class VirtualExtruderInteractor final :
-    public Preset::IPresetChangedListener,
     public WithListeners<IVirtualExtrudersChangedListener>
 {
 public:
@@ -60,11 +58,16 @@ public:
         InvokeLaterBag& listener_notifications
     );
 
-    void on_preset_selection_changed(
+    /**
+     * @brief Adapts the virtual extruders to the newly selected printer, before any listener sees the printer.
+     *
+     * @param listener_notifications Receives the change notification.
+     */
+    void adapt_virtual_extruders_to_printer(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
-        Preset::PresetItemType type
-    ) override;
+        InvokeLaterBag& listener_notifications
+    );
 
 private:
     /**

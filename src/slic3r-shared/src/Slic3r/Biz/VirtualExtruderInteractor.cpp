@@ -249,16 +249,12 @@ void VirtualExtruderInteractor::restore_virtual_extruders_after_undo(
     );
 }
 
-void VirtualExtruderInteractor::on_preset_selection_changed(
+void VirtualExtruderInteractor::adapt_virtual_extruders_to_printer(
     SelectionId project_id,
     SelectionId config_container_id,
-    Preset::PresetItemType type
+    InvokeLaterBag& listener_notifications
 )
 {
-    if (type != Preset::PresetItemType::PrinterPreset) {
-        return;
-    }
-
     if (project_id == Domain::INVALID_ID || config_container_id == Domain::INVALID_ID) {
         return;
     }
@@ -323,9 +319,9 @@ void VirtualExtruderInteractor::on_preset_selection_changed(
 
     write_virtual_extruders(*config_container, std::move(compatible_definitions));
 
-    this->invoke_listeners<IVirtualExtrudersChangedListener>(
-        [project_id, config_container_id](IVirtualExtrudersChangedListener* listener)
-        { listener->on_virtual_extruders_changed(project_id, config_container_id); }
+    listener_notifications.add(
+        [this, project_id, config_container_id]
+        { this->notify_virtual_extruders_changed(project_id, config_container_id); }
     );
 }
 
