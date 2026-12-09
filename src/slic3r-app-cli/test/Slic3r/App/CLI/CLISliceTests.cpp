@@ -10,13 +10,17 @@
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Domain/Bed.hpp"
 #include "Slic3r/Domain/ConfigContainer.hpp"
+#include "Slic3r/Domain/ConfigPack.hpp"
 #include "Slic3r/Domain/ModelObject.hpp"
 #include "Slic3r/Domain/Percentage.hpp"
 #include "Slic3r/Domain/Preset/Bundle.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 
 #include <boost/filesystem.hpp>
+
+#include <nlohmann/json.hpp>
 
 using Slic3r::Domain::BoundingBox3d;
 using Slic3r::Domain::FloatOrPercentage;
@@ -101,6 +105,43 @@ TEST_CASE("CLI fails to export a model without input files", "[cli]")
     export_params.misc.output       = (temp_dir.path() / "empty.stl").string();
 
     REQUIRE(App::CLI::run(export_params) == EXIT_FAILURE);
+}
+
+TEST_CASE("CLI enables the extruders used by the print settings", "[cli]")
+{
+    const auto has_three_tools = [](const TestProfileSet& set) { return set.tool_count >= 3; };
+    const auto profile_set     = std::ranges::find_if(resolved_profile_sets(), has_three_tools);
+    REQUIRE(profile_set != resolved_profile_sets().end());
+
+    const ScopedTempDir temp_dir;
+    const fs::path cube_stl_path     = write_cube_stl(temp_dir.path(), "cube.stl", 20.);
+    const fs::path exported_3mf_path = temp_dir.path() / "cube.3mf";
+
+    Domain::ConfigItem infill_extruder = Domain::ConfigPackFDM{}.print.items.opt("infill_extruder");
+    infill_extruder.set(3);
+
+    App::InitParams export_params = make_params(*profile_set);
+    export_params.input.input_files.push_back(cube_stl_path.string());
+    export_params.config_overrides.push_back(infill_extruder);
+    export_params.action.export_3mf = true;
+    export_params.misc.output       = exported_3mf_path.string();
+
+    REQUIRE(App::CLI::run(export_params) == EXIT_SUCCESS);
+
+    const std::optional<std::string> project_json =
+        read_zip_entry(exported_3mf_path, "Metadata/PrusaSlicer3_project.json");
+    REQUIRE(project_json.has_value());
+    const std::vector<bool> enabled =
+        nlohmann::json::parse(*project_json)
+            .at("config_containers")
+            .at(0)
+            .at("preset")
+            .at("enabled_extruders")
+            .get<std::vector<bool>>();
+    std::vector<bool> first_and_third(enabled.size());
+    first_and_third.at(0) = true;
+    first_and_third.at(2) = true;
+    CHECK(enabled == first_and_third);
 }
 
 TEST_CASE("CLI centers a loaded STL on the bed", "[cli][timeout]")

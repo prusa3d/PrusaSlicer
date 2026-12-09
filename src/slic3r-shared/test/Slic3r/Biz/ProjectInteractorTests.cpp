@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/trompeloeil.hpp>
 
+#include "Slic3r/Biz/Algorithms/ModelObject.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
@@ -1214,15 +1216,20 @@ TEST_CASE_METHOD(
     "[ProjectInteractor][EnabledExtruders]"
 )
 {
-    presets().select_printer_config(single_slot_id);
+    const std::vector<bool> second = second_only();
+    Slic3r::Domain::ModelObject* object =
+        project_interactor->selected_project().model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
 
     SECTION("set by the user")
     {
-        presets().set_enabled_extruders({true});
+        presets().set_enabled_extruders(second);
 
         load(store_selected_project());
 
-        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true});
+        CHECK(selected_preset().enabled_extruders == second);
     }
 
     SECTION("project without them gets the default")
@@ -1231,6 +1238,25 @@ TEST_CASE_METHOD(
 
         CHECK(selected_preset().enabled_extruders.empty());
         CHECK(selected_preset().is_extruder_enabled(0));
+    }
+
+    SECTION("project without them enables the extruders it uses")
+    {
+        object->object_settings.items.opt("extruder").set(3);
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false, true, false});
+    }
+
+    SECTION("stored flags are kept when another extruder is used")
+    {
+        presets().set_enabled_extruders(second);
+        object->object_settings.items.opt("extruder").set(3);
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == second);
     }
 }
 

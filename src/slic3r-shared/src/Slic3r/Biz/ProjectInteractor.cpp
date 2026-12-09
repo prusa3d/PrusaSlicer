@@ -220,6 +220,8 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
             m_preset_interactor.initialize_config_container_with_default(*config_container);
         }
 
+        m_extruder_interactor.enable_used_extruders(project_id);
+
         for (std::unique_ptr<ConfigContainer>& config_container : added_project.config_containers())
         {
             if (config_container->bed_instances().empty()) {

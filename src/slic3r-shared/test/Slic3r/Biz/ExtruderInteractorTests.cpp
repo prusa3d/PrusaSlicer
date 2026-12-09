@@ -209,6 +209,20 @@ TEST_CASE_METHOD(
 
         CHECK(usages(second_disabled).empty());
     }
+
+    SECTION("an object never placed on a bed is reported")
+    {
+        Slic3r::Domain::ModelObject& unplaced = add_cube(0);
+        unplaced.object_settings.items.opt("extruder").set(2);
+
+        const std::vector<Slic3r::Biz::ExtruderUsage> found = usages(second_disabled);
+
+        REQUIRE(found.size() == 1);
+        CHECK(
+            found.front().objects
+            == Slic3r::Domain::ElementRefs{Slic3r::Domain::ElementRef{unplaced.id().id}}
+        );
+    }
 }
 
 TEST_CASE_METHOD(
@@ -331,6 +345,133 @@ TEST_CASE_METHOD(
         CHECK(selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>() == 1);
         CHECK(object->object_settings.items.opt("extruder").get<int>() == 1);
         CHECK(selected_preset().is_extruder_enabled(1));
+    }
+}
+
+TEST_CASE_METHOD(
+    ExtruderInteractorFixture,
+    "Extruders used by a project without stored flags get enabled",
+    "[ExtruderInteractor]"
+)
+{
+    using Slic3r::Domain::CustomGCode::Type;
+    using Slic3r::Domain::TriangleSelector::TriangleStateType;
+
+    Slic3r::Domain::ConfigContainer& config_container =
+        project_interactor.selected_config_container();
+    Slic3r::Domain::ConfigBox& print =
+        config_container.mutable_selected_preset().print.config_box();
+    Slic3r::Domain::ModelObject* object =
+        project_interactor.selected_project().model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+    Slic3r::Domain::ModelVolume& volume = *object->volumes.front();
+
+    const auto enabled_after_scan = [&]() -> const std::vector<bool>&
+    {
+        project_interactor.extruder_interactor().enable_used_extruders(
+            project_interactor.selected_project_id()
+        );
+        return selected_preset().enabled_extruders;
+    };
+
+    REQUIRE(selected_preset().materials.size() == 4);
+    REQUIRE(selected_preset().enabled_extruders.empty());
+
+    SECTION("only the first is used")
+    {
+        CHECK(enabled_after_scan().empty());
+    }
+
+    SECTION("print setting")
+    {
+        print.items.opt("infill_extruder").set(3);
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, false, true, false});
+    }
+
+    SECTION("object never placed on a bed")
+    {
+        object->object_settings.items.opt("extruder").set(2);
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, true, false, false});
+    }
+
+    SECTION("part")
+    {
+        volume.volume_settings.overrides.set("extruder", 3);
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, false, true, false});
+    }
+
+    SECTION("height range")
+    {
+        object->layer_config_ranges[{0., 5.}].overrides.set("infill_extruder", 4);
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, false, false, true});
+    }
+
+    SECTION("painting")
+    {
+        Slic3r::Biz::Algorithms::TriangleSelector selector{volume.mesh()};
+        selector.set_facet(0, TriangleStateType::Extruder2);
+        volume.mm_segmentation_facets.set_data(selector.serialize());
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, true, false, false});
+    }
+
+    SECTION("tool change")
+    {
+        config_container.bed_instances().front()->custom_gcode =
+            Slic3r::Domain::CustomGCode::Info{.gcodes = {{1., Type::ToolChange, 4, {}, {}}}};
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, false, false, true});
+    }
+
+    SECTION("a mix enables all its components")
+    {
+        REQUIRE(
+            project_interactor.extruder_interactor()
+                .set_virtual_extruders(
+                    project_interactor.selected_project_id(),
+                    config_container.id().id,
+                    {Slic3r::Domain::VirtualExtruder{.id = 5, .components = {{2, 0.5}, {4, 0.5}}}}
+                )
+                .has_value()
+        );
+
+        CHECK(enabled_after_scan() == std::vector<bool>{true, true, false, true});
+    }
+
+    SECTION("the first extruder is not forced")
+    {
+        for (const char* key :
+             {"perimeter_extruder",
+              "infill_extruder",
+              "solid_infill_extruder",
+              "support_material_extruder",
+              "support_material_interface_extruder"})
+        {
+            print.items.opt(key).set(2);
+        }
+
+        CHECK(enabled_after_scan() == std::vector<bool>{false, true, false, false});
+    }
+
+    SECTION("an extruder the printer does not have is ignored")
+    {
+        object->object_settings.items.opt("extruder").set(9);
+
+        CHECK(enabled_after_scan().empty());
+    }
+
+    SECTION("stored flags are left alone")
+    {
+        project_interactor.preset_interactor().set_enabled_extruders(second_only());
+        object->object_settings.items.opt("extruder").set(3);
+
+        CHECK(enabled_after_scan() == second_only());
     }
 }
 

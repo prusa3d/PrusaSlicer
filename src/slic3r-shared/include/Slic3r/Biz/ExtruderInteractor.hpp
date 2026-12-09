@@ -79,6 +79,11 @@ public:
     ) const;
 
     /**
+     * @brief Enables the extruders the project uses, in every printer group without stored flags.
+     */
+    void enable_used_extruders(Domain::SelectionId project_id);
+
+    /**
      * @brief Enables the given extruders of the selected printer group and re-points whatever
      * uses a disabled one to its target.
      *

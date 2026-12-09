@@ -8,6 +8,7 @@
 #include "Slic3r/App/Init.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"
 #include "Slic3r/Biz/Config/ConfigLoad.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Domain/Bed.hpp"
@@ -558,6 +559,8 @@ bool load_print_data(
         if (!apply_config_overrides(runtime, init_params)) {
             return false;
         }
+
+        project_interactor.extruder_interactor().enable_used_extruders(project_id);
     }
 
     if (!init_params.transform.dont_arrange.value_or(false)) {
