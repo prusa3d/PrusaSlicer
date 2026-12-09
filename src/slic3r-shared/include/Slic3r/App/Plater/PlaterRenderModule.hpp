@@ -42,6 +42,7 @@ class ToolBarSwitchButton;
 class CrashedProjectsDialog;
 class AboutDialog;
 class LoadingProgressDialog;
+class ExtruderListDialog;
 class ProjectSaver;
 class PresetUpdaterDialog;
 class MsgBoxHandler;
@@ -245,6 +246,7 @@ private:
     Yoga::Passthrough<CrashedProjectsDialog> m_crashed_projects_dialog;
     Yoga::Passthrough<AboutDialog> m_about_dialog;
     Yoga::Passthrough<LoadingProgressDialog> m_loading_progress_dialog;
+    Yoga::Passthrough<ExtruderListDialog> m_extruder_list_dialog;
 
     ToolBarButton* m_toolbar_add                     = nullptr;
     ToolBarButton* m_toolbar_delete                  = nullptr;

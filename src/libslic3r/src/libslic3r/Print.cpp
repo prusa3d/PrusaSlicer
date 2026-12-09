@@ -222,6 +222,7 @@ static void check_virtual_extruder_roles(
 static std::optional<Biz::Slicing::Error> check_extruders(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
+    const Domain::BedInstance& bed,
     const Domain::Preset::HwPrinterConfig& hw_config,
     const std::vector<bool>& enabled_extruders
 )
@@ -342,7 +343,31 @@ static std::optional<Biz::Slicing::Error> check_extruders(
         }
     }
 
-    if (result.empty()) {
+    const bool painted_with_disabled{std::ranges::any_of(
+        model.objects,
+        [&](const Domain::ModelObject* object)
+        {
+            return !std::ranges::all_of(
+                Biz::Slicing::get_painting_extruders(*object, slot_count, config.virtual_extruders),
+                is_enabled
+            );
+        }
+    )};
+    const bool changes_to_disabled{
+        bed.custom_gcode
+        && bed.custom_gcode->mode == Domain::CustomGCode::Mode::MultiAsSingle
+        && std::ranges::any_of(
+            bed.custom_gcode->gcodes,
+            [&](const Domain::CustomGCode::Item& item)
+            {
+                return item.type == Domain::CustomGCode::Type::ToolChange
+                    && item.extruder <= slot_count
+                    && !is_enabled(item.extruder);
+            }
+        )
+    };
+
+    if (result.empty() && !painted_with_disabled && !changes_to_disabled) {
         return std::nullopt;
     }
 
@@ -372,6 +397,7 @@ check_virtual_extruders(const ConfigPackFDM& config, const HwPrinterConfig& hw_c
 std::vector<Biz::Slicing::Error> validate_input(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
+    const Domain::BedInstance& bed,
     const Domain::Preset::HwPrinterConfig& hw_config,
     const std::vector<bool>& enabled_extruders
 )
@@ -400,7 +426,7 @@ std::vector<Biz::Slicing::Error> validate_input(
             errors.push_back(std::move(*error));
         }
 
-        if (auto error{check_extruders(model, config, hw_config, enabled_extruders)}) {
+        if (auto error{check_extruders(model, config, bed, hw_config, enabled_extruders)}) {
             errors.push_back(std::move(*error));
         }
     }
@@ -480,7 +506,7 @@ Biz::Slicing::UpdateResult Print::update(
                     get_extruder_candidates(model, config_fdm, bed, config_fdm.virtual_extruders)};
 
         std::vector<Biz::Slicing::Error> errors{
-            validate_input(model, config_fdm, metadata.hw_config, metadata.enabled_extruders)
+            validate_input(model, config_fdm, bed, metadata.hw_config, metadata.enabled_extruders)
         };
         if (!errors.empty()) {
             m_invalid = true;

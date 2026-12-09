@@ -44,7 +44,7 @@ MaterialSettingsButton::MaterialSettingsButton(
 
     constexpr Unit height = 26_fpx;
 
-    set_checkable(true);
+    set_checkable(static_cast<bool>(m_on_cog_clicked));
     set_flex_shrink(0);
     set_allow_overlap(true);
     set_min_height(height);
@@ -150,7 +150,9 @@ MaterialSettingsButton::MaterialSettingsButton(
         project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(index)
     );
 
-    m_button_group.lock()->insert_button(this);
+    if (checkable()) {
+        m_button_group.lock()->insert_button(this);
+    }
 
     project_interactor.preset_interactor().add_listener<Preset::IPresetChangedListener>(this);
 }
@@ -349,7 +351,7 @@ void MaterialSettingsButton::hovered_updated_internal()
 
 void MaterialSettingsButton::update_cog_visibility()
 {
-    m_cog_btn->set_visible(this->hovered() || m_cog_btn->hovered());
+    m_cog_btn->set_visible(m_on_cog_clicked && (this->hovered() || m_cog_btn->hovered()));
 }
 
 void MaterialSettingsButton::on_selected_physical_printer_changed()
@@ -402,8 +404,8 @@ void MaterialSettingsButton::update_status_indicators()
 
 void MaterialSettingsButton::update_nozzle_button_state()
 {
-    m_nozzle_changeable =
-        !m_project_interactor.physical_printer_interactor().is_connect_printer_selected();
+    m_nozzle_changeable = m_on_nozzle_clicked
+        && !m_project_interactor.physical_printer_interactor().is_connect_printer_selected();
 
     if (m_nozzle_changeable) {
         m_nozzle_btn->set_background_color(Platform::Color::Button);

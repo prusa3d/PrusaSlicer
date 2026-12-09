@@ -129,7 +129,8 @@ ExtruderMergeDialog::ExtruderMergeDialog(
     Dialog({Biz::_u8L("Merge extruders")}, "ExtruderMergeDialog"),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
-    m_done(std::move(done))
+    m_done(std::move(done)),
+    m_reopen(navigator.current_modal_dialog())
 {
     content_item()->set_modal(true);
     content_item()->set_width(520_fpx);
@@ -274,7 +275,7 @@ void ExtruderMergeDialog::add_row(const ExtruderUsage& usage, const std::vector<
 
 void ExtruderMergeDialog::close_action()
 {
-    m_navigator.set_modal_dialog(ModalDialog::None);
+    m_navigator.set_modal_dialog(m_reopen);
 }
 
 } // namespace Slic3r::App

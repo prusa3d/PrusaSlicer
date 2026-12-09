@@ -14,6 +14,7 @@ enum class ModalDialog
     InvalidData,
     LoadingProgress,
     About,
+    EditExtruders,
 };
 
 } // namespace Slic3r::App

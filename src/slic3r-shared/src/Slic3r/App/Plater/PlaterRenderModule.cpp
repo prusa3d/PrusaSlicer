@@ -86,6 +86,7 @@
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/App/SidebarStackLayout.hpp"
 #include "Slic3r/App/ColorMix/ColorMixDialog.hpp"
+#include "Slic3r/App/ExtruderListDialog.hpp"
 #include "Slic3r/App/PrinterSettingsDialog.hpp"
 #include "Slic3r/App/PhysicalPrinterForm.hpp"
 #include "Slic3r/App/PrinterAdvancedSettingsDialog.hpp"
@@ -189,6 +190,7 @@ void PlaterRenderModule::set_modal_dialog(ModalDialog modal_dialog)
     handle_dialog(m_effective_values_dialog.get(), ModalDialog::EffectiveValues);
     handle_dialog(m_loading_progress_dialog.get(), ModalDialog::LoadingProgress);
     handle_dialog(m_about_dialog.get(), ModalDialog::About);
+    handle_dialog(m_extruder_list_dialog.get(), ModalDialog::EditExtruders);
     if (modal_dialog == ModalDialog::MsgBox) {
         msg_box_handler()->open_modal();
     } else {
@@ -600,6 +602,8 @@ void PlaterRenderModule::init_scene_layout()
         Biz::Platform::PlatformServices::instance().job_manager(),
         Biz::Platform::PlatformServices::instance().timer_queue()
     );
+    m_extruder_list_dialog =
+        std::make_unique<ExtruderListDialog>(m_project_interactor, *m_render_module_navigator);
 
     // >> This code is same for Plater/PreviewRenderModule
     m_top_bar = std::make_unique<TopBar>(
@@ -662,7 +666,8 @@ void PlaterRenderModule::init_scene_layout()
         m_crashed_projects_dialog.release(),
         m_preset_updater_dialog.release(),
         m_about_dialog.release(),
-        m_loading_progress_dialog.release()
+        m_loading_progress_dialog.release(),
+        m_extruder_list_dialog.release()
     ));
     m_layout->init();
 

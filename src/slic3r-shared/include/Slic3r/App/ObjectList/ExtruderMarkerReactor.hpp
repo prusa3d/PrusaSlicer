@@ -79,6 +79,10 @@ public:
         Domain::SelectionId config_container_id,
         const Domain::ConfigItem& item
     ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
 
     void on_volume_facets_annotations_changed(
         Domain::SelectionId project_id,

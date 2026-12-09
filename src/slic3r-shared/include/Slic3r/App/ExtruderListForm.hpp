@@ -37,14 +37,31 @@ public:
         };
         std::function<void(size_t index)> material_settings_requested{[](size_t) {}};
         std::function<void(size_t index)> nozzle_requested{[](size_t) {}};
+        /// The edit mode ended: cancelled, confirmed or dropped by a printer change.
+        std::function<void()> finished{[] {}};
     };
 
-    ExtruderListForm(Biz::ProjectInteractor& project_interactor, Navigator& navigator);
+    /**
+     * @param in_dialog The form only edits: "Cancel" replaces "Edit extruders" and the rows
+     * do not open the material and nozzle settings.
+     */
+    ExtruderListForm(
+        Biz::ProjectInteractor& project_interactor,
+        Navigator& navigator,
+        bool in_dialog = false
+    );
 
     Callbacks& callbacks();
 
     /// @brief Checks the material of the slot, std::nullopt unchecks all of them.
     void select_material(std::optional<size_t> index);
+
+    /// @brief Enters the edit mode with the extruders the project uses switched on. A running
+    /// edit keeps its toggles.
+    void edit_used_extruders();
+
+    /// @brief Switches the rows between show and edit mode, dropping unconfirmed edits.
+    void set_editing(bool editing);
 
     void on_preset_selection_changed(
         Domain::SelectionId project_id,
@@ -61,8 +78,6 @@ public:
     ) override;
 
 private:
-    /// @brief Switches the rows between show and edit mode, dropping unconfirmed edits.
-    void set_editing(bool editing);
     void update_validity();
     void confirm();
     void apply(const Biz::ExtruderTargets& targets);
@@ -89,6 +104,8 @@ private:
 
     Biz::ProjectInteractor& m_project_interactor;
     Navigator& m_navigator;
+    const bool m_in_dialog;
+    bool m_editing{false};
     Callbacks m_callbacks;
 
     std::shared_ptr<Yoga::ButtonGroup> m_material_button_group;

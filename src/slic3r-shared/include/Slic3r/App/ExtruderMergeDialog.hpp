@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Slic3r/App/ModalDialog.hpp"
 #include "Slic3r/App/Yoga/Dialog.hpp"
 #include "Slic3r/Biz/ExtruderUsage.hpp"
 
@@ -39,6 +40,7 @@ private:
     Biz::ProjectInteractor& m_project_interactor;
     Navigator& m_navigator;
     Done m_done;
+    ModalDialog m_reopen;
     Biz::ExtruderTargets m_targets;
 };
 

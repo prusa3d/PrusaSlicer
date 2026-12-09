@@ -82,6 +82,12 @@ public:
     ) const;
 
     /**
+     * @brief One flag per extruder of the printer group, set for those the project uses.
+     */
+    std::vector<bool>
+    used_extruders(Domain::SelectionId project_id, Domain::SelectionId config_container_id) const;
+
+    /**
      * @brief Enables the extruders the project uses, in every printer group without stored flags.
      */
     void enable_used_extruders(Domain::SelectionId project_id);

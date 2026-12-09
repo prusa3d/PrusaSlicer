@@ -215,6 +215,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/CubeView.cpp
         include/Slic3r/App/SidebarBed.hpp
         src/Slic3r/App/SidebarBed.cpp
+        include/Slic3r/App/ExtruderListDialog.hpp
+        src/Slic3r/App/ExtruderListDialog.cpp
         include/Slic3r/App/ExtruderListForm.hpp
         src/Slic3r/App/ExtruderListForm.cpp
         include/Slic3r/App/ExtruderMergeDialog.hpp

@@ -70,6 +70,7 @@ src/slic3r-shared/src/Slic3r/App/CrashedProjectsDialog.cpp
 src/slic3r-shared/src/Slic3r/App/DisplayStrings.cpp
 src/slic3r-shared/src/Slic3r/App/EffectiveValuesDialog.cpp
 src/slic3r-shared/src/Slic3r/App/ExportDestinationButton.cpp
+src/slic3r-shared/src/Slic3r/App/ExtruderListDialog.cpp
 src/slic3r-shared/src/Slic3r/App/ExtruderListForm.cpp
 src/slic3r-shared/src/Slic3r/App/ExtruderMergeDialog.cpp
 src/slic3r-shared/src/Slic3r/App/InvalidDataDialog.cpp

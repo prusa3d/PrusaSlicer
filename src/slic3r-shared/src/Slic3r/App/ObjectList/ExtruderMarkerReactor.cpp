@@ -66,6 +66,16 @@ void ExtruderMarkerReactor::on_preset_value_changed(
     }
 }
 
+void ExtruderMarkerReactor::on_enabled_extruders_changed(
+    Domain::SelectionId project_id,
+    Domain::SelectionId config_container_id
+)
+{
+    if (m_config_container_id && config_container_id == *m_config_container_id) {
+        refresh();
+    }
+}
+
 void ExtruderMarkerReactor::on_volume_facets_annotations_changed(
     Domain::SelectionId project_id,
     Domain::FacetsAnnotationKind kind,
@@ -118,7 +128,13 @@ void ExtruderMarkerReactor::refresh()
     result.visible = true;
     result.colors.reserve(candidates.size());
     for (unsigned candidate : candidates) {
-        if (candidate >= extruder_colors.size()) {
+        if (candidate >= extruder_colors.size()
+            || !m_project_interactor->extruder_interactor().is_extruder_enabled(
+                m_project_interactor->selected_project_id(),
+                *m_config_container_id,
+                candidate + 1
+            ))
+        {
             result.has_invalid_extruder = true;
             continue;
         }

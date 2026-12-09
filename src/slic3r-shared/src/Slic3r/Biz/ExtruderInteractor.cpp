@@ -458,6 +458,28 @@ std::vector<ExtruderUsage> ExtruderInteractor::find_usages(
     return result;
 }
 
+std::vector<bool>
+ExtruderInteractor::used_extruders(SelectionId project_id, SelectionId config_container_id) const
+{
+    const ConfigContainer& config_container =
+        *m_workbench.project(project_id).find_config_container(config_container_id);
+
+    std::vector<bool> used(physical_slot_count(config_container));
+    for (const ExtruderUsage& usage : find_usages(project_id, config_container_id, used)) {
+        used[usage.extruder_id - 1] = true;
+        for (unsigned int id : Algorithms::VirtualExtruder::expand_virtual_extruders_1based(
+                 usage.virtual_extruders,
+                 config_container.virtual_extruders()
+             ))
+        {
+            if (id <= used.size()) {
+                used[id - 1] = true;
+            }
+        }
+    }
+    return used;
+}
+
 void ExtruderInteractor::enable_used_extruders(SelectionId project_id)
 {
     for (const std::unique_ptr<ConfigContainer>& config_container :
@@ -468,21 +490,7 @@ void ExtruderInteractor::enable_used_extruders(SelectionId project_id)
             continue;
         }
 
-        std::vector<bool> used(physical_slot_count(*config_container));
-        for (const ExtruderUsage& usage : find_usages(project_id, config_container->id().id, used))
-        {
-            used[usage.extruder_id - 1] = true;
-            for (unsigned int id : Algorithms::VirtualExtruder::expand_virtual_extruders_1based(
-                     usage.virtual_extruders,
-                     config_container->virtual_extruders()
-                 ))
-            {
-                if (id <= used.size()) {
-                    used[id - 1] = true;
-                }
-            }
-        }
-
+        std::vector<bool> used = used_extruders(project_id, config_container->id().id);
         if (std::ranges::any_of(used | std::views::drop(1), std::identity{})) {
             preset.enabled_extruders = std::move(used);
         }

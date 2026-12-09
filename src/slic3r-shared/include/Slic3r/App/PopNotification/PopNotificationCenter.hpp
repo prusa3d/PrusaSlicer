@@ -120,6 +120,11 @@ public:
         m_open_invalid_data_dialog_fn = open_dialog_fn;
     }
 
+    void set_edit_extruders_fn(std::function<void()> edit_extruders_fn)
+    {
+        m_edit_extruders_fn = edit_extruders_fn;
+    }
+
     // Connect Message Hander
     void on_connect_handler_error(const std::string& msg) override;
     void on_printer_preset_selection_warning(const std::string& msg) override;
@@ -165,6 +170,7 @@ private:
     Biz::ProjectInteractor& m_project_interactor;
     std::function<void(LeftBarTabs, const std::string&)> m_switch_left_tab_fn;
     std::function<void()> m_open_invalid_data_dialog_fn;
+    std::function<void()> m_edit_extruders_fn;
 };
 
 } // namespace Slic3r::App::PopNotification

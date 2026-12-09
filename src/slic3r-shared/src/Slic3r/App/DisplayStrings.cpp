@@ -19,7 +19,7 @@ std::string to_display_string(Biz::Slicing::ErrorCode code)
     case ErrorCode::NoExtruders:
         return _u8L("The supplied settings will cause an empty print.");
     case ErrorCode::InvalidExtruders:
-        return _u8L("Some extruder settings refer to non-existent tools.");
+        return _u8L("Some objects or settings use a disabled or non-existent extruder.");
     case ErrorCode::InconsistentConfig:
         return _u8L(
             "The supplied config is internally inconsistent. "

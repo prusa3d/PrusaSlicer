@@ -469,6 +469,31 @@ void PopNotificationCenter::on_download_job_status_changed(
 }
 
 namespace {
+std::optional<Domain::BedRef> bed_using_disabled_extruder(
+    Biz::ProjectInteractor& project_interactor,
+    const Domain::Project& project,
+    const Domain::SlicingId slicing_id
+)
+{
+    const Domain::ConfigContainer* config_container{
+        project.find_config_container_by_bed_instance_id(slicing_id.bed_instance_id)
+    };
+    if (config_container == nullptr) {
+        return std::nullopt;
+    }
+
+    const std::vector<bool> used{project_interactor.extruder_interactor().used_extruders(
+        slicing_id.project_id,
+        config_container->id().id
+    )};
+    for (size_t slot = 0; slot < used.size(); ++slot) {
+        if (used[slot] && !config_container->selected_preset().is_extruder_enabled(slot)) {
+            return Domain::BedRef{config_container->id().id, slicing_id.bed_instance_id};
+        }
+    }
+    return std::nullopt;
+}
+
 std::string slicing_status_to_string(const SlicingStatusCode status)
 {
     switch (status) {
@@ -639,6 +664,33 @@ void PopNotificationCenter::on_status_cache_errors_changed(const Domain::Slicing
     const std::string header{m_project_interactor.get_project_name(slicing_id.project_id)};
     const Domain::Project& project{m_project_interactor.workbench().project(slicing_id.project_id)};
     for (const Error& error : errors) {
+        std::vector<PopNotificationButtonData> buttons;
+        if (error.code == ErrorCode::InvalidExtruders && m_edit_extruders_fn) {
+            if (const auto
+                    bed{bed_using_disabled_extruder(m_project_interactor, project, slicing_id)})
+            {
+                buttons.push_back(
+                    {_u8L("Edit extruders"),
+                     [this, bed = *bed]()
+                     {
+                         m_project_interactor.scene_interactor().bed_selection().select_one(bed);
+                         m_edit_extruders_fn();
+                         return false;
+                     }}
+                );
+            }
+        }
+        buttons.push_back(
+            {_u8L("See more"),
+             [this]()
+             {
+                 if (m_open_invalid_data_dialog_fn) {
+                     m_open_invalid_data_dialog_fn();
+                 }
+                 return true;
+             }}
+        );
+
         m_notification_list.upsert_notification(
             PopNotificationData{
                 PopNotificationType::SlicingError,
@@ -647,18 +699,7 @@ void PopNotificationCenter::on_status_cache_errors_changed(const Domain::Slicing
                 PopNotificationLayoutHeaderTextButtons{
                     header,
                     to_display_string(error, project),
-                    {
-                        PopNotificationButtonData{
-                            _u8L("See more"),
-                            [this]()
-                            {
-                                if (m_open_invalid_data_dialog_fn) {
-                                    m_open_invalid_data_dialog_fn();
-                                }
-                                return true;
-                            }
-                        }
-                    }
+                    buttons
                 },
                 Payload{error.code, slicing_id},
                 slicing_id.project_id

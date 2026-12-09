@@ -562,6 +562,18 @@ TEST_CASE_METHOD(
 
         CHECK(enabled_after_scan() == second_only());
     }
+
+    SECTION("used extruders are told whatever is enabled")
+    {
+        project_interactor.preset_interactor().set_enabled_extruders(second_only());
+        object->object_settings.items.opt("extruder").set(3);
+
+        CHECK(
+            project_interactor.extruder_interactor()
+                .used_extruders(project_interactor.selected_project_id(), config_container.id().id)
+            == std::vector<bool>{true, false, true, false}
+        );
+    }
 }
 
 TEST_CASE_METHOD(

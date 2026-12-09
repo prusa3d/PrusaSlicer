@@ -7,6 +7,7 @@
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/AppInstance/AppInstanceMessageHandlerFactory.hpp"
+#include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/IMessageDialogProvider.hpp"
@@ -168,6 +169,20 @@ struct ImportListener : Slic3r::Biz::IProjectsChangedListener
         override
     {
         volumes.insert(volumes.end(), imported.begin(), imported.end());
+    }
+};
+
+/**
+ * @brief Answers yes to the plain yes/no questions, like "Multi-part object detected".
+ */
+struct AcceptingDialogProvider : CancellingDialogProvider
+{
+    using CancellingDialogProvider::CancellingDialogProvider;
+
+    void
+    show_yesno_dialog(const std::string&, const std::string&, const YesNoCallback& answer) override
+    {
+        answer(true);
     }
 };
 
@@ -505,6 +520,32 @@ TEST_CASE_METHOD(FileLoadJobFixture, "Loaded volumes are dropped when the select
     CHECK(*result == FileLoadResult::Failed);
     REQUIRE(selected_objects().size() == 1);
     CHECK(selected_objects().front()->volumes.size() == 1);
+}
+
+TEST_CASE_METHOD(
+    FileLoadJobFixture,
+    "Parts of a multi-part object keep the default extruder",
+    "[FileOpen][FileLoadJob]"
+)
+{
+    AcceptingDialogProvider dialogs{jobs};
+    const std::vector<Slic3r::Biz::FileLoadingLogic::ImportedFileData> data =
+        Slic3r::Biz::FileLoadingLogic::read_files_for_import(
+            {stl_file("a.stl"), stl_file("b.stl"), stl_file("c.stl")},
+            5,
+            &dialogs,
+            nullptr
+        );
+
+    REQUIRE(data.size() == 1);
+    REQUIRE(data.front().model.has_value());
+    REQUIRE(data.front().model->objects.size() == 1);
+
+    const Slic3r::Domain::ModelObject& object = *data.front().model->objects.front();
+    REQUIRE(object.volumes.size() == 3);
+    for (const Slic3r::Domain::ModelVolume* volume : object.volumes) {
+        CHECK_FALSE(volume->volume_settings.overrides.get("extruder").has_value());
+    }
 }
 
 TEST_CASE_METHOD(FileLoadJobFixture, "Model loading which adds nothing reports Failed", "[FileOpen][FileLoadJob]")

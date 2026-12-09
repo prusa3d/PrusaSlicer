@@ -113,16 +113,7 @@ static TriangleMeshStats get_object_mesh_stats(const ModelObject* object)
     return full_stats;
 }
 
-// Generate next extruder ID string, in the range of (1, max_extruders).
-static int auto_extruder_id(unsigned int max_extruders, unsigned int& cntr)
-{
-    int out = ++cntr;
-    if (cntr == max_extruders)
-        cntr = 0;
-    return out;
-}
-
-static void convert_to_multipart_object(Model& model, unsigned int max_extruders)
+static void convert_to_multipart_object(Model& model)
 {
     assert(model.objects.size() >= 2);
     if (model.objects.size() < 2)
@@ -136,7 +127,6 @@ static void convert_to_multipart_object(Model& model, unsigned int max_extruders
     object->name = boost::filesystem::path(model.objects.front()->input_file).stem().string();
     // FIXME copy the config etc?
 
-    unsigned int extruder_counter = 0;
     for (const ModelObject* o : model.objects) {
         for (const ModelVolume* v : o->volumes) {
             // If there are more than one object, put all volumes together
@@ -146,11 +136,10 @@ static void convert_to_multipart_object(Model& model, unsigned int max_extruders
             // Revert the centering operation.
             trafo_volume.set_offset(trafo_volume.get_offset() - o->origin_translation);
             int counter      = 1;
-            auto copy_volume = [o, max_extruders, &counter, &extruder_counter](ModelVolume* new_v)
+            auto copy_volume = [o, &counter](ModelVolume* new_v)
             {
                 assert(new_v != nullptr);
                 new_v->name = (counter > 1) ? o->name + "_" + std::to_string(counter++) : o->name;
-                new_v->volume_settings.overrides.set("extruder", auto_extruder_id(max_extruders, extruder_counter));
                 return new_v;
             };
             if (o->instances.empty()) {
@@ -1025,7 +1014,7 @@ std::vector<ImportedFileData> read_files_for_import(
 
             if (convert) {
                 // Perform a conversion and return processed model
-                convert_to_multipart_object(*extra_model, tool_count);
+                convert_to_multipart_object(*extra_model);
                 ImportedFileData data;
                 data.model = *extra_model;
                 ret.emplace_back(data);
