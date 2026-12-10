@@ -155,13 +155,16 @@ bool PhysicalPrinterInteractor::apply_selection(
     // Hw config can be missing for Connect printers with incomplete data
     if (apply_hw_config && physical_printer.hw_config.has_value()) {
         if (physical_printer.is_runtime) {
+            // the printer config is applied only when the user picks the printer
             m_preset_interactor.select_printer_config(
                 physical_printer.hw_config->id,
-                material_types
+                material_types,
+                true
             );
         } else if (auto result = m_preset_interactor.select_external_printer_config(
                        physical_printer.hw_config.value(),
-                       material_types
+                       material_types,
+                       true
                    );
                    !result.has_value())
         {

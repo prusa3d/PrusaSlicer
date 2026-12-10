@@ -1496,7 +1496,7 @@ void store_selection(const Slic3r::Domain::Preset::HwPrinterConfig& hw_config)
 
 } // namespace
 
-TEST_CASE("Last selected printer configuration follows its changes", "[PresetInteractor][preset]")
+TEST_CASE("Last selected printer configuration follows the selections of the user", "[PresetInteractor][preset]")
 {
     const TempDataDirScope data_dir_scope;
     LoadedProjectInteractorFixture fixture;
@@ -1515,17 +1515,118 @@ TEST_CASE("Last selected printer configuration follows its changes", "[PresetInt
 
     SECTION("Another printer configuration is selected")
     {
-        fixture.select_printer_config(fixture.find_printer_config_id("c1-hf0.6"));
+        preset_interactor.select_printer_config(fixture.find_printer_config_id("c1-hf0.6"), {}, true);
         CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
     }
 
     SECTION("Tool of the selected printer configuration is changed")
     {
-        fixture.select_printer_config(fixture.find_printer_config_id("c1-default"));
+        preset_interactor.select_printer_config(fixture.find_printer_config_id("c1-default"), {}, true);
         REQUIRE(stored_hw_config().tools.at(0).id == "0.4HF");
 
-        REQUIRE(preset_interactor.select_printer_tool_item(0, "0.6HF"));
+        REQUIRE(preset_interactor.select_printer_tool_item(0, "0.6HF", true));
         CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
+    }
+
+    SECTION("Selections not made by the user do not count")
+    {
+        preset_interactor.save_last_selection_state();
+        const auto nothing_stored = Slic3r::Biz::Preset::load_last_selection_state();
+        REQUIRE(nothing_stored.has_value());
+        CHECK_FALSE(nothing_stored->has_value());
+
+        preset_interactor.select_printer_config(fixture.find_printer_config_id("c1-hf0.6"), {}, true);
+        fixture.select_printer_config(fixture.find_printer_config_id("c1-default"));
+        CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
+
+        // A new project gets the last selection of the user, not the current one.
+        fixture.project_interactor.new_project();
+        CHECK(preset_interactor.current_printer_config().template_id == "c1-hf0.6");
+        CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
+    }
+}
+
+TEST_CASE("New project gets the last selected presets", "[PresetInteractor][preset]")
+{
+    using Slic3r::Biz::Preset::SelectedPresetIds;
+
+    const TempDataDirScope data_dir_scope;
+
+    // Returns id of the first item of the list, which is not the selected one.
+    const auto other_id = [](const auto& list)
+    {
+        const auto& items = list.items();
+        REQUIRE(items.size() > 1);
+        return items.at(list.selected_index() == 0 ? 1 : 0).id;
+    };
+
+    SelectedPresetIds default_ids;
+    SelectedPresetIds selected_ids;
+    {
+        LoadedProjectInteractorFixture fixture;
+        fixture.project_interactor.new_project();
+        auto& preset_interactor = fixture.project_interactor.preset_interactor();
+        fixture.select_printer_config(fixture.find_printer_config_id("c1-default"));
+        default_ids = preset_interactor.selected_preset_ids();
+
+        preset_interactor.select_print_preset(other_id(preset_interactor.print_presets()), true);
+        preset_interactor.select_material_preset(
+            0,
+            other_id(preset_interactor.material_presets().at(0)),
+            true
+        );
+        selected_ids = preset_interactor.selected_preset_ids();
+        REQUIRE(selected_ids.print_id != default_ids.print_id);
+        REQUIRE(selected_ids.material_ids.at(0) != default_ids.material_ids.at(0));
+
+        preset_interactor.save_last_selection_state();
+    }
+
+    SECTION("All of them, when the preset bundle has them")
+    {
+        StoredSelectionFixture fixture;
+        const auto ids = fixture.project_interactor.preset_interactor().selected_preset_ids();
+        CHECK(ids.printer_id == selected_ids.printer_id);
+        CHECK(ids.print_id == selected_ids.print_id);
+        CHECK(ids.tool_ids == selected_ids.tool_ids);
+        CHECK(ids.material_ids == selected_ids.material_ids);
+    }
+
+    SECTION("Default ones instead of those the preset bundle does not have")
+    {
+        const auto loaded = Slic3r::Biz::Preset::load_last_selection_state();
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->has_value());
+        auto state = loaded->value();
+        state.printer_id   = "unknown-printer";
+        state.print_id     = "unknown-print";
+        state.tool_ids     = {};
+        state.material_ids = {"unknown-material", "unknown-material"};
+        Slic3r::Biz::Preset::save_last_selection_state(state);
+
+        StoredSelectionFixture fixture;
+        CHECK(fixture.new_project_printer_config().template_id == "c1-default");
+        const auto ids = fixture.project_interactor.preset_interactor().selected_preset_ids();
+        CHECK(ids.printer_id == default_ids.printer_id);
+        CHECK(ids.print_id == default_ids.print_id);
+        CHECK(ids.tool_ids == default_ids.tool_ids);
+        CHECK(ids.material_ids == default_ids.material_ids);
+    }
+
+    SECTION("Only the available ones")
+    {
+        const auto loaded = Slic3r::Biz::Preset::load_last_selection_state();
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->has_value());
+        auto state = loaded->value();
+        state.print_id = "unknown-print";
+        Slic3r::Biz::Preset::save_last_selection_state(state);
+
+        StoredSelectionFixture fixture;
+        const auto ids = fixture.project_interactor.preset_interactor().selected_preset_ids();
+        CHECK(ids.printer_id == selected_ids.printer_id);
+        CHECK(ids.print_id == default_ids.print_id);
+        CHECK(ids.material_ids == selected_ids.material_ids);
     }
 }
 
