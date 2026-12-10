@@ -888,6 +888,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Preset/ValueMapBuilder.cpp
         src/Slic3r/Biz/Preset/JsonUtils.hpp
         src/Slic3r/Biz/Preset/JsonUtils.cpp
+        include/Slic3r/Biz/Preset/PresetSelectionState.hpp
+        src/Slic3r/Biz/Preset/PresetSelectionState.cpp
 
         include/Slic3r/Biz/ObjectList/ConfigContainerObservableList.hpp
         src/Slic3r/Biz/ObjectList/ConfigContainerObservableList.cpp
@@ -1810,6 +1812,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/ProjectInteractorFixtures.hpp
             test/Slic3r/Biz/Preset/PresetNameValidatorTests.cpp
             test/Slic3r/Biz/Preset/JsonUtilsTests.cpp
+            test/Slic3r/Biz/Preset/PresetSelectionStateTests.cpp
 
             test/Slic3r/Biz/Slicing/TestUtils.cpp
             test/Slic3r/Biz/Slicing/GCodeUtils.cpp

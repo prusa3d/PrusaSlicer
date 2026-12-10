@@ -655,7 +655,13 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
     }
     result.features = features.value();
 
-    auto tools_result = Domain::Preset::parse_tools(json.at("tools"));
+    tl::expected<Domain::Preset::ToolsNodeLoadedResult, std::string> tools_result;
+    try {
+        tools_result = Domain::Preset::parse_tools(json.at("tools"));
+    } catch (const std::exception& e) {
+        // the conversion of a tool, feeder or material item throws on an invalid content
+        return tl::unexpected{std::string{"Invalid tools: "} + e.what()};
+    }
     if (!tools_result) {
         return tl::unexpected{"Invalid tools: " + tools_result.error()};
     }
@@ -690,8 +696,21 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
         }
         auto slicer_address = address->at(0);
         if (legacy_public_address_used) {
+            if (slicer_address == 0) {
+                return tl::unexpected{fmt::format(
+                    "Invalid address \"{}\" for tools, the addresses are counted from 1",
+                    key
+                )};
+            }
             // shift address by -1
             slicer_address = address_from_legacy_public(slicer_address);
+        }
+        if (slicer_address >= tools.size()) {
+            return tl::unexpected{fmt::format(
+                "Invalid address \"{}\" for tools, there are only {} tools",
+                key,
+                tools.size()
+            )};
         }
         tools[slicer_address] = value;
     }
@@ -717,6 +736,12 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
         }
         auto slicer_address = *address;
         if (legacy_public_address_used) {
+            if (std::ranges::find(slicer_address, 0) != slicer_address.end()) {
+                return tl::unexpected{fmt::format(
+                    "Invalid address \"{}\" for materials, the addresses are counted from 1",
+                    key
+                )};
+            }
             // shift address by -1
             slicer_address = address_from_legacy_public(slicer_address);
         }

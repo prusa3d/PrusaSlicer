@@ -11,8 +11,11 @@
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
+#include "Slic3r/Biz/Preset/PresetSelectionState.hpp"
 #include "Slic3r/Biz/Preset/IO/PresetSaver.hpp"
 #include "Slic3r/Biz/Slicing/TestUtils.hpp"
+#include "Slic3r/Directories.hpp"
+#include "Slic3r/TestUtils/TestTempDir.hpp"
 #include "ProjectInteractorFixtures.hpp"
 
 using Slic3r::Biz::Preset::UnsavedChangesDialogMode;
@@ -1421,5 +1424,167 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Unsaved material changes are r
         preset_interactor.remove_listener<Slic3r::Biz::ISlicingInputChangedListener>(
             &slicing_input
         );
+    }
+}
+
+namespace {
+
+/** Keeps the data directory, which holds the stored selection, in a temporary directory. */
+struct TempDataDirScope
+{
+    TempDataDirScope()
+        : previous_data_dir{Slic3r::data_dir()}
+    {
+        Slic3r::set_data_dir(temp.path().string());
+    }
+
+    ~TempDataDirScope() { Slic3r::set_data_dir(previous_data_dir); }
+
+    Tests::TestTempDir temp;
+    std::string previous_data_dir;
+};
+
+/** A project interactor which loads the stored selection before its preset bundle. */
+struct StoredSelectionFixture : BaseProjectInteractorFixture
+{
+    const Slic3r::Biz::Preset::IO::BundlePaths bundle_paths{
+        Slic3r::Biz::Preset::IO::BundlePaths::make_test_runtime(Tests::get_datadir())
+    };
+
+    StoredSelectionFixture()
+    {
+        auto& preset_interactor = project_interactor.preset_interactor();
+        preset_interactor.set_use_hw_config_short_name(false);
+        preset_interactor.load_last_selection_state();
+        preset_interactor.load_preset_bundle(bundle_paths);
+        project_interactor.new_project();
+    }
+
+    ~StoredSelectionFixture() override { fs::remove_all(bundle_paths.user_bundle_path); }
+
+    const Slic3r::Domain::Preset::HwPrinterConfig& new_project_printer_config()
+    {
+        return project_interactor.preset_interactor().current_printer_config();
+    }
+
+    size_t printer_config_count() { return workbench.preset_bundle().printer_configs.size(); }
+};
+
+/**
+ * @brief Returns the printer config created from the template @p template_id and the number of
+ * printer configs of the preset bundle.
+ */
+std::pair<Slic3r::Domain::Preset::HwPrinterConfig, size_t> bundle_printer_config(
+    const std::string& template_id
+)
+{
+    LoadedProjectInteractorFixture fixture;
+    fixture.project_interactor.new_project();
+    const auto& printer_configs = fixture.workbench.preset_bundle().printer_configs;
+    return {printer_configs.at(fixture.find_printer_config_id(template_id)), printer_configs.size()};
+}
+
+/** @brief Stores a selection of the printer config @p hw_config and checks that it can be loaded. */
+void store_selection(const Slic3r::Domain::Preset::HwPrinterConfig& hw_config)
+{
+    Slic3r::Biz::Preset::save_last_selection_state({.hw_config = hw_config});
+    const auto loaded = Slic3r::Biz::Preset::load_last_selection_state();
+    INFO((loaded.has_value() ? "" : loaded.error()));
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->has_value());
+}
+
+} // namespace
+
+TEST_CASE("Last selected printer configuration follows its changes", "[PresetInteractor][preset]")
+{
+    const TempDataDirScope data_dir_scope;
+    LoadedProjectInteractorFixture fixture;
+    fixture.project_interactor.new_project();
+    auto& preset_interactor = fixture.project_interactor.preset_interactor();
+
+    const auto stored_hw_config = [&preset_interactor]
+    {
+        preset_interactor.save_last_selection_state();
+        const auto loaded = Slic3r::Biz::Preset::load_last_selection_state();
+        INFO((loaded.has_value() ? "" : loaded.error()));
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->has_value());
+        return loaded->value().hw_config;
+    };
+
+    SECTION("Another printer configuration is selected")
+    {
+        fixture.select_printer_config(fixture.find_printer_config_id("c1-hf0.6"));
+        CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
+    }
+
+    SECTION("Tool of the selected printer configuration is changed")
+    {
+        fixture.select_printer_config(fixture.find_printer_config_id("c1-default"));
+        REQUIRE(stored_hw_config().tools.at(0).id == "0.4HF");
+
+        REQUIRE(preset_interactor.select_printer_tool_item(0, "0.6HF"));
+        CHECK(stored_hw_config().tools.at(0).id == "0.6HF");
+    }
+}
+
+TEST_CASE("New project gets the last selected printer configuration", "[PresetInteractor][preset]")
+{
+    const TempDataDirScope data_dir_scope;
+    // The default printer config comes from the template "c1-default".
+    const std::string default_template_id{"c1-default"};
+    const std::string stored_template_id{"c1-hf0.6"};
+
+    SECTION("Nothing stored: the default one")
+    {
+        StoredSelectionFixture fixture;
+        CHECK(fixture.new_project_printer_config().template_id == default_template_id);
+    }
+
+    SECTION("Configuration equal to one of the preset bundle: that one, nothing is added")
+    {
+        const auto [stored, config_count] = bundle_printer_config(stored_template_id);
+        store_selection(stored);
+
+        StoredSelectionFixture fixture;
+        const auto& selected = fixture.new_project_printer_config();
+        CHECK(selected.template_id == stored.template_id);
+        CHECK(selected.name == stored.name);
+        CHECK(selected.has_same_values(stored));
+        CHECK(fixture.printer_config_count() == config_count);
+    }
+
+    SECTION("Configuration unknown to the preset bundle: added to it")
+    {
+        auto [stored, config_count] = bundle_printer_config(stored_template_id);
+        // Differs from every configuration of the bundle, with no effect on its presets.
+        stored.id               = "stored-printer-config";
+        stored.name             = "Stored CORE One";
+        stored.tools.at(0).name = "Stored tool";
+        store_selection(stored);
+
+        StoredSelectionFixture fixture;
+        const auto& selected = fixture.new_project_printer_config();
+        CHECK(selected.id == "stored-printer-config");
+        CHECK(selected.name == "Stored CORE One");
+        CHECK(selected.tools.at(0).name == "Stored tool");
+        CHECK(fixture.printer_config_count() == config_count + 1);
+    }
+
+    SECTION("Configuration not usable with the preset bundle: the default one")
+    {
+        store_selection(Slic3r::Domain::Preset::HwPrinterConfig{
+            .id         = "stored-printer-config",
+            .printer_id = "unknown-printer",
+            .vendor_id  = "UnknownVendor",
+            .name       = "Unknown printer",
+            .technology = Slic3r::Domain::PrinterTechnology::FFF,
+            .tool_count = 0,
+        });
+
+        StoredSelectionFixture fixture;
+        CHECK(fixture.new_project_printer_config().template_id == default_template_id);
+        CHECK_FALSE(fixture.workbench.preset_bundle().printer_configs.contains("stored-printer-config"));
     }
 }

@@ -11,6 +11,7 @@
 #include "Slic3r/Biz/ISelectedConfigContainerChangedListener.hpp"
 #include "Slic3r/Biz/Platform/WithListeners.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp"
+#include "Slic3r/Biz/Preset/PresetSelectionState.hpp"
 #include "Slic3r/Biz/Preset/PresetDiffOperation.hpp"
 #include "Slic3r/Biz/Preset/PreferredMaterialTypes.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionConfig.hpp"
@@ -167,6 +168,23 @@ public:
 
     void load_preset_bundle(const IO::BundlePaths& paths);
     bool can_save_user_preset() const;
+    /**
+     * @brief Loads the selection stored by save_last_selection_state().
+     *
+     * Call it before the first load_preset_bundle(): that is when the stored printer
+     * configuration is matched with the preset bundle. It then becomes the printer configuration
+     * of new projects; when it is missing or not usable with the preset bundle, they get the
+     * default one.
+     */
+    void load_last_selection_state();
+    /**
+     * @brief Stores the last selected printer configuration for load_last_selection_state().
+     *
+     * Nothing is stored unless a selection was loaded or made. The interactor never calls it
+     * itself.
+     */
+    void save_last_selection_state();
+
     void save_user_preset(
         Domain::Preset::PresetKind kind,
         size_t slot_index
@@ -1129,6 +1147,12 @@ private:
         ListenerInvokeLaterBag& bag
     );
     /**
+     * @brief Makes the printer configuration of the stored selection a configuration of the
+     * preset bundle: an equal one of the bundle replaces it, otherwise it is added to the bundle.
+     * The stored selection is dropped when its configuration is not usable with the bundle.
+     */
+    void restore_stored_hw_config();
+    /**
      * @brief Common implementation of the public get_preset_ids_after_selection() overloads:
      * presets of @p hw_config are taken from @p evaluated_presets and @p runtime.
      */
@@ -1393,6 +1417,7 @@ private:
     ObjectSettingsInteractor m_object_settings_interactor;
 
     ProjectContexts m_project_contexts;
+    std::optional<PresetSelectionState> m_stored_selection;
 
     ConfigBoxInteractor::SetAccessor m_printer_cbi_accessor;
     ConfigBoxInteractor m_printer_cbi;
