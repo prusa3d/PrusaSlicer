@@ -416,6 +416,7 @@ void PresetInteractor::load_last_selection_state()
 {
     if (auto res = Preset::load_last_selection_state(); res.has_value()) {
         m_stored_selection = res.value();
+        m_stored_selection_changed = false;
     } else {
         SPDLOG_ERROR("Loading last selection state failed: {}", res.error());
     }
@@ -423,8 +424,9 @@ void PresetInteractor::load_last_selection_state()
 
 void PresetInteractor::save_last_selection_state()
 {
-    if (m_stored_selection.has_value()) {
+    if (m_stored_selection_changed && m_stored_selection.has_value()) {
         Preset::save_last_selection_state(m_stored_selection.value());
+        m_stored_selection_changed = false;
     }
 }
 
@@ -3300,6 +3302,7 @@ void PresetInteractor::remember_selection(const Domain::Preset::SelectedPreset& 
         .tool_ids     = std::move(ids.tool_ids),
         .material_ids = std::move(ids.material_ids),
     };
+    m_stored_selection_changed = true;
 }
 
 void PresetInteractor::select_printer_config_internal(

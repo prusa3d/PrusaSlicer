@@ -184,7 +184,9 @@ public:
      *
      * The last selection is the one of the latest select_...() call with its `user` argument
      * set, as a whole; other changes of the selection do not count. Nothing is stored unless
-     * a selection was loaded or made that way. The interactor never calls it itself.
+     * a selection was made that way since the last load_last_selection_state() or
+     * save_last_selection_state(): a selection, which was only loaded, is not written back.
+     * The interactor never calls it itself.
      */
     void save_last_selection_state();
 
@@ -1437,6 +1439,8 @@ private:
 
     ProjectContexts m_project_contexts;
     std::optional<PresetSelectionState> m_stored_selection;
+    /// The user made a selection, which save_last_selection_state() has not stored yet.
+    bool m_stored_selection_changed{false};
 
     ConfigBoxInteractor::SetAccessor m_printer_cbi_accessor;
     ConfigBoxInteractor m_printer_cbi;

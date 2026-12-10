@@ -20,7 +20,7 @@ namespace {
 
 fs::path last_selection_path()
 {
-    return fs::path{data_dir()} / "preset-last-selection.json";
+    return fs::path{data_dir()} / "presets" / "preset-last-selection.json";
 }
 
 template <typename T>
@@ -138,11 +138,21 @@ void save_last_selection_state(const PresetSelectionState& state)
 
     const fs::path path = last_selection_path();
 
+    boost::system::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) {
+        SPDLOG_ERROR(
+            "Failed to create directory {}: {}",
+            path.parent_path().string(),
+            ec.message()
+        );
+        return;
+    }
+
     // Written aside and renamed, so that a failed write never damages the stored selection.
     fs::path tmp_path = path;
     tmp_path += ".tmp";
 
-    boost::system::error_code ec;
     {
         boost::nowide::ofstream file{tmp_path.string()};
         if (!file.is_open()) {

@@ -1679,6 +1679,32 @@ TEST_CASE("New project gets the last selected printer configuration", "[PresetIn
         CHECK(fixture.printer_config_count() == config_count + 1);
     }
 
+    SECTION("Loaded selection is not stored back, until the user makes a selection")
+    {
+        const auto loaded_template_id = []
+        {
+            const auto loaded = Slic3r::Biz::Preset::load_last_selection_state();
+            REQUIRE(loaded.has_value());
+            REQUIRE(loaded->has_value());
+            return loaded->value().hw_config.template_id;
+        };
+
+        const auto another = bundle_printer_config(default_template_id).first;
+        store_selection(bundle_printer_config(stored_template_id).first);
+        StoredSelectionFixture fixture;
+        auto& preset_interactor = fixture.project_interactor.preset_interactor();
+        REQUIRE(fixture.new_project_printer_config().template_id == stored_template_id);
+
+        // Another selection gets stored meanwhile.
+        store_selection(another);
+        preset_interactor.save_last_selection_state();
+        CHECK(loaded_template_id() == default_template_id);
+
+        preset_interactor.select_print_preset(preset_interactor.selected_preset_ids().print_id, true);
+        preset_interactor.save_last_selection_state();
+        CHECK(loaded_template_id() == stored_template_id);
+    }
+
     SECTION("Configuration not usable with the preset bundle: the default one")
     {
         store_selection(Slic3r::Domain::Preset::HwPrinterConfig{

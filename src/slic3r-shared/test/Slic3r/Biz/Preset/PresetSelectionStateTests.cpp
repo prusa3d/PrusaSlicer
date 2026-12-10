@@ -38,10 +38,14 @@ struct DataDirFixture
 
     ~DataDirFixture() { Slic3r::set_data_dir(previous_data_dir); }
 
-    fs::path stored_path() const { return temp.path() / "preset-last-selection.json"; }
+    fs::path stored_path() const
+    {
+        return temp.path() / "presets" / "preset-last-selection.json";
+    }
 
     void write_stored(const std::string& content) const
     {
+        fs::create_directories(stored_path().parent_path());
         boost::nowide::ofstream file{stored_path().string()};
         file << content;
     }
@@ -144,7 +148,10 @@ TEST_CASE_METHOD(DataDirFixture, "Last preset selection is stored and loaded", "
         CHECK(loaded->value().printer_id == "another-printer-preset");
         CHECK(loaded->value().material_ids == std::vector<std::string>{"another-material-preset"});
 
-        CHECK(std::distance(fs::directory_iterator{temp.path()}, fs::directory_iterator{}) == 1);
+        // It is in the presets folder, which did not exist before.
+        CHECK(fs::is_regular_file(stored_path()));
+        const fs::path presets_dir = stored_path().parent_path();
+        CHECK(std::distance(fs::directory_iterator{presets_dir}, fs::directory_iterator{}) == 1);
     }
 }
 
