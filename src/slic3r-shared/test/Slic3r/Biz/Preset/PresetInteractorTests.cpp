@@ -1659,16 +1659,22 @@ TEST_CASE("New project gets the last selected printer configuration", "[PresetIn
     SECTION("Configuration unknown to the preset bundle: added to it")
     {
         auto [stored, config_count] = bundle_printer_config(stored_template_id);
+        const std::string name       = stored.name;
+        const std::string short_name = stored.short_name;
+        REQUIRE(name != short_name);
         // Differs from every configuration of the bundle, with no effect on its presets.
         stored.id               = "stored-printer-config";
-        stored.name             = "Stored CORE One";
         stored.tools.at(0).name = "Stored tool";
+        // The names are not taken over from the stored configuration.
+        stored.name       = "Stored CORE One";
+        stored.short_name = "Stored CORE One";
         store_selection(stored);
 
         StoredSelectionFixture fixture;
         const auto& selected = fixture.new_project_printer_config();
         CHECK(selected.id == "stored-printer-config");
-        CHECK(selected.name == "Stored CORE One");
+        CHECK(selected.name == name);
+        CHECK(selected.short_name == short_name);
         CHECK(selected.tools.at(0).name == "Stored tool");
         CHECK(fixture.printer_config_count() == config_count + 1);
     }

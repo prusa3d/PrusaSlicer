@@ -447,6 +447,12 @@ void PresetInteractor::restore_stored_hw_config()
 
     auto& preset_bundle = m_workbench.preset_bundle();
 
+    // The names are not taken over: they follow the printer, tools and feeders as the vendor
+    // names them now. The migration has checked that the vendor knows all of them.
+    const auto& vendor_data = preset_bundle.vendor_bundles.at(hw_config.vendor_id).vendor_data;
+    hw_config.name       = Domain::Preset::suggest_name(hw_config, vendor_data, false);
+    hw_config.short_name = Domain::Preset::suggest_name(hw_config, vendor_data, true);
+
     // The repository version changes with every update of the presets, so it does not make the
     // stored configuration a different one.
     Domain::Preset::HwPrinterConfig probe = hw_config;

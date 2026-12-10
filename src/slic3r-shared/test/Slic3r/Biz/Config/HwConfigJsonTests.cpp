@@ -105,6 +105,31 @@ ordered_json valid_config_json()
 
 } // namespace
 
+TEST_CASE("HwPrinterConfig json keeps the short name", "[config]")
+{
+    const auto loaded{load_hw_config(valid_config_json())};
+    REQUIRE(loaded.has_value());
+    HwPrinterConfig config = loaded.value();
+    REQUIRE(config.name == "name");
+
+    SECTION("Short name is set")
+    {
+        config.short_name = "short";
+        const auto result{load_hw_config(ordered_json(config))};
+        REQUIRE(result.has_value());
+        CHECK(result->name == "name");
+        CHECK(result->short_name == "short");
+    }
+
+    SECTION("Without a short name, the name is used")
+    {
+        config.short_name.clear();
+        const auto result{load_hw_config(ordered_json(config))};
+        REQUIRE(result.has_value());
+        CHECK(result->short_name == "name");
+    }
+}
+
 TEST_CASE("HwPrinterConfig json with invalid tools is rejected", "[config]")
 {
     ordered_json json = valid_config_json();

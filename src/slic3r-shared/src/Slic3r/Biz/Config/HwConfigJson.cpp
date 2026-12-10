@@ -331,7 +331,7 @@ void to_json(ordered_json& j, const HwPrinterConfig& v)
         {"repo_id", v.repo_id},
         {"repo_version", v.repo_version},
         {"config_name", v.name},
-        {"config_short_name", v.name},
+        {"config_short_name", v.short_name.empty() ? v.name : v.short_name},
         {"technology", enum_to_json(v.technology)},
         {"model", v.model.model},
         {"base_model", v.model.base_model},
