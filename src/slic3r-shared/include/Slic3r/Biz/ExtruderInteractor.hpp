@@ -102,7 +102,7 @@ public:
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
         const ExtruderTargets& targets,
-        std::vector<bool> enabled
+        const std::vector<bool>& enabled
     );
 
     void notify_virtual_extruders_changed(

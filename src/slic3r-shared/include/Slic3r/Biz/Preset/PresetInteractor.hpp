@@ -84,6 +84,16 @@ using PresetsSwitchStates = Biz::Preset::IPresetDialogManager::PresetsSwitchStat
 
 using KeySet = std::set<std::string>;
 
+/// Whether the tools of a printer configuration can print together.
+enum class HwConfigValidity
+{
+    /// No preset matches the configuration.
+    NoPresets,
+    /// Every print preset misses some tool.
+    NoCommonPrint,
+    Valid
+};
+
 /**
  * Presets evaluated for a hw config which isn't stored in the preset bundle yet,
  * i.e. what PresetInteractor::select_external_printer_config() would store for it.
@@ -398,18 +408,21 @@ public:
 
     void set_material_matdb_uuid(size_t material_index, const std::string& uuid);
 
-    /**
-     * @brief Sets which material slots are enabled, at least one has to be.
-     * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
-     */
-    void set_enabled_extruders(std::vector<bool> enabled, bool user = false);
+    /// @brief Sets which material slots are enabled, at least one has to be.
+    void set_enabled_extruders(const std::vector<bool>& enabled);
 
     /**
      * @brief Tells whether some print preset of the selected printer preset can print with all
      * the given material slots at once.
      */
     bool has_common_print_preset(const std::vector<bool>& enabled) const;
+
+    /**
+     * @brief Disables, in every config container of a loaded project, the enabled material slots
+     * its print preset cannot print, or which share no print preset with the enabled ones before
+     * them. Listeners are told.
+     */
+    void disable_uncombinable_extruders(Domain::SelectionId project_id);
 
     using ConfigItemModifyFn = std::function<void(Domain::ConfigItem&)>;
 
@@ -436,7 +449,8 @@ public:
         Domain::SelectionId container_id
     ) override;
 
-    bool validate_external_hw_config(const Domain::Preset::HwPrinterConfig&  hw_config) const;
+    HwConfigValidity
+    validate_external_hw_config(const Domain::Preset::HwPrinterConfig& hw_config) const;
 
     /**
      * @brief Find or create appropriate full hw config for given external one and select it
@@ -994,12 +1008,6 @@ public:
 
     void set_unsaved_changes(PresetsSwitchStates&& unsaved_changes);
 
-    bool has_invalid_hw_config() const {
-        auto& p = get_or_fail_project_context(m_selected_project_id);
-        const auto& cc = m_workbench.project(m_selected_project_id).find_config_container(selected_config_container_context().config_container_id);
-        return p.invalid_hw_config.has_value() && p.invalid_hw_config->id == cc->selected_preset().hw_config.id;
-    }
-
     /**
      * @name Implementation of Biz::Preset::IPresetVisualGetter public interface
      * @{
@@ -1110,6 +1118,16 @@ private:
     );
     std::vector<Domain::Preset::EvaluatedPrinterPreset>
     evaluate_presets_for_hw_config(const Domain::Preset::HwPrinterConfig& hw_config) const;
+    PrintCoverageProjectView get_print_coverage_view(
+        Domain::SelectionId project_id,
+        const Domain::Preset::SelectedPreset& selected
+    ) const;
+    void disable_uncombinable_extruders(
+        Domain::SelectionId project_id,
+        Domain::ConfigContainer& cc,
+        const std::string& preferred_print_id,
+        ListenerInvokeLaterBag& bag
+    );
     /**
      * @brief Common implementation of the public get_preset_ids_after_selection() overloads:
      * presets of @p hw_config are taken from @p evaluated_presets and @p runtime.
@@ -1139,10 +1157,10 @@ private:
 
     /**
      * @brief Original and modified configuration and names of presets with unsaved changes,
-     * which get refilled after saving a preset. Taken before saving, as saving reloads
-     * the original presets and the refill reverts the modifications.
+     * which get refilled, e.g. after saving a preset. Taken before the refill, as it reverts
+     * the modifications (and saving reloads the original presets).
      */
-    struct UnsavedChangesBeforeSave
+    struct UnsavedChangesBeforeRefill
     {
         Domain::ConfigPack config_original;
         Domain::ConfigPack config_selected;
@@ -1155,17 +1173,21 @@ private:
      * @param saved_slots  Slots of the saved tool print presets (for print and tool print kinds)
      *                     or of the saved material preset (for material kind).
      */
-    std::optional<UnsavedChangesBeforeSave> unsaved_changes_reverted_by_save(
+    std::optional<UnsavedChangesBeforeRefill> unsaved_changes_reverted_by_save(
         Domain::Preset::PresetKind kind,
         const std::set<size_t>& saved_slots
     ) const;
+    std::optional<UnsavedChangesBeforeRefill> unsaved_changes_reverted_by_print_switch() const;
+    std::optional<UnsavedChangesBeforeRefill>
+    unsaved_changes_ignoring_disabled_tools(const SelectedPresetPtrs& refilled) const;
     /**
      * @brief Shows unsaved changes dialog for @p unsaved_changes and transfers the modifications
      * the user keeps into the refilled presets.
      * Has to be called after the presets are refilled and their original config boxes refreshed.
      */
-    void resolve_unsaved_changes_after_save(
-        const UnsavedChangesBeforeSave& unsaved_changes,
+    void resolve_unsaved_changes_after_refill(
+        const UnsavedChangesBeforeRefill& unsaved_changes,
+        const std::string& dialog_title,
         ListenerInvokeLaterBag& bag
     );
 
@@ -1179,7 +1201,7 @@ private:
         const KeySet& item_names_to_omit,
         std::string new_name,
         InvokeLaterBag& bag,
-        std::optional<UnsavedChangesBeforeSave> unsaved_changes = std::nullopt
+        std::optional<UnsavedChangesBeforeRefill> unsaved_changes = std::nullopt
     );
     void update_vendor_presets(std::mutex& mut, Domain::Preset::Bundle& preset_bundle, const std::string& vendor_id);
     void reload_vendor_presets(const std::string& vendor_id);

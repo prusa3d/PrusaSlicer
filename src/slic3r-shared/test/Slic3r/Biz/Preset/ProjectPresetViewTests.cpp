@@ -296,3 +296,70 @@ TEST_CASE("MaterialPresetProjectView", "[preset]")
         REQUIRE(range_to_ids(view.items()) == std::vector<std::string>{"material1", "material2"});
     }
 }
+
+TEST_CASE("PrintCoverageProjectView", "[preset]")
+{
+    using Domain::Preset::EvaluatedPrintPreset;
+    using Domain::Preset::EvaluatedToolPrintPreset;
+
+    Domain::Preset::Bundle bundle;
+    RuntimePresets runtime;
+    Domain::Preset::HwPrinterConfig& hw_config = add_hw_config(bundle.printer_configs, "id1");
+    hw_config.tool_count                       = 2;
+    hw_config.tools                            = {{}, {}};
+
+    const auto print = [](const std::string& id, bool first_tool, bool second_tool)
+    {
+        EvaluatedPrintPreset result{{.id = id}, {{}, {}}, {}};
+        if (first_tool) {
+            result.tools[0].emplace_back(EvaluatedToolPrintPreset::Preset{.id = id + "-tool1"});
+        }
+        if (second_tool) {
+            result.tools[1].emplace_back(EvaluatedToolPrintPreset::Preset{.id = id + "-tool2"});
+        }
+        return result;
+    };
+    auto& prints =
+        bundle.evaluated_presets["id1"]
+            .emplace_back(
+                Domain::Preset::
+                    EvaluatedPrinterPreset{.hw_config = hw_config, .preset = {.id = "printer1"}}
+            )
+            .prints;
+    prints = {print("first", true, false), print("second", false, true)};
+    const PrintCoverageProjectView view{bundle.evaluated_presets, runtime, hw_config, "printer1"};
+
+    SECTION("A print preset covers the slots whose tool has a tool print preset")
+    {
+        CHECK(view.covers("first", {true, false}));
+        CHECK(view.covers("first", {}));
+        CHECK_FALSE(view.covers("first", {true, true}));
+        CHECK_FALSE(view.covers("second", {}));
+        CHECK(range_to_ids(view.items({false, true})) == std::vector<std::string>{"second"});
+    }
+
+    SECTION("Slots without a common print preset are not combinable")
+    {
+        CHECK_FALSE(view.has_common_print({true, true}));
+        CHECK(view.combinable({true, true}, {}) == std::vector<bool>{true, false});
+        CHECK(view.combinable({true, true}, "second") == std::vector<bool>{false, true});
+        CHECK(view.combinable({true, true}, "unknown") == std::vector<bool>{true, false});
+    }
+
+    SECTION("Slots with a common print preset stay enabled")
+    {
+        prints.push_back(print("both", true, true));
+
+        CHECK(view.has_common_print({true, true}));
+        CHECK(range_to_ids(view.items({true, true})) == std::vector<std::string>{"both"});
+        CHECK(view.combinable({true, true}, {}) == std::vector<bool>{true, true});
+        CHECK(view.combinable({true, true}, "first") == std::vector<bool>{true, false});
+    }
+
+    SECTION("A slot with a print preset is picked when no enabled one has any")
+    {
+        prints = {print("second", false, true)};
+
+        CHECK(view.combinable({true, false}, {}) == std::vector<bool>{false, true});
+    }
+}

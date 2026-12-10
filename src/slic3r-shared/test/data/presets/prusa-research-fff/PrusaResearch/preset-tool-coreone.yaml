@@ -215,7 +215,7 @@ variants:
     wipe_tower_extra_spacing: 110%
     wipe_tower_extra_flow: 250%
   variants:
-  - name: non-MMU branch
+  - name: '*non-MMU branch*'
     id: eZCWXuOQSBm6rWaNE70OWw
     variants:
     - condition: tool.nozzle_high_flow
@@ -1752,7 +1752,7 @@ variants:
             perimeter_extrusion_width: 1
             external_perimeter_extrusion_width: 1
 # MMU branch
-  - name: MMU branch
+  - name: '*MMU branch*'
     id: zDIKlN45S2aEm5A+TFCN4g
     variants:
     - condition: feeder.base_model == "MMU"

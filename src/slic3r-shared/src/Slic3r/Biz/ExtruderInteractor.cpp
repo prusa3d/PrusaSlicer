@@ -106,10 +106,13 @@ make_replacements(const std::vector<ExtruderUsage>& usages, const ExtruderTarget
 {
     ExtruderTargets result;
     for (const ExtruderUsage& usage : usages) {
-        const unsigned int target = targets.at(usage.extruder_id);
-        result[usage.extruder_id] = target;
+        const auto target = targets.find(usage.extruder_id);
+        if (target == targets.end()) {
+            continue;
+        }
+        result[usage.extruder_id] = target->second;
         for (unsigned int mix_id : usage.virtual_extruders) {
-            result[mix_id] = target;
+            result[mix_id] = target->second;
         }
     }
     return result;
@@ -501,7 +504,7 @@ void ExtruderInteractor::merge_extruders(
     SelectionId project_id,
     SelectionId config_container_id,
     const ExtruderTargets& targets,
-    std::vector<bool> enabled
+    const std::vector<bool>& enabled
 )
 {
     using Domain::TriangleSelector::TriangleStateType;
@@ -509,6 +512,7 @@ void ExtruderInteractor::merge_extruders(
     Project& project                  = m_workbench.project(project_id);
     ConfigContainer& config_container = *project.find_config_container(config_container_id);
 
+    m_preset_interactor.set_enabled_extruders(enabled);
     const std::vector<ExtruderUsage> usages = find_usages(project_id, config_container_id, enabled);
     const ExtruderTargets replacements      = make_replacements(usages, targets);
 
@@ -599,7 +603,6 @@ void ExtruderInteractor::merge_extruders(
         write_virtual_extruders(config_container, std::move(mixes));
     }
 
-    m_preset_interactor.set_enabled_extruders(std::move(enabled), true);
     notify_virtual_extruders_changed(project_id, config_container_id);
 }
 

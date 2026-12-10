@@ -159,7 +159,7 @@ PrintSettingsDialog::
         {
             return m_project_interactor.preset_interactor()
                 .selected_printer_preset()
-                .is_extruder_enabled(tool_index);
+                .is_tool_enabled(tool_index);
         }
     );
     m_enabled_extruder_pages->set_source_model(m_extruder_menu_transformer.get());

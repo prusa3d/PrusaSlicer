@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "Slic3r/Domain/Preset/Bundle.hpp"
+#include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp"
 
 namespace Slic3r::Biz::Preset {
@@ -395,6 +396,65 @@ private:
     const std::string m_printer_id;
     const std::string m_print_id;
     size_t m_tool_index;
+};
+
+/**
+ * @brief Tells which print presets of a printer preset the enabled material slots (extruders)
+ * can use. A print preset covers a slot when it has a tool-print preset for the tool of the slot.
+ * Slots are given as SelectedPreset::enabled_extruders: empty means only the first one.
+ */
+class PrintCoverageProjectView
+{
+public:
+    PrintCoverageProjectView(
+        const Domain::Preset::EvaluatedPrinterPresets& evaluated_presets,
+        const RuntimePresets& presets,
+        const Domain::Preset::HwPrinterConfig& hw_config,
+        std::string printer_id
+    ) :
+        m_evaluated_presets(evaluated_presets),
+        m_runtime(presets),
+        m_hw_config(hw_config),
+        m_printer_id(std::move(printer_id))
+    {}
+
+    /** @brief Tells whether the print preset covers every slot enabled in @p enabled. */
+    [[nodiscard]] bool covers(const std::string& print_id, const std::vector<bool>& enabled) const;
+
+    /**
+     * @brief Get the print presets covering every slot enabled in @p enabled, as
+     * PrintPresetProjectView::items() gives them.
+     */
+    [[nodiscard]] auto items(const std::vector<bool>& enabled) const
+    {
+        const PrintPresetProjectView
+            prints{m_evaluated_presets, m_runtime, m_hw_config.id, m_printer_id};
+        const auto is_covered = [*this, enabled](const auto& item)
+        { return covers(item.first.get().id, enabled); };
+        return prints.items() | std::views::filter(is_covered);
+    }
+
+    /** @brief Tells whether some print preset covers every slot enabled in @p enabled. */
+    [[nodiscard]] bool has_common_print(const std::vector<bool>& enabled) const
+    {
+        return !std::ranges::empty(items(enabled));
+    }
+
+    /**
+     * @brief Returns the slots which can be enabled together: the ones of @p enabled the print
+     * preset @p preferred_print_id covers, otherwise the ones of @p enabled kept in order while
+     * they share a print preset, otherwise the first slot with a print preset.
+     */
+    [[nodiscard]] std::vector<bool>
+    combinable(const std::vector<bool>& enabled, const std::string& preferred_print_id) const;
+
+private:
+    [[nodiscard]] bool covers_slot(const std::string& print_id, size_t slot_index) const;
+
+    const Domain::Preset::EvaluatedPrinterPresets& m_evaluated_presets;
+    const RuntimePresets& m_runtime;
+    const Domain::Preset::HwPrinterConfig& m_hw_config;
+    const std::string m_printer_id;
 };
 
 /**

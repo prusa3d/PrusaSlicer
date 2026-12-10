@@ -55,7 +55,10 @@ static SelectedPresetPtrs original_presets(
             tools.emplace_back(&tool);
     } else {
         for (size_t i = 0, n = selected_preset.tools.size(); i < n; i++) {
-            if (!indices.empty() && std::ranges::find(indices, i) == indices.end()) {
+            if ((!indices.empty() && std::ranges::find(indices, i) == indices.end())
+                || !selected_preset.is_tool_enabled(i)
+                || !selected_preset.has_tool_print_preset(i))
+            {
                 tools.emplace_back(&selected_preset.tools[i]);
                 continue;
             }

@@ -2,6 +2,7 @@
 #include "Slic3r/Biz/Algorithms/LayerHeight.hpp"
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
+#include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 #include "Slic3r/Domain/TriangleSelector.hpp"
 #include "Slic3r/Domain/SlicingId.hpp"
 #include "Slic3r/Exception.hpp"
@@ -229,13 +230,10 @@ static std::optional<Biz::Slicing::Error> check_extruders(
 {
     const int slot_count{static_cast<int>(hw_config.material_slot_count())};
 
-    // Extruders are indexed from 1, 0 stands for the default one.
     const auto is_enabled = [&](const unsigned int extruder)
     {
         return extruder == 0
-            || (enabled_extruders.empty() ?
-                    extruder == 1 :
-                    extruder <= enabled_extruders.size() && enabled_extruders[extruder - 1]);
+            || Domain::Preset::SelectedPreset::is_extruder_enabled(enabled_extruders, extruder - 1);
     };
     const auto in_range = [&](const ConfigItem& extruder_item, const int min, const int max)
     {

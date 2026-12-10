@@ -221,6 +221,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
         }
 
         m_extruder_interactor.enable_used_extruders(project_id);
+        m_preset_interactor.disable_uncombinable_extruders(project_id);
 
         for (std::unique_ptr<ConfigContainer>& config_container : added_project.config_containers())
         {

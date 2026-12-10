@@ -58,7 +58,7 @@ private:
     void test_edits();
     void commit_edits();
     Biz::PhysicalPrinter::PhysicalPrinterConfig edited_config(bool update_hw_config = false) const;
-    bool validate_hw_config_and_update_ui();
+    void validate_hw_config();
     void update_field_visibility();
     void update_test_button_state();
     void update_save_button_state();
@@ -99,6 +99,7 @@ private:
     Yoga::Text* m_nozzles_label{nullptr};
     NozzleListView* m_nozzle_list_view{nullptr};
     WarningPanel* m_warning;
+    bool m_hw_config_usable{false};
 
     Yoga::InputTextField* m_host{nullptr};
     Yoga::ComboBox* m_host_type{nullptr};

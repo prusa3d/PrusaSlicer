@@ -103,6 +103,19 @@ TEST_CASE("SelectedPreset keeps at least one extruder enabled", "[SelectedPreset
     }
 }
 
+TEST_CASE("Tool with a feeder is enabled when any of its slots is", "[SelectedPreset]")
+{
+    SelectedPreset selected;
+    selected.hw_config.tool_count              = 1;
+    selected.hw_config.tools                   = {{}};
+    selected.hw_config.feeders[{0}].slot_count = 3;
+
+    selected.enabled_extruders = {false, true, false};
+
+    CHECK_FALSE(selected.is_extruder_enabled(0));
+    CHECK(selected.is_tool_enabled(0));
+}
+
 TEST_CASE("SelectedPreset::make keeps the enabled extruders", "[SelectedPreset]")
 {
     SelectedPresetMetadata metadata{

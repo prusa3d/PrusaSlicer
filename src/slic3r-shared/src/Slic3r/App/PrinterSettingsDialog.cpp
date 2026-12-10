@@ -20,7 +20,6 @@
 #include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/PhysicalPrinterForm.hpp"
-#include "Slic3r/App/WarningPanel.hpp"
 #include "Slic3r/App/PrinterSearchFunction.hpp"
 
 #include <algorithm>
@@ -42,7 +41,6 @@ PrinterSettingsDialog::PrinterSettingsDialog(
     Navigator& navigator
 ) :
     Dialog({"Printers"}, "PrinterSettingsDialog"),
-    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this),
     m_selected_project_changed_listener_scope(project_interactor, *this),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
@@ -79,24 +77,6 @@ PrinterSettingsDialog::PrinterSettingsDialog(
     m_stack_layout->set_current_index(0);
 }
 
-void PrinterSettingsDialog::on_config_container_selection_changed(
-    SelectionId project_id,
-    SelectionId config_container_id
-)
-{
-    this->update_warning();
-}
-
-void PrinterSettingsDialog::on_preset_bundles_reloaded()
-{
-    update_warning();
-}
-
-void PrinterSettingsDialog::update_warning()
-{
-    m_warning->set_visible(m_project_interactor.preset_interactor().has_invalid_hw_config());
-}
-
 void PrinterSettingsDialog::on_selected_project_changed_final(size_t index)
 {
     if (index == Domain::INVALID_ID) {
@@ -118,7 +98,6 @@ void PrinterSettingsDialog::select_page_settings(
     }
     m_physical_printer_form->set_printer_config(printer);
     update_settings_data(printer);
-    update_warning();
     m_stack_layout->set_current_index(1);
 }
 
@@ -322,19 +301,11 @@ void PrinterSettingsDialog::create_page_settings()
             close_action();
         }
     };
-
-    m_warning = m_page_settings->emplace_back<WarningPanel>();
-    m_warning->set_flex_shrink(0);
-    m_warning->set_warning(
-        Biz::_u8L("Invalid combination"),
-        Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
-    );
 }
 
 void PrinterSettingsDialog::on_about_to_show()
 {
     m_stack_layout->set_current_index(0);
-    update_warning();
 }
 
 void PrinterSettingsDialog::update_settings_data(

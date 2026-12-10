@@ -839,11 +839,15 @@ void PresetInteractor::save_user_tool_print_presets()
 
     IPresetDialogManager::NamesPerKindMap original_names_per_kind = {
         {PresetKind::FdmPrint, {std::string{selected_preset.print.short_name()}}},
-        {PresetKind::FdmToolPrint, {std::string{selected_preset.tools.at(0).short_name()}}}
+        {PresetKind::FdmToolPrint, {}}
     };
-    for (size_t slot_index{1}; slot_index < tools_cnt; slot_index++) {
+    for (size_t tool_index{}; tool_index < tools_cnt; tool_index++) {
         original_names_per_kind.at(PresetKind::FdmToolPrint)
-            .emplace_back(selected_preset.tools.at(slot_index).short_name());
+            .emplace_back(
+                selected_preset.is_tool_enabled(tool_index) ?
+                    selected_preset.tools.at(tool_index).short_name() :
+                    std::string_view{}
+            );
     };
 
     m_unsaved_changes_selected_ids = from_selected_preset(selected_printer_preset());
@@ -862,7 +866,7 @@ void PresetInteractor::save_user_tool_print_presets()
             saved_tool_slots.insert(slot_index);
     }
     const bool save_print = !new_names.at(PresetKind::FdmPrint).front().empty();
-    std::optional<UnsavedChangesBeforeSave> unsaved_changes = unsaved_changes_reverted_by_save(
+    std::optional<UnsavedChangesBeforeRefill> unsaved_changes = unsaved_changes_reverted_by_save(
         save_print ? PresetKind::FdmPrint : PresetKind::FdmToolPrint,
         saved_tool_slots
     );
@@ -900,7 +904,7 @@ void PresetInteractor::save_user_preset_internal(
     const KeySet& item_names_to_omit,
     std::string new_name,
     InvokeLaterBag& bag,
-    std::optional<UnsavedChangesBeforeSave> unsaved_changes
+    std::optional<UnsavedChangesBeforeRefill> unsaved_changes
 )
 {
     auto& selected_preset = mutable_selected_printer_preset();
@@ -1059,7 +1063,11 @@ void PresetInteractor::save_user_preset_internal(
             // decide which to keep. The dialog runs an event loop, so it is shown only when
             // nothing is dangling.
             if (unsaved_changes) {
-                resolve_unsaved_changes_after_save(*unsaved_changes, inner_bag);
+                resolve_unsaved_changes_after_refill(
+                    *unsaved_changes,
+                    _u8L("Saving preset: unsaved changes"),
+                    inner_bag
+                );
             }
         }, "save_user_preset_internal"
     );
@@ -1071,7 +1079,7 @@ void update_hw_config_tools_and_materials_features_from_preset(
 );
 } // namespace
 
-std::optional<PresetInteractor::UnsavedChangesBeforeSave>
+std::optional<PresetInteractor::UnsavedChangesBeforeRefill>
 PresetInteractor::unsaved_changes_reverted_by_save(
     Domain::Preset::PresetKind kind,
     const std::set<size_t>& saved_slots
@@ -1109,20 +1117,43 @@ PresetInteractor::unsaved_changes_reverted_by_save(
             presets.materials[i] = &selected_preset.materials[i];
     }
 
-    Domain::ConfigPack config_original = presets.config();
-    Domain::ConfigPack config_selected = selected_preset.config();
-    if (dirty_options(config_original, config_selected).empty())
-        return std::nullopt;
+    return unsaved_changes_ignoring_disabled_tools(presets);
+}
 
-    return UnsavedChangesBeforeSave{
+std::optional<PresetInteractor::UnsavedChangesBeforeRefill>
+PresetInteractor::unsaved_changes_reverted_by_print_switch() const
+{
+    SelectedPresetPtrs presets =
+        get_presets_by_ids(evaluated_presets(), selected_runtime_presets(), selected_preset_ids());
+    presets.printer = &selected_printer_preset().printer;
+    return unsaved_changes_ignoring_disabled_tools(presets);
+}
+
+std::optional<PresetInteractor::UnsavedChangesBeforeRefill>
+PresetInteractor::unsaved_changes_ignoring_disabled_tools(const SelectedPresetPtrs& refilled) const
+{
+    const Domain::Preset::SelectedPreset& selected = selected_printer_preset();
+    SelectedPresetPtrs presets                     = refilled;
+    for (size_t i = 0, n = presets.tools.size(); i < n; ++i) {
+        if (!selected.is_tool_enabled(i)) {
+            presets.tools[i] = &selected.tools[i];
+        }
+    }
+    Domain::ConfigPack config_original = presets.config();
+    Domain::ConfigPack config_selected = selected.config();
+    if (dirty_options(config_original, config_selected).empty()) {
+        return std::nullopt;
+    }
+    return UnsavedChangesBeforeRefill{
         .config_original = std::move(config_original),
         .config_selected = std::move(config_selected),
         .preset_names    = presets.names()
     };
 }
 
-void PresetInteractor::resolve_unsaved_changes_after_save(
-    const UnsavedChangesBeforeSave& unsaved_changes,
+void PresetInteractor::resolve_unsaved_changes_after_refill(
+    const UnsavedChangesBeforeRefill& unsaved_changes,
+    const std::string& dialog_title,
     ListenerInvokeLaterBag& bag
 )
 {
@@ -1135,7 +1166,7 @@ void PresetInteractor::resolve_unsaved_changes_after_save(
 
     // The preset is already saved, so the dialog can't be canceled.
     PresetsSwitchStates exit_states = m_dialog_manager->show_unsaved_changes_dialog(
-        _u8L("Saving preset: unsaved changes"),
+        dialog_title,
         unsaved_changes.config_original,
         unsaved_changes.config_selected,
         &config_new,
@@ -1545,17 +1576,16 @@ void PresetInteractor::on_selected_config_container_changed(
     bag.add([this] { invoke_slicing_input_changed(); });
 }
 
-bool PresetInteractor::validate_external_hw_config(const Domain::Preset::HwPrinterConfig&  hw_config) const
-{
-    auto logic_hw_config = evaluate_external_printer_config(hw_config);
-    if (!logic_hw_config.has_value()) {
-        return false;
-    }
-    auto epps = evaluate_presets_for_hw_config(logic_hw_config.value());
-    return !epps.empty();
-}
-
 namespace {
+
+bool has_print_for_all_tools(const Domain::Preset::EvaluatedPrinterPreset& epp)
+{
+    const auto has_all_tools = [](const Domain::Preset::EvaluatedPrintPreset& print)
+    { return std::ranges::none_of(print.tools, [](const auto& tool) { return tool.empty(); }); };
+    return PresetEvaluator::needs_tool_print(epp.hw_config) ?
+        std::ranges::any_of(epp.prints, has_all_tools) :
+        !epp.prints.empty();
+}
 
 bool has_system_printer_preset(const PrinterPresetProjectView& view)
 {
@@ -1567,6 +1597,23 @@ bool has_system_printer_preset(const PrinterPresetProjectView& view)
 }
 
 } // namespace
+
+HwConfigValidity PresetInteractor::validate_external_hw_config(
+    const Domain::Preset::HwPrinterConfig& hw_config
+) const
+{
+    const auto logic_hw_config = evaluate_external_printer_config(hw_config);
+    if (!logic_hw_config.has_value()) {
+        return HwConfigValidity::NoPresets;
+    }
+    const auto epps = evaluate_presets_for_hw_config(logic_hw_config.value());
+    if (epps.empty()) {
+        return HwConfigValidity::NoPresets;
+    }
+    return std::ranges::any_of(epps, has_print_for_all_tools) ?
+        HwConfigValidity::Valid :
+        HwConfigValidity::NoCommonPrint;
+}
 
 std::optional<std::string> PresetInteractor::find_external_printer_config(
     const Domain::Preset::HwPrinterConfig& printer
@@ -2220,9 +2267,12 @@ void PresetInteractor::fill_config_container_with_selected_preset(
     const auto& preset_bundle = m_workbench.preset_bundle();
     const auto& printer = get_printer_preset(printer_hw_config_id, printer_preset_id).first.get();
 
-    PrintPresetProjectView
-        print_view(preset_bundle, p.runtime_presets, printer_hw_config_id, printer_preset_id);
-    auto print = get_named_or_first_from_range(print_view.items(), get_string(printer, "default_print")).first;
+    const PrintCoverageProjectView
+        coverage{preset_bundle.evaluated_presets, p.runtime_presets, hw_config, printer_preset_id};
+    const std::vector<bool> only_first_extruder;
+    auto covered_prints = coverage.items(only_first_extruder);
+    auto print =
+        get_named_or_first_from_range(covered_prints, get_string(printer, "default_print")).first;
 
     std::vector<Domain::Preset::EvaluatedToolPrintPreset::Preset> tools;
 
@@ -2237,6 +2287,10 @@ void PresetInteractor::fill_config_container_with_selected_preset(
                 print.get().id,
                 tool_idx
             );
+            if (std::ranges::empty(tool_view.items())) {
+                tools.emplace_back(PresetEvaluator::tool_print_placeholder(print.get(), hw_config));
+                continue;
+            }
             tools.emplace_back(get_named_or_first_from_range(tool_view.items(), get_string(print.get(), "default_tool_print")).first.get());
         }
     }
@@ -2395,10 +2449,10 @@ set_items(PresetItemObservableList& dest, std::vector<PresetItem>&& items, size_
     dest.set_selected_index(selected_index);
 }
 
-template <typename V, typename TF, typename TS>
+template <typename R, typename TF, typename TS>
 std::optional<size_t> set_items(
     PresetItemObservableList& dest,
-    const V& source,
+    R&& source_items,
     const std::string& hw_config_id,
     const std::string& hw_config_name,
     bool hw_config_runtime,
@@ -2408,7 +2462,7 @@ std::optional<size_t> set_items(
 {
     std::vector<PresetItem> items;
 
-    for (const auto& [item_rw, is_runtime] : source.items()) {
+    for (const auto& [item_rw, is_runtime] : source_items) {
         const auto& item = item_rw.get();
         emplace_item(
             items,
@@ -2547,18 +2601,20 @@ SelectedPresetIds PresetInteractor::get_preset_ids_after_selection(
     const PrintPresetProjectView print_presets{
         evaluated_presets, runtime, hw_config_id, printer_preset_id
     };
+    const PrintCoverageProjectView
+        coverage{evaluated_presets, runtime, hw_config, printer_preset_id};
     SelectedPresetIds ids = {
         .hw_config_id = hw_config_id,
         .repo_id      = hw_config.repo_id,
         .vendor_id    = hw_config.vendor_id,
         .printer_id   = printer_preset_id,
         .print_id     = print_id.empty() ?
-                get_selected_preset_id(
-                    print_presets.items(),
-                    current.print,
-                    get_string(*printer, "default_print")
-                ) :
-                print_id
+            get_selected_preset_id(
+                coverage.items(coverage.combinable(current.enabled_extruders, {})),
+                current.print,
+                get_string(*printer, "default_print")
+            ) :
+            print_id
     };
     const auto* print = find_in_view(print_presets, ids.print_id);
     ASSERT(print != nullptr, std::tuple{hw_config_id, printer_preset_id, ids.print_id});
@@ -2780,18 +2836,14 @@ void PresetInteractor::fill_print_presets(
     ListenerInvokeLaterBag& bag
 )
 {
-    const auto& p            = get_or_fail_project_context(m_selected_project_id);
     const auto& hw_config    = selected_preset.hw_config;
     const auto& hw_config_id = hw_config.id;
     bool hw_config_runtime   = !m_workbench.preset_bundle().printer_configs.contains(hw_config_id);
+    const PrintCoverageProjectView coverage =
+        get_print_coverage_view(m_selected_project_id, selected_preset);
     const auto changed_selection_index = set_items(
         m_print_presets,
-        PrintPresetProjectView(
-            m_workbench.preset_bundle(),
-            p.runtime_presets,
-            hw_config_id,
-            selected_preset.printer.id
-        ),
+        coverage.items(selected_preset.enabled_extruders),
         hw_config_id,
         m_use_hw_config_short_name ? hw_config.short_name : hw_config.name,
         hw_config_runtime,
@@ -2801,7 +2853,8 @@ void PresetInteractor::fill_print_presets(
     const auto& item = m_print_presets.items().at(
         changed_selection_index.value_or(m_print_presets.selected_index())
     );
-    select_print_preset_internal(item.id, no_data_update, bag);
+    const bool selection_lost = changed_selection_index.has_value();
+    select_print_preset_internal(item.id, no_data_update && !selection_lost, bag);
 }
 
 void PresetInteractor::fill_tools_presets(
@@ -2842,7 +2895,7 @@ void PresetInteractor::fill_tools_presets(
 
             auto changes_selected_index = set_items(
                 items,
-                view,
+                view.items(),
                 hw_config.id,
                 m_use_hw_config_short_name ? hw_config.short_name : hw_config.name,
                 hw_config_runtime,
@@ -2862,10 +2915,21 @@ void PresetInteractor::fill_tools_presets(
         {
             const auto changed_selected_index = changed_selected_indices.at(tool_index);
             const auto& tool_print_presets = m_tool_print_presets.at(tool_index);
+            if (tool_print_presets.items().size() == 0) {
+                mutable_selected_printer_preset().tools[tool_index] =
+                    PresetEvaluator::tool_print_placeholder(selected_preset.print, hw_config);
+                continue;
+            }
             const auto& item = tool_print_presets.items().at(
                 changed_selected_index.value_or(tool_print_presets.selected_index())
             );
-            select_tool_print_preset_internal(tool_index, item.id, no_data_update, bag);
+            const bool holds_placeholder = !selected_preset.has_tool_print_preset(tool_index);
+            select_tool_print_preset_internal(
+                tool_index,
+                item.id,
+                no_data_update && !holds_placeholder,
+                bag
+            );
         }
     }
 
@@ -2897,7 +2961,7 @@ void PresetInteractor::fill_materials_presets(
         );
         auto changed_selected_index = set_items(
             items,
-            view,
+            view.items(),
             hw_config.id,
             m_use_hw_config_short_name ? hw_config.short_name : hw_config.name,
             hw_config_runtime,
@@ -3142,6 +3206,8 @@ void PresetInteractor::select_printer_preset_internal(
 
     if (!no_data_update) {
         fill_config_container_with_selected_preset(*cc, printer_hw_config_id, printer_preset_id, true, bag);
+        const std::string any_print;
+        disable_uncombinable_extruders(m_selected_project_id, *cc, any_print, bag);
     }
 
     Domain::Preset::SelectedPreset& selected_preset = mutable_selected_printer_preset();
@@ -3558,52 +3624,94 @@ void PresetInteractor::set_material_matdb_uuid(size_t material_index, const std:
     );
 }
 
-void PresetInteractor::set_enabled_extruders(std::vector<bool> enabled, bool user)
+void PresetInteractor::set_enabled_extruders(const std::vector<bool>& enabled)
 {
-    ASSERT(std::ranges::any_of(enabled, std::identity{}));
-    mutable_selected_printer_preset().enabled_extruders = std::move(enabled);
-    const auto cc_id = m_project_contexts.at(m_selected_project_id).selected_config_container_id;
-    invoke_listeners<IPresetChangedListener>(
-        [&](auto* l) { l->on_enabled_extruders_changed(m_selected_project_id, cc_id); }
-    );
-    if (user) {
-        m_backup_store.invalidate_backup(m_selected_project_id);
+    ASSERT(std::ranges::any_of(enabled, std::identity{}) && has_common_print_preset(enabled));
+    Domain::Preset::SelectedPreset& selected = mutable_selected_printer_preset();
+    const std::optional<UnsavedChangesBeforeRefill> unsaved_changes =
+        unsaved_changes_reverted_by_print_switch();
+    const std::string print_id = selected.print.id;
+    selected.enabled_extruders = enabled;
+
+    ListenerInvokeLaterBag bag;
+    fill_print_presets(selected, true, bag);
+    if (selected.print.id != print_id && unsaved_changes) {
+        resolve_unsaved_changes_after_refill(
+            *unsaved_changes,
+            _u8L("Enabling extruders: unsaved changes"),
+            bag
+        );
+    } else if (selected.print.id != print_id) {
+        bag.add([this] { invoke_slicing_input_changed(); });
     }
+    const auto cc_id = m_project_contexts.at(m_selected_project_id).selected_config_container_id;
+    bag.add(
+        [this, project_id = m_selected_project_id, cc_id]
+        {
+            invoke_listeners<IPresetChangedListener>(
+                [&](auto* l) { l->on_enabled_extruders_changed(project_id, cc_id); }
+            );
+        }
+    );
+    m_backup_store.invalidate_backup(m_selected_project_id);
 }
 
 bool PresetInteractor::has_common_print_preset(const std::vector<bool>& enabled) const
 {
-    const Domain::Preset::SelectedPreset& selected   = selected_printer_preset();
-    const Domain::Preset::HwPrinterConfig& hw_config = selected.hw_config;
-    if (hw_config.tool_count <= 1) {
-        return true;
-    }
+    return get_print_coverage_view(m_selected_project_id, selected_printer_preset())
+        .has_common_print(enabled);
+}
 
-    const auto is_covered = [&](const std::string& print_id, size_t slot_index)
-    {
-        return !enabled[slot_index]
-            || !std::ranges::empty(get_tool_print_presets(
-                m_selected_project_id,
-                hw_config.id,
-                selected.printer.id,
-                print_id,
-                Domain::Preset::MaterialIterator::from_slot_index(hw_config, slot_index)
-                    .tool_index()
-            ));
+PrintCoverageProjectView PresetInteractor::get_print_coverage_view(
+    Domain::SelectionId project_id,
+    const Domain::Preset::SelectedPreset& selected
+) const
+{
+    return {
+        evaluated_presets(),
+        get_or_fail_project_context(project_id).runtime_presets,
+        selected.hw_config,
+        selected.printer.id
     };
+}
 
-    for (const auto& print :
-         get_print_presets(m_selected_project_id, hw_config.id, selected.printer.id))
-    {
-        if (std::ranges::all_of(
-                std::views::iota(size_t{0}, enabled.size()),
-                [&](size_t slot_index) { return is_covered(print.first.get().id, slot_index); }
-            ))
-        {
-            return true;
+void PresetInteractor::disable_uncombinable_extruders(
+    Domain::SelectionId project_id,
+    Domain::ConfigContainer& cc,
+    const std::string& preferred_print_id,
+    ListenerInvokeLaterBag& bag
+)
+{
+    Domain::Preset::SelectedPreset& selected = cc.mutable_selected_preset();
+    const std::vector<bool> kept =
+        get_print_coverage_view(project_id, selected)
+            .combinable(selected.enabled_extruders, preferred_print_id);
+    std::vector<size_t> disabled;
+    for (size_t slot = 0; slot < kept.size(); ++slot) {
+        if (selected.is_extruder_enabled(slot) && !kept[slot]) {
+            disabled.push_back(slot);
         }
     }
-    return false;
+    if (disabled.empty()) {
+        return;
+    }
+    selected.enabled_extruders = kept;
+    bag.add(
+        [this, project_id, cc_id = cc.id().id, disabled]
+        {
+            invoke_listeners<IPresetChangedListener>(
+                [&](auto* l) { l->on_extruders_disabled(project_id, cc_id, disabled); }
+            );
+        }
+    );
+}
+
+void PresetInteractor::disable_uncombinable_extruders(Domain::SelectionId project_id)
+{
+    ListenerInvokeLaterBag bag;
+    for (const auto& cc : m_workbench.project(project_id).config_containers()) {
+        disable_uncombinable_extruders(project_id, *cc, cc->selected_preset().print.id, bag);
+    }
 }
 
 bool PresetInteractor::change_hw_config_and_validate(
@@ -4470,7 +4578,9 @@ void PresetInteractor::detach_to_runtime_presets(
              tool_index < n; ++tool_index)
         {
             auto& tool_print = selected_preset.tools[tool_index];
-            if (!detach_print && !(detach_tool_print && tool_print.id == preset_id)) {
+            if (!selected_preset.has_tool_print_preset(tool_index)
+                || (!detach_print && !(detach_tool_print && tool_print.id == preset_id)))
+            {
                 continue;
             }
             const auto [preset, is_runtime] = get_tool_print_preset(
@@ -4799,6 +4909,9 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
     if (selected_preset.hw_config.technology == Domain::PrinterTechnology::FFF) {
         for (size_t tool_index = 0; tool_index < selected_preset.hw_config.tool_count; ++tool_index) {
             auto& selected_tool_print = selected_preset.tools.at(tool_index);
+            if (!selected_preset.has_tool_print_preset(tool_index)) {
+                continue;
+            }
             // deduplicate existing tool_print preset (check for config box differences)
             const auto tool_print_presets_view = get_tool_print_presets_view(
                 project_id,
@@ -5363,6 +5476,10 @@ void PresetInteractor::update_print_tool_cbi(
     original_tool_cbs.reserve(selected_preset.tools.size());
     std::vector<const Domain::Preset::EvaluatedToolPrintPreset::Preset*> tools;
     for (size_t i = 0, n = selected_preset.tools.size(); i < n; i++) {
+        if (!selected_preset.has_tool_print_preset(i)) {
+            original_tool_cbs.emplace_back(tool_cbs[i]);
+            continue;
+        }
         const auto& [tool_preset_ref, b] = get_tool_print_preset(
             selected_preset.hw_config.id,
             selected_preset.printer.id,

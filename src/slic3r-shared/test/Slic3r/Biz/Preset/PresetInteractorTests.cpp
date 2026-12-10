@@ -1166,6 +1166,23 @@ TEST_CASE_METHOD(LoadedProjectInteractorFixture, "Saving the print and tool prin
         CHECK(!is_saved(PresetKind::FdmToolPrint, "tool1_test"));
     }
 
+    SECTION("Unsaved changes of a disabled tool are not asked about")
+    {
+        REQUIRE_FALSE(selected_preset.is_tool_enabled(1));
+        preset_interactor.set_preset_value(
+            Slic3r::Domain::FDMConfigLocation::Tool,
+            1,
+            "perimeters",
+            [](auto& item) { item.set(5); }
+        );
+        new_names.at(PresetKind::FdmToolPrint) = {"tool1_test", ""};
+        preset_interactor.save_user_tool_print_presets();
+
+        check_user_preset(selected_preset.print, "print_test");
+        check_user_preset(selected_preset.tools.at(0), "tool1_test");
+        CHECK(preset_dialog_manager.unsaved_changes_dialog_calls == 0);
+    }
+
     SECTION("Unsaved material changes are resolved once, after all the presets are saved")
     {
         const auto filament_density = [&]

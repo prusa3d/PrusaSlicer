@@ -184,7 +184,10 @@ static bool apply_preset_and_config(CLIRuntime& runtime, const PresetAndConfig& 
     preset_interactor.select_print_preset(preset_to_select.print.id);
 
     for (size_t tool_idx = 0; tool_idx < preset_to_select.tools.size(); ++tool_idx) {
-        preset_interactor.select_tool_print_preset(tool_idx, preset_to_select.tools[tool_idx].id);
+        if (preset_to_select.has_tool_print_preset(tool_idx)) {
+            preset_interactor
+                .select_tool_print_preset(tool_idx, preset_to_select.tools[tool_idx].id);
+        }
     }
 
     for (size_t slot_idx = 0; slot_idx < preset_to_select.materials.size(); ++slot_idx) {
@@ -561,6 +564,7 @@ bool load_print_data(
         }
 
         project_interactor.extruder_interactor().enable_used_extruders(project_id);
+        project_interactor.preset_interactor().disable_uncombinable_extruders(project_id);
     }
 
     if (!init_params.transform.dont_arrange.value_or(false)) {

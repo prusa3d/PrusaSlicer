@@ -141,7 +141,7 @@ SidebarPrint::SidebarPrint(Biz::ProjectInteractor& project_interactor, Navigator
         {
             return m_project_interactor.preset_interactor()
                 .selected_printer_preset()
-                .is_extruder_enabled(tool_index);
+                .is_tool_enabled(tool_index);
         }
     );
     m_enabled_tool_presets->set_source_model(

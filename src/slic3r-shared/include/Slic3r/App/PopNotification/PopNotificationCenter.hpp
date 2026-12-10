@@ -14,6 +14,7 @@
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobInfoTag.hpp"
 #include "Slic3r/Biz/Connect/IConnectHandlerListener.hpp"
+#include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPrinterPresetSelectorListener.hpp"
 #include "Slic3r/App/Platform/IFileExplorerErrorListener.hpp"
 #include "Slic3r/App/LeftBarTabs.hpp"
@@ -39,6 +40,7 @@ class PopNotificationCenter :
     public Biz::IArrangeEventsListener,
     public Biz::Connect::IConnectHandlerListener,
     public Biz::Preset::IPrinterPresetSelectorListener,
+    public Biz::Preset::IPresetChangedListener,
     public Platform::IFileExplorerErrorListener,
     public Lua::IPluginInstallationListener
 {
@@ -128,6 +130,15 @@ public:
     // Connect Message Hander
     void on_connect_handler_error(const std::string& msg) override;
     void on_printer_preset_selection_warning(const std::string& msg) override;
+    void on_extruders_disabled(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const std::vector<size_t>& slot_indices
+    ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
 
     // File explorer
     void on_file_explorer_error(

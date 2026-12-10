@@ -521,6 +521,24 @@ void PresetEvaluator::fill_missing_tool_overrides_from_print(
     }
 }
 
+bool PresetEvaluator::needs_tool_print(const HwPrinterConfig& hw_config)
+{
+    return hw_config.technology == Domain::PrinterTechnology::FFF && hw_config.tool_count > 1;
+}
+
+Domain::Preset::EvaluatedToolPrintPreset::Preset PresetEvaluator::tool_print_placeholder(
+    const Domain::Preset::EvaluatedPrintPreset::Preset& print,
+    const HwPrinterConfig& hw_config
+)
+{
+    using Domain::Preset::EvaluatedToolPrintPreset;
+    EvaluatedToolPrintPreset placeholder{
+        EvaluatedToolPrintPreset::Preset{.kind = PresetKind::FdmToolPrint}
+    };
+    fill_missing_tool_overrides_from_print(placeholder, print.config_box(), hw_config);
+    return std::move(placeholder.preset);
+}
+
 PresetEvaluator::PresetEvaluator(
     const Domain::Preset::PresetCollection& presets,
     const Domain::Preset::VendorInfo& vendor_info
@@ -715,20 +733,17 @@ PresetEvaluator::EvaluatedPrinterPresets PresetEvaluator::evaluate(const HwPrint
                 materials.emplace_back(std::move(variants));
             }
 
-            // For FFF add only prints with tools filled
-            const bool drop_prints_wo_tools =
-                hw_config.technology != Domain::PrinterTechnology::FFF || hw_config.tool_count > 1;
-            if (!drop_prints_wo_tools
-                || std::ranges::all_of(tools, [](const auto& t) { return !t.empty(); }))
+            if (!needs_tool_print(hw_config)
+                || std::ranges::any_of(tools, [](const auto& t) { return !t.empty(); }))
             {
                 ep.prints.emplace_back(
                     std::move(evaluated_print_preset),
                     std::move(tools),
                     std::move(materials)
                 );
-            } else if (drop_prints_wo_tools) {
+            } else {
                 SPDLOG_WARN(
-                    "Print preset {} for printer {} was removed as it has at least one tool without tool print presets",
+                    "Print preset {} for printer {} was removed as no tool has a tool print preset",
                     evaluated_print_preset.name,
                     printer_preset.name
                 );

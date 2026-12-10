@@ -1160,6 +1160,11 @@ struct EnabledExtrudersFixture :
         ++change_count;
     }
 
+    void on_extruders_disabled(SelectionId, SelectionId, const std::vector<size_t>& slots) override
+    {
+        disabled_slots = slots;
+    }
+
     Slic3r::Biz::Preset::PresetInteractor& presets()
     {
         return project_interactor->preset_interactor();
@@ -1178,9 +1183,58 @@ struct EnabledExtrudersFixture :
         return enabled;
     }
 
+    /// Selects a two-tool printer with a 0.4 HF nozzle and one of @p other_diameter: 0.6 shares
+    /// some print presets with it, 0.8 none. Every print preset is printable by the 0.4 HF one.
+    void select_two_nozzle_printer(double other_diameter = 0.6, bool other_first = false)
+    {
+        const auto single_tool = [this](const std::string& tool_id)
+        {
+            const auto configs = workbench.preset_bundle().printer_configs | std::views::values;
+            const auto it      = std::ranges::find_if(
+                configs,
+                [&tool_id](const Slic3r::Domain::Preset::HwPrinterConfig& config)
+                { return config.material_slot_count() == 1 && config.tools.front().id == tool_id; }
+            );
+            REQUIRE(it != std::ranges::end(configs));
+            return *it;
+        };
+        Slic3r::Domain::Preset::HwToolConfig other = single_tool("0.6HF").tools.front();
+        other.id                                   = fmt::format("{}HF", other_diameter);
+        other.name                                 = fmt::format("{} HF", other_diameter);
+        other.features["nozzle_diameter"] = Slic3r::Domain::Preset::FeatureValue{other_diameter};
+
+        Slic3r::Domain::Preset::HwPrinterConfig hw_config = single_tool("0.4HF");
+        hw_config.id         = fmt::format("two-nozzles-{}-{}", other.id, other_first);
+        hw_config.name       = "Two nozzles " + other.name;
+        hw_config.tool_count = 2;
+        hw_config.tools
+            .insert(other_first ? hw_config.tools.begin() : hw_config.tools.end(), other);
+        REQUIRE(presets().update_changed_printer_configs({hw_config}, false));
+        presets().select_printer_config(hw_config.id);
+    }
+
+    size_t print_count()
+    {
+        return presets().print_presets().items().size();
+    }
+
+    /// Selects a print preset which the extruder of @p slot cannot print and returns its id.
+    std::string select_print_without(size_t slot)
+    {
+        for (size_t index = 0; index < print_count(); ++index) {
+            const std::string id = presets().print_presets().items().at(index).id;
+            presets().select_print_preset(id);
+            if (!selected_preset().has_tool_print_preset(slot)) {
+                return id;
+            }
+        }
+        return {};
+    }
+
     std::string single_slot_id;
     std::string multi_slot_id;
     size_t change_count{0};
+    std::vector<size_t> disabled_slots;
 };
 
 } // namespace
@@ -1274,6 +1328,197 @@ TEST_CASE_METHOD(
     presets().select_printer_config(multi_slot_id);
     CHECK(selected_preset().is_extruder_enabled(0));
     CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Print presets follow the enabled extruders of a printer with different nozzles",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const size_t first         = print_count();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    CHECK(presets().has_common_print_preset({true, true}));
+
+    presets().set_enabled_extruders({true, true});
+
+    CHECK(print_count() > 0);
+    CHECK(print_count() < first);
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Merge into an extruder which needs another print preset keeps the merged assignment",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    const auto perimeter_extruder = [this]
+    { return selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>(); };
+    REQUIRE(perimeter_extruder() == 1);
+
+    project_interactor->extruder_interactor().merge_extruders(
+        project_interactor->selected_project_id(),
+        project_interactor->selected_config_container_id(),
+        {{1, 2}},
+        {false, true}
+    );
+
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(perimeter_extruder() == 2);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Merge leaves a disabled extruder without a target as it is",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+
+    project_interactor->extruder_interactor().merge_extruders(
+        project_interactor->selected_project_id(),
+        project_interactor->selected_config_container_id(),
+        {},
+        {false, true}
+    );
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>() == 1);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Disabled extruder without a tool print preset survives a 3MF round trip",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders.empty());
+    CHECK(selected_preset().print.id == print_id);
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK_FALSE(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Extruders which share no print preset get disabled on a printer switch",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    presets().set_enabled_extruders({true, true});
+
+    select_two_nozzle_printer(0.8);
+
+    CHECK_FALSE(presets().has_common_print_preset({true, true}));
+    CHECK(selected_preset().is_extruder_enabled(0));
+    CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+    CHECK(disabled_slots == std::vector<size_t>{1});
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK_FALSE(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Extruders which share no print preset get disabled on project load",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer(0.8);
+    Slic3r::Domain::ModelObject* object =
+        project_interactor->selected_project().model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+    object->object_settings.items.opt("extruder").set(2);
+    selected_config_container().mutable_selected_preset().enabled_extruders = {true, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false});
+    CHECK(disabled_slots == std::vector<size_t>{1});
+    CHECK(
+        project_interactor->extruder_interactor()
+            .used_extruders(
+                project_interactor->selected_project_id(),
+                project_interactor->selected_config_container_id()
+            )
+            .at(1)
+    );
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Project load keeps the extruders its print preset can print",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer(0.8, true);
+    const std::string print_id = select_print_without(0);
+    REQUIRE_FALSE(print_id.empty());
+    selected_config_container().mutable_selected_preset().enabled_extruders = {true, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(disabled_slots == std::vector<size_t>{0});
+    CHECK(selected_preset().print.id == print_id);
+    const auto& prints = presets().print_presets();
+    CHECK(prints.items().at(prints.selected_index()).id == print_id);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Loaded print preset which the enabled extruders cannot print gets replaced",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    selected_config_container().mutable_selected_preset().enabled_extruders = {false, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(disabled_slots.empty());
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Physical printer nozzles are valid, limited or without presets",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    using Slic3r::Biz::Preset::HwConfigValidity;
+
+    select_two_nozzle_printer();
+    CHECK(presets().validate_external_hw_config(current_hw_config()) == HwConfigValidity::Valid);
+
+    select_two_nozzle_printer(0.8);
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config = current_hw_config();
+    CHECK(presets().validate_external_hw_config(hw_config) == HwConfigValidity::NoCommonPrint);
+
+    hw_config.model = {.model = "unknown", .base_model = "unknown"};
+    CHECK(presets().validate_external_hw_config(hw_config) == HwConfigValidity::NoPresets);
 }
 
 TEST_CASE_METHOD(

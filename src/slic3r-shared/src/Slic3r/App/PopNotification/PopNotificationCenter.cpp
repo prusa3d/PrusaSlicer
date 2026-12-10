@@ -9,6 +9,7 @@
 #include "Slic3r/App/ConnectServiceName.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 
 #include <ranges>
@@ -38,6 +39,9 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
     m_project_interactor.backup_store().add_listener<Biz::IBackupStoreListener>(this);
     m_project_interactor.file_opening_interactor().add_listener<Biz::FileOpen::IFileOpenEventListener>(this);
     m_project_interactor.arrange_interactor().add_listener<Biz::IArrangeEventsListener>(this);
+    m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(
+        this
+    );
     m_list_sort_filter.set_source_model(&m_notification_list);
 
     auto sort_fn = [](const PopNotificationData& lhs, const PopNotificationData& rhs)
@@ -1620,6 +1624,41 @@ void PopNotificationCenter::on_printer_preset_selection_warning(const std::strin
         },
         never_equal_matcher
     );
+}
+
+void PopNotificationCenter::on_extruders_disabled(
+    Domain::SelectionId project_id,
+    Domain::SelectionId,
+    const std::vector<size_t>& slot_indices
+)
+{
+    m_notification_list.close_notifications_of_type(PopNotificationType::ExtrudersDisabled);
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::ExtrudersDisabled,
+            PopNotificationLevel::Warning,
+            30s,
+            PopNotificationLayoutHeaderText{
+                _u8L("Extruders disabled"),
+                fmt::format(
+                    // TRN Notification body, {} is a list of extruder numbers, e.g. "2, 4".
+                    fmt::runtime(_u8L("No print profile fits their nozzles: {}")),
+                    fmt::join(
+                        slot_indices | std::views::transform([](size_t slot) { return slot + 1; }),
+                        ", "
+                    )
+                )
+            },
+            PopNotificationPayload{},
+            project_id
+        },
+        never_equal_matcher
+    );
+}
+
+void PopNotificationCenter::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    m_notification_list.close_notifications_of_type(PopNotificationType::ExtrudersDisabled);
 }
 
 void PopNotificationCenter::on_file_explorer_error(

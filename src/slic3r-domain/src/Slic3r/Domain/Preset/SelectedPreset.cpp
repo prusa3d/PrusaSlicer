@@ -65,12 +65,23 @@ std::string_view SelectedPreset::material_matdb_uuid(size_t slot_index) const
     return material_matdb_uuids.at(slot_index);
 }
 
-bool SelectedPreset::is_extruder_enabled(size_t slot_index) const
+bool SelectedPreset::is_extruder_enabled(const std::vector<bool>& enabled, size_t slot_index)
 {
-    if (enabled_extruders.empty()) {
+    if (enabled.empty()) {
         return slot_index == 0;
     }
-    return slot_index < enabled_extruders.size() && enabled_extruders[slot_index];
+    return slot_index < enabled.size() && enabled[slot_index];
+}
+
+bool SelectedPreset::is_tool_enabled(size_t tool_index) const
+{
+    size_t slot_index = 0;
+    for (const auto& slot : MaterialIterator{hw_config}) {
+        if (is_extruder_enabled(slot_index++) && slot.tool_index() == tool_index) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void SelectedPreset::resize_enabled_extruders(size_t slot_count)

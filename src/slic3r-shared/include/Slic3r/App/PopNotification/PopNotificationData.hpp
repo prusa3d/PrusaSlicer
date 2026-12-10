@@ -44,7 +44,8 @@ enum class PopNotificationType
     MeshErrors,
     MeshErrorsAutoRepaired,
     McpServerProblem,
-    NewAppVersionAvailable
+    NewAppVersionAvailable,
+    ExtrudersDisabled
 };
 
 /*

@@ -30,6 +30,18 @@ public:
 
     EvaluatedPrinterPresets evaluate(const HwPrinterConfig& hw_config, bool use_material_cache = true) const;
 
+    /**
+     * @brief Returns what a tool without tool-print presets under @p print holds: the values of
+     * the print and an empty id.
+     */
+    /// @brief Tells whether a print preset of @p hw_config needs a tool print preset.
+    static bool needs_tool_print(const HwPrinterConfig& hw_config);
+
+    static Domain::Preset::EvaluatedToolPrintPreset::Preset tool_print_placeholder(
+        const Domain::Preset::EvaluatedPrintPreset::Preset& print,
+        const HwPrinterConfig& hw_config
+    );
+
 private:
     friend class PresetCollectionEvaluator;
 

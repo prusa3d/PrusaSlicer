@@ -185,12 +185,12 @@ void PhysicalPrinterForm::set_printer_config(
 
     update_field_visibility();
     update_test_button_state();
-    update_save_button_state();
+    validate_hw_config();
 }
 
 void PhysicalPrinterForm::on_list_selection_changed(Domain::SelectionId new_selection)
 {
-    update_save_button_state();
+    validate_hw_config();
 }
 
 PhysicalPrinterForm::Callbacks& PhysicalPrinterForm::callbacks()
@@ -285,10 +285,6 @@ void PhysicalPrinterForm::build_form()
 
     m_warning = emplace_back<WarningPanel>();
     m_warning->set_flex_shrink(0);
-    m_warning->set_warning(
-        Biz::_u8L("Invalid combination"),
-        Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
-    );
 
 
     m_add_connection_button = emplace_back<LayoutButton>(
@@ -520,7 +516,7 @@ void PhysicalPrinterForm::build_form()
     m_save_button->set_background_color(Platform::Color::AccentPrimary);
     m_save_button->set_label_font_type(Render::ImguiFontType::Bold);
     m_save_button->callbacks().action = [this] { commit_edits(); };
-    update_save_button_state();
+    validate_hw_config();
 }
 
 void PhysicalPrinterForm::test_edits()
@@ -609,14 +605,28 @@ PhysicalPrinterConfig PhysicalPrinterForm::edited_config(bool update_hw_config) 
     return config;
 }
 
-bool PhysicalPrinterForm::validate_hw_config_and_update_ui()
+void PhysicalPrinterForm::validate_hw_config()
 {
-    auto config = edited_config(true);
-    bool is_valid = config.hw_config.has_value()
-        && m_project_interactor.preset_interactor()
-               .validate_external_hw_config(config.hw_config.value());
-    m_warning->set_visible(!is_valid);
-    return is_valid;
+    using Biz::Preset::HwConfigValidity;
+    const auto config               = edited_config(true);
+    const HwConfigValidity validity = config.hw_config.has_value() ?
+        m_project_interactor.preset_interactor().validate_external_hw_config(*config.hw_config) :
+        HwConfigValidity::NoPresets;
+
+    m_hw_config_usable = validity != HwConfigValidity::NoPresets;
+    if (validity == HwConfigValidity::NoCommonPrint) {
+        m_warning->set_warning(
+            Biz::_u8L("Limited combination"),
+            Biz::_u8L("Some nozzle combinations may not be used at once.")
+        );
+    } else if (validity == HwConfigValidity::NoPresets) {
+        m_warning->set_warning(
+            Biz::_u8L("Invalid combination"),
+            Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
+        );
+    }
+    m_warning->set_visible(validity != HwConfigValidity::Valid);
+    update_save_button_state();
 }
 
 void PhysicalPrinterForm::update_field_visibility()
@@ -711,8 +721,7 @@ bool PhysicalPrinterForm::has_valid_name() const
 
 void PhysicalPrinterForm::update_save_button_state()
 {
-    bool is_valid = validate_hw_config_and_update_ui() && has_valid_name();
-    m_save_button->set_enabled(is_valid);
+    m_save_button->set_enabled(m_hw_config_usable && has_valid_name());
 }
 
 void PhysicalPrinterForm::on_connection_test_finished(PrintHostTestResult result)

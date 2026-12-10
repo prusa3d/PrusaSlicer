@@ -71,7 +71,14 @@ SelectedPresetPtrs get_presets_by_ids(
     ASSERT(presets.printer != nullptr, std::tuple{ids.hw_config_id, ids.printer_id});
     ASSERT(presets.print != nullptr, std::tuple{ids.hw_config_id, ids.printer_id, ids.print_id});
 
+    static const Domain::Preset::EvaluatedToolPrintPreset::Preset no_tool_print{
+        .kind = Domain::Preset::PresetKind::FdmToolPrint
+    };
     for (size_t tool_index = 0, n = ids.tool_ids.size(); tool_index < n; ++tool_index) {
+        if (ids.tool_ids[tool_index].empty()) {
+            presets.tools.emplace_back(&no_tool_print);
+            continue;
+        }
         const ToolPrintPresetProjectView view{
             evaluated_presets, runtime, ids.hw_config_id, ids.printer_id, ids.print_id, tool_index
         };

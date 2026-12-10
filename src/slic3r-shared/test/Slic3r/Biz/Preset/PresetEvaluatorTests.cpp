@@ -255,6 +255,49 @@ TEST_CASE("Material cache produces same results as uncached evaluation", "[prese
     }
 }
 
+TEST_CASE("Print preset is kept when only some tools have a tool print preset", "[preset]")
+{
+    using namespace Slic3r::Domain::Preset;
+    using namespace Slic3r::Biz::Preset;
+    using namespace Slic3r::Biz::Preset::IO;
+
+    PresetLoader loader;
+    loader.load_dir(Tests::get_datadir().string() + "/presets/prusa-research-fff/PrusaResearch");
+
+    VendorInfo vendor_info;
+    PresetEvaluator eval(loader.presets(), vendor_info);
+
+    const auto tool = [](const std::string& id, double diameter)
+    {
+        return HwToolConfig{
+            .id       = id,
+            .features = {
+                std::make_pair("nozzle_diameter", FeatureValue{diameter}),
+                std::make_pair("nozzle_high_flow", FeatureValue{false}),
+            }
+        };
+    };
+    const HwPrinterConfig hw_config = {
+        .technology = Slic3r::Domain::PrinterTechnology::FFF,
+        .model      = {.model = "COREONE", .base_model = "COREONE"},
+        .tool_count = 2,
+        .features   = {},
+        .tools      = {tool("0.25", 0.25), tool("0.8", 0.8)},
+    };
+
+    const auto printers = eval.evaluate(hw_config);
+
+    REQUIRE_FALSE(printers.empty());
+    for (const auto& printer : printers) {
+        REQUIRE_FALSE(printer.prints.empty());
+        for (const auto& print : printer.prints) {
+            REQUIRE(print.tools.size() == 2);
+            CHECK_FALSE(print.tools[0].empty());
+            CHECK(print.tools[1].empty());
+        }
+    }
+}
+
 TEST_CASE("Preset Eval feature propagation", "[preset]")
 {
     using namespace Slic3r::Domain::Preset;
