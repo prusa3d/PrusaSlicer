@@ -13,6 +13,11 @@
 namespace Slic3r::Biz::Scene {
 
 namespace {
+bool are_mesh_errors_reported(const Domain::ModelVolume& volume)
+{
+    return !volume.is_cut_connector();
+}
+
 /**
  * @brief Mesh errors of one item of a selection.
  */
@@ -43,7 +48,7 @@ struct ItemMeshErrors
 
 bool has_remaining_mesh_errors(const Domain::ModelVolume& volume)
 {
-    return !volume.mesh().stats().manifold();
+    return are_mesh_errors_reported(volume) && !volume.mesh().stats().manifold();
 }
 
 SelectionMeshErrors collect_selection_mesh_errors(
@@ -75,7 +80,8 @@ SelectionMeshErrors collect_selection_mesh_errors(
         if (is_volume) {
             const Domain::ModelVolume* volume =
                 project.find_volume_by_id(element.object_id, element.volume_id);
-            if (!volume || ignored_volume_ids.contains(volume->id().id)) {
+            if (!volume || !are_mesh_errors_reported(*volume)
+                || ignored_volume_ids.contains(volume->id().id)) {
                 continue;
             }
             item.add(*volume);
@@ -84,8 +90,7 @@ SelectionMeshErrors collect_selection_mesh_errors(
             }
         } else {
             for (const Domain::ModelVolume* volume : object->volumes) {
-                // Cut connectors are not listed in the object list either.
-                if (!volume->is_cut_connector()
+                if (are_mesh_errors_reported(*volume)
                     && !ignored_volume_ids.contains(volume->id().id)) {
                     item.add(*volume);
                 }

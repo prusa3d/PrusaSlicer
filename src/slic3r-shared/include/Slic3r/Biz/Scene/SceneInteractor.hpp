@@ -269,7 +269,7 @@ public:
     void on_selected_config_container_changed(Domain::SelectionId project_id, Domain::SelectionId container_id) override;
 
     Domain::ElementRefs add_new_objects(const std::vector<Domain::ModelObject*>& objects);
-    /** @return The added volume. */
+    /** @return The reference to the added volume, as the only element. */
     Domain::ElementRefs add_volume_from_mesh(
         Domain::TriangleMesh&& mesh,
         Domain::ModelVolumeType volume_type,
@@ -277,10 +277,10 @@ public:
         const Transform& xform  = Domain::SquareMatrix4d::Identity(),
         const std::optional<Domain::ModelVolume::Source>& volume_source = std::nullopt
     );
-    /** @return The added volume. */
+    /** @return The reference to the added volume, as the only element. */
     Domain::ElementRefs add_volume_into_selected_object(const Domain::ModelVolume& volume);
     using VolumeFactory = std::function<Domain::ModelVolume*(Domain::ModelObject&)>;
-    /** @return The added volume. */
+    /** @return The reference to the added volume, as the only element. */
     Domain::ElementRefs add_volume(
         Domain::SelectionId project_id,
         Domain::SelectionId instance_id,

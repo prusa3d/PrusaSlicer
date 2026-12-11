@@ -230,6 +230,20 @@ TEST_CASE_METHOD(MeshErrorsFixture, "Mesh errors of ignored volumes", "[MeshErro
     }
 }
 
+TEST_CASE_METHOD(MeshErrorsFixture, "Mesh errors of cut connectors are not reported", "[MeshErrors]")
+{
+    Domain::ModelVolume* connector =
+        project_interactor.selected_project().find_volume_by_id(broken.object_id, open);
+    REQUIRE(connector != nullptr);
+    REQUIRE(Scene::has_remaining_mesh_errors(*connector));
+
+    connector->cut_info = {Domain::CutConnectorType::Plug, 0.0, 0.0, true};
+
+    CHECK_FALSE(Scene::has_remaining_mesh_errors(*connector));
+    CHECK(errors(SelectionMode::Instance, {broken}).empty());
+    CHECK(errors(SelectionMode::Volume, {volume(open)}).empty());
+}
+
 TEST_CASE_METHOD(MeshErrorsFixture, "Auto-repaired mesh errors", "[MeshErrors]")
 {
     SECTION("Only the objects without remaining errors are covered")

@@ -17,7 +17,7 @@ struct ObjectSelection;
 
 /**
  * @return Whether errors remain in the mesh of the @p volume, they were not repaired while
- * loading.
+ * loading. The cut connectors are never reported: they are not listed in the object list.
  */
 bool has_remaining_mesh_errors(const Domain::ModelVolume& volume);
 
@@ -53,6 +53,7 @@ struct SelectionMeshErrors
  *
  * An item is a selected volume of a volume selection, a selected object with all its volumes
  * otherwise. All the errors of a collected item are summed up, the repaired ones included.
+ * The cut connectors are left out.
  *
  * @param ignored_volume_ids Volumes left out, as if they were not part of the project
  */

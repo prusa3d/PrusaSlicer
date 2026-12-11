@@ -51,6 +51,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Plater/SimplifyNotification.cpp
         include/Slic3r/App/Plater/MeshErrorsNotification.hpp
         src/Slic3r/App/Plater/MeshErrorsNotification.cpp
+        include/Slic3r/App/Plater/MeshErrorsOverlay.hpp
+        src/Slic3r/App/Plater/MeshErrorsOverlay.cpp
         include/Slic3r/App/Plater/SimplifyDialog.hpp
         src/Slic3r/App/Plater/SimplifyDialog.cpp
         include/Slic3r/App/Plater/ArrangeDialog.hpp
@@ -1647,6 +1649,7 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/App/Plater/SurfaceMesh.cpp
             test/Slic3r/App/Plater/MeshErrorsNotificationTests.cpp
+            test/Slic3r/App/Plater/MeshErrorsOverlayTests.cpp
 
             test/Slic3r/App/PresetUpdater/PresetUpdaterControllerStateTests.cpp
             test/Slic3r/App/PresetUpdater/PresetUpdaterControllerTests.cpp

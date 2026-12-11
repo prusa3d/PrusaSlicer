@@ -214,12 +214,15 @@ void MeshErrorsNotification::refresh()
         return;
     }
 
+    static const std::set<size_t> none_dismissed;
+    const auto dismissed = m_dismissed_volume_ids.find(project_id);
+
     Scene::SceneInteractor& scene_interactor = m_project_interactor.scene_interactor();
     const Scene::SelectionMeshErrors errors = Scene::collect_selection_mesh_errors(
         m_project_interactor.project(project_id),
         scene_interactor.object_selection(project_id),
         Scene::MeshErrorsKind::Remaining,
-        m_dismissed_volume_ids[project_id]
+        dismissed != m_dismissed_volume_ids.end() ? dismissed->second : none_dismissed
     );
     if (errors.empty()) {
         m_notify.close_notifications_of_type(PopNotificationType::MeshErrors);
