@@ -328,6 +328,13 @@ void ColorMixDialog::
     }
 }
 
+void ColorMixDialog::on_enabled_extruders_changed(SelectionId, SelectionId)
+{
+    if (this->opened()) {
+        this->update_from_project();
+    }
+}
+
 void ColorMixDialog::update_physical_colors()
 {
     if (!this->opened()) {
@@ -1243,8 +1250,11 @@ void ColorMixDialog::reset_extruder_filters()
 {
     std::vector<ExtruderFilterData> filters;
     filters.reserve(m_physical_extruder_count);
+    const Domain::Preset::SelectedPreset& preset =
+        m_project_interactor.preset_interactor().selected_printer_preset();
     for (unsigned int i = 0; i < m_physical_extruder_count; ++i) {
-        filters.push_back({i + 1, this->physical_color(i + 1), true});
+        const bool available = preset.is_extruder_enabled(i);
+        filters.push_back({i + 1, this->physical_color(i + 1), available, available});
     }
 
     m_extruder_filters->reset(std::move(filters));

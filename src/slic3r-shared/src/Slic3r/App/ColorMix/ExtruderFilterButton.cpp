@@ -101,10 +101,16 @@ void ExtruderFilterButton::on_data_update()
         );
 
     this->set_checked(m_state->enabled);
+    this->set_enabled(m_state->available);
     this->set_tooltip(
         fmt::format(
-            // TRN {} is the extruder number
-            fmt::runtime(_u8L("Toggle extruder {} for preset generation")),
+            fmt::runtime(
+                m_state->available ?
+                    // TRN {} is the extruder number
+                    _u8L("Toggle extruder {} for preset generation") :
+                    // TRN {} is the extruder number
+                    _u8L("Extruder {} is disabled")
+            ),
             m_state->extruder_id_1based
         )
     );
