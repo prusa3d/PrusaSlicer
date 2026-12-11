@@ -802,7 +802,7 @@ ElementRefs SceneInteractor::add_new_objects(const std::vector<Domain::ModelObje
     return new_instances;
 }
 
-void SceneInteractor::add_volume_from_mesh(
+Domain::ElementRefs SceneInteractor::add_volume_from_mesh(
     TriangleMesh&& mesh,
     Domain::ModelVolumeType volume_type,
     const std::string& name,
@@ -842,19 +842,23 @@ void SceneInteractor::add_volume_from_mesh(
     set_object_selection({SelectionMode::Volume, updated});
     for (const auto& bed_ref : changes.updated_beds)
         invoke_slicing_input_changed(bed_ref);
+
+    return updated;
 }
 
-void SceneInteractor::add_volume_into_selected_object(const Domain::ModelVolume& volume)
+Domain::ElementRefs SceneInteractor::add_volume_into_selected_object(
+    const Domain::ModelVolume& volume
+)
 {
     const ObjectSelection& sel = object_selection();
     ASSERT(sel.mode == SelectionMode::Volume || sel.only_single_object());
-    add_volume(m_selected_project_id, sel.elements[0].instance_id,
+    return add_volume(m_selected_project_id, sel.elements[0].instance_id,
         [&volume](Domain::ModelObject& object){
             return object.add_volume(volume);
         });
 }
 
-void SceneInteractor::add_volume(
+Domain::ElementRefs SceneInteractor::add_volume(
     Domain::SelectionId project_id,
     Domain::SelectionId instance_id,
     const std::function<Domain::ModelVolume*(Domain::ModelObject&)>& factory
@@ -884,6 +888,8 @@ void SceneInteractor::add_volume(
 
     for (const auto& bed_ref : changes.updated_beds)
         invoke_slicing_input_changed(bed_ref);
+
+    return updated;
 }
 
 void SceneInteractor::set_selected_volume_type(Domain::ModelVolumeType volume_type)

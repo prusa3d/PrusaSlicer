@@ -13,6 +13,7 @@ Scoped3mfThumbnailSceneCustomizer::Scoped3mfThumbnailSceneCustomizer(Scene::Scen
     // hide geometry
     hide_gizmos();
     hide_selection_aabb();
+    hide_mesh_errors();
     hide_non_part_volumes();
     hide_bed_accessories();
 

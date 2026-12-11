@@ -27,6 +27,7 @@
 #include "Slic3r/App/Plater/PlaceOnFaceGizmo.hpp"
 #include "Slic3r/App/Plater/SimplifyGizmo.hpp"
 #include "Slic3r/App/Plater/SimplifyNotification.hpp"
+#include "Slic3r/App/Plater/MeshErrorsNotification.hpp"
 #include "Slic3r/App/Plater/PaintOnSupportsGizmo.hpp"
 #include "Slic3r/App/Plater/PaintOnSupportsDialog.hpp"
 #include "Slic3r/App/Plater/SlaHollowGizmo.hpp"
@@ -1120,6 +1121,11 @@ void PlaterRenderModule::init_gizmos()
     );
     m_project_interactor.scene_interactor().add_listener<ISceneSelectionChangedListener>(
         m_height_range_gizmo
+    );
+
+    m_mesh_errors_notification = std::make_unique<MeshErrorsNotification>(
+        m_project_interactor,
+        AppServices::instance().pop_notification_center()
     );
 
     m_command_binding_manager.set_gizmos_command_registry(&m_gizmo_manager->command_registry());

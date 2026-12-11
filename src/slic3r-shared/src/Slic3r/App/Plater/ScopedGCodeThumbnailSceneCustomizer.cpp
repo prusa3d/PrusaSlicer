@@ -21,6 +21,7 @@ ScopedGCodeThumbnailSceneCustomizer::ScopedGCodeThumbnailSceneCustomizer(Scene::
     // hide geometry
     hide_gizmos();
     hide_selection_aabb();
+    hide_mesh_errors();
     hide_non_selected_bed_instances(bed_ref);
     hide_bed_accessories();
     hide_volumes_outside_selected_bed_instances(*bed_instance);

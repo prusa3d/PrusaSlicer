@@ -39,6 +39,8 @@ struct Object
     bool connectors_selected{false};
     std::optional<size_t> config_container_id;
     std::optional<size_t> bed_id;
+    /** @brief Errors remain in the mesh of any of its volumes. */
+    bool has_remaining_mesh_errors{false};
 };
 
 /**

@@ -77,6 +77,7 @@ class CutGizmo;
 class VariableLayerHeightGizmo;
 class HeightRangeGizmo;
 class ArrangeGizmo;
+class MeshErrorsNotification;
 class PlaterScenePresenter;
 class PlaterRenderLayout;
 class SidebarPlaterActionButtons;
@@ -271,6 +272,8 @@ private:
     CutGizmo* m_cut_gizmo                                       = nullptr;
     VariableLayerHeightGizmo* m_variable_layer_height_gizmo     = nullptr;
     HeightRangeGizmo* m_height_range_gizmo                      = nullptr;
+
+    std::unique_ptr<MeshErrorsNotification> m_mesh_errors_notification;
 
     std::shared_ptr<ThumbnailStore> m_thumbnail_store;
     std::shared_ptr<ThumbnailStoreUpdater> m_thumbnail_store_updater;

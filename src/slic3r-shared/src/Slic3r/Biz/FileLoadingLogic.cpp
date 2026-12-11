@@ -1262,21 +1262,25 @@ ImportToSceneResult add_imported_files_to_scene(
     return result;
 }
 
-void add_imported_volumes_to_selected_object(
+Domain::ElementRefs add_imported_volumes_to_selected_object(
     std::vector<ImportedFileData> data,
     const Domain::ModelVolumeType& volume_type,
     Scene::SceneInteractor& scene_interactor
 )
 {
+    ElementRefs added_volumes;
+    const auto append = [&added_volumes](const ElementRefs& volumes)
+    { added_volumes.insert(added_volumes.end(), volumes.begin(), volumes.end()); };
+
     for (Biz::FileLoadingLogic::ImportedFileData& file_data : data) {
         if (file_data.mesh) {
-            scene_interactor.add_volume_from_mesh(
+            append(scene_interactor.add_volume_from_mesh(
                 std::move(file_data.mesh.value()),
                 volume_type,
                 file_data.file_name,
                 SquareMatrix4d::Identity(),
                 volume_source_from_file_data(file_data)
-            );
+            ));
         } else if (file_data.model) {
             Domain::Model& model = file_data.model.value();
             if (model.objects.size() == 1 &&
@@ -1286,7 +1290,7 @@ void add_imported_volumes_to_selected_object(
                 Domain::ModelVolume& volume_loaded = *model.objects.front()->volumes.front();
                 volume_loaded.set_type(volume_type);
                 volume_loaded.name = file_data.file_name;
-                scene_interactor.add_volume_into_selected_object(volume_loaded);
+                append(scene_interactor.add_volume_into_selected_object(volume_loaded));
                 continue;
             }
             // Convert objects from the model into separate meshes and add them for selected object
@@ -1294,10 +1298,14 @@ void add_imported_volumes_to_selected_object(
             for (const ModelObject* object : model.objects) {
                 mesh.merge(Biz::Algorithms::ModelObject::mesh(*object));
             }
-            scene_interactor
-                .add_volume_from_mesh(std::move(mesh), volume_type, file_data.file_name);
+            append(
+                scene_interactor
+                    .add_volume_from_mesh(std::move(mesh), volume_type, file_data.file_name)
+            );
         }
     }
+
+    return added_volumes;
 }
 
 tl::expected<Domain::Model, std::string>

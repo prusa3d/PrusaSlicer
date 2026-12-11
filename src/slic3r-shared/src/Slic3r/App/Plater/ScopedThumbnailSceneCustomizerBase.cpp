@@ -2,6 +2,7 @@
 #include "Slic3r/App/Scene/Scene.hpp"
 #include "Slic3r/App/Scene/CameraHelper.hpp"
 #include "Slic3r/App/Scene/NodeVisitor.hpp"
+#include "Slic3r/App/Plater/MeshErrorsOverlay.hpp"
 #include "Slic3r/App/Plater/PlaterSceneLayer.hpp"
 #include "Slic3r/App/Scene/OBBNodeHelper.hpp"
 #include "Slic3r/App/Scene/SceneNodeTag.hpp"
@@ -83,6 +84,18 @@ void ScopedThumbnailSceneCustomizerBase::hide_selection_aabb()
     Scene::visit(m_scene.root(),
         [this](Scene::Node& n) {
             if (n.tag_of_type<Scene::AABBNodeTag>() != nullptr) {
+                n.set_enabled(false);
+                m_cache.hidden_nodes.push_back(&n);
+            }
+        }
+    );
+}
+
+void ScopedThumbnailSceneCustomizerBase::hide_mesh_errors()
+{
+    Scene::visit(m_scene.root(),
+        [this](Scene::Node& n) {
+            if (n.tag_of_type<MeshErrorsNodeTag>() != nullptr) {
                 n.set_enabled(false);
                 m_cache.hidden_nodes.push_back(&n);
             }

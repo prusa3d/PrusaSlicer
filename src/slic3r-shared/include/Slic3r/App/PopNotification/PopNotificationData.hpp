@@ -40,7 +40,9 @@ enum class PopNotificationType
     ArchiveFilesSkipped,
     ArchiveOpenPostponed,
     UserAccountCredentialExpiry,
-    BackupError
+    BackupError,
+    MeshErrors,
+    MeshErrorsAutoRepaired
 };
 
 /*

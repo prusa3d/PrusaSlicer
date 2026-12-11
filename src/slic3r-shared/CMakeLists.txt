@@ -49,6 +49,10 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Plater/SimplifyGizmo.cpp
         include/Slic3r/App/Plater/SimplifyNotification.hpp
         src/Slic3r/App/Plater/SimplifyNotification.cpp
+        include/Slic3r/App/Plater/MeshErrorsNotification.hpp
+        src/Slic3r/App/Plater/MeshErrorsNotification.cpp
+        include/Slic3r/App/Plater/MeshErrorsOverlay.hpp
+        src/Slic3r/App/Plater/MeshErrorsOverlay.cpp
         include/Slic3r/App/Plater/SimplifyDialog.hpp
         src/Slic3r/App/Plater/SimplifyDialog.cpp
         include/Slic3r/App/Plater/ArrangeDialog.hpp
@@ -778,6 +782,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Scene/SceneInteractor.cpp
         include/Slic3r/Biz/Scene/MeshRepairJob.hpp
         src/Slic3r/Biz/Scene/MeshRepairJob.cpp
+        include/Slic3r/Biz/Scene/MeshErrors.hpp
+        src/Slic3r/Biz/Scene/MeshErrors.cpp
         include/Slic3r/Biz/Scene/Selection.hpp
         src/Slic3r/Biz/Scene/Selection.cpp
         include/Slic3r/Biz/Scene/SceneInteractorProjectContext.hpp
@@ -1642,6 +1648,8 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/Scene/MouseBindingScheme.cpp
 
             test/Slic3r/App/Plater/SurfaceMesh.cpp
+            test/Slic3r/App/Plater/MeshErrorsNotificationTests.cpp
+            test/Slic3r/App/Plater/MeshErrorsOverlayTests.cpp
 
             test/Slic3r/App/PresetUpdater/PresetUpdaterControllerStateTests.cpp
             test/Slic3r/App/PresetUpdater/PresetUpdaterControllerTests.cpp
@@ -1657,6 +1665,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Scene/SceneInteractorTests.cpp
             test/Slic3r/Biz/SlaPointsOperationsTests.cpp
             test/Slic3r/Biz/Scene/VirtualBedPreviewTests.cpp
+            test/Slic3r/Biz/Scene/MeshErrorsTests.cpp
             test/Slic3r/Biz/ObjectList/ObjectListSelectionTests.cpp
             test/Slic3r/Biz/FileDownloader/FileDownloaderJobTests.cpp
             test/Slic3r/Biz/ObservableListSortFilterTests.cpp
@@ -1742,6 +1751,10 @@ if(SLIC3R_BUILD_TESTS)
     target_include_directories(slic3r-shared-tests PRIVATE test src)
 
     target_link_libraries(slic3r-shared-tests PRIVATE slic3r-shared slic3r-test-utils slic3r-app-yoga-test-utils Catch2::Catch2)
+
+    if (SLIC3R_ENABLE_WIN10_MESH_REPAIR)
+        target_compile_definitions(slic3r-shared-tests PRIVATE SLIC3R_ENABLE_WIN10_MESH_REPAIR=$<BOOL:${SLIC3R_ENABLE_WIN10_MESH_REPAIR}>)
+    endif()
 
     if (SLIC3R_ENABLE_FORMAT_STEP)
         add_dependencies(slic3r-shared-tests OCCTWrapper)

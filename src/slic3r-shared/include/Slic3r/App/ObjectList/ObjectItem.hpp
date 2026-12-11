@@ -25,6 +25,7 @@ struct ElementRef;
 namespace Slic3r::App {
 
 namespace Yoga {
+class Icon;
 class Text;
 class InputTextField;
 } // namespace Yoga
@@ -41,6 +42,11 @@ public:
 
     void set_name(const std::string& name);
     void set_printable(bool printable);
+    /**
+     * @brief Tints the object icon by the error color if errors remain in the mesh of any of
+     * its volumes.
+     */
+    void set_has_remaining_mesh_errors(bool has_remaining_mesh_errors);
     void set_callbacks(
         Biz::ProjectInteractor& project_interactor,
         ContextMenuRequester& context_menu_requester,
@@ -68,6 +74,7 @@ private:
     void update_printable_visibility();
     void finish_renaming();
 
+    Yoga::Icon* m_icon{nullptr};
     Yoga::Text* m_name{nullptr};
     Yoga::InputTextField* m_name_editing{nullptr};
     ActionButton* m_printable_button{nullptr};

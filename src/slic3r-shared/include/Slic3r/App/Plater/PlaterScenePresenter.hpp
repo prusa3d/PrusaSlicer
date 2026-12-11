@@ -243,6 +243,11 @@ private:
      */
     void refresh_volume_nodes(Domain::SelectionId project_id, const Domain::ElementRefs* volumes);
 
+    /**
+     * @brief Shows the open edges of the volumes in whose meshes errors remain.
+     */
+    void update_mesh_errors_overlay(Domain::SelectionId project_id);
+
     void clear_orphan_volumes_from_managers(Domain::SelectionId project_id);
     void clear_orphan_mm_painted_geometry(Domain::SelectionId project_id);
 

@@ -1482,6 +1482,10 @@ void ProjectInteractor::load_models_to_project(
                 l->on_geometry_only_imported();
             });
         }
+        invoke_listeners<IProjectsChangedListener>(
+            [project_id, &import_result](IProjectsChangedListener* l)
+            { l->on_models_imported(project_id, import_result.instances); }
+        );
         return FileOpen::FileLoadResult::Loaded;
     }};
 
@@ -1516,10 +1520,16 @@ void ProjectInteractor::load_volumes_to_selected_object(
             );
             return FileOpen::FileLoadResult::Failed;
         }
-        FileLoadingLogic::add_imported_volumes_to_selected_object(
-            std::move(data),
-            volume_type,
-            scene_interactor()
+        const Domain::ElementRefs volumes{
+            FileLoadingLogic::add_imported_volumes_to_selected_object(
+                std::move(data),
+                volume_type,
+                scene_interactor()
+            )
+        };
+        invoke_listeners<IProjectsChangedListener>(
+            [project_id, &volumes](IProjectsChangedListener* l)
+            { l->on_volumes_imported(project_id, volumes); }
         );
         return FileOpen::FileLoadResult::Loaded;
     }};
