@@ -37,20 +37,6 @@ using PartiallyParsedMaterialConfigs = std::map<std::string, MaterialConfig>;
 using Slic3r::Domain::Preset::Address;
 using Slic3r::Domain::Preset::to_address;
 
-uint8_t address_from_legacy_public(uint8_t address)
-{
-    ASSERT(address > 0);
-    return address - 1;
-}
-
-Address address_from_legacy_public(const Address& address)
-{
-    Address ret;
-    for (const auto component : address)
-        ret.push_back(address_from_legacy_public(component));
-    return ret;
-}
-
 std::string to_string(const Address& v)
 {
     return fmt::to_string(
@@ -231,7 +217,6 @@ void tools_to_json(
 {
     for (size_t i = 0, n = tools.size(); i < n; ++i) {
         ordered_json ji = tools[i];
-        // shift by +1
         j[std::to_string(i)] = ji;
     }
 
@@ -248,7 +233,6 @@ void tools_to_json(
         MaterialConfig mat = v;
 
         Biz::Config::remove_structurize_features(mat.features);
-        // shift by +1
         std::string key = to_string(k);
         if (!j.contains(key)) {
             j[key] = ordered_json{};
@@ -677,9 +661,6 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
     HwToolConfigs& tools = result.tools;
     tools.resize(*tool_count);
 
-    const bool legacy_public_address_used =
-        tools_result->tools.contains("1") && !tools_result->tools.contains("0");
-
     for (const auto& [key, value] : tools_result->tools) {
         const auto address{to_address(key)};
         if (!address) {
@@ -694,17 +675,7 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
                 address->size()
             )};
         }
-        auto slicer_address = address->at(0);
-        if (legacy_public_address_used) {
-            if (slicer_address == 0) {
-                return tl::unexpected{fmt::format(
-                    "Invalid address \"{}\" for tools, the addresses are counted from 1",
-                    key
-                )};
-            }
-            // shift address by -1
-            slicer_address = address_from_legacy_public(slicer_address);
-        }
+        const auto slicer_address = address->at(0);
         if (slicer_address >= tools.size()) {
             return tl::unexpected{fmt::format(
                 "Invalid address \"{}\" for tools, there are only {} tools",
@@ -734,18 +705,7 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
                 "Address could not be parsed from '" + key + "': " + address.error()
             };
         }
-        auto slicer_address = *address;
-        if (legacy_public_address_used) {
-            if (std::ranges::find(slicer_address, 0) != slicer_address.end()) {
-                return tl::unexpected{fmt::format(
-                    "Invalid address \"{}\" for materials, the addresses are counted from 1",
-                    key
-                )};
-            }
-            // shift address by -1
-            slicer_address = address_from_legacy_public(slicer_address);
-        }
-        materials.insert({slicer_address, value});
+        materials.insert({*address, value});
     }
 
     const auto sheet{parse<HwSheetConfig>(json.at("sheet"))};

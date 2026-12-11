@@ -142,13 +142,7 @@ TEST_CASE("HwPrinterConfig json with invalid tools is rejected", "[config]")
         tools.erase("1");
     }
 
-    SECTION("Zero tool address, when the addresses are counted from 1")
-    {
-        tools["00"] = tools["0"];
-        tools.erase("0");
-    }
-
-    SECTION("Zero material address, when the addresses are counted from 1")
+    SECTION("Tools counted from 1")
     {
         tools["2"] = tools["0"];
         tools.erase("0");
