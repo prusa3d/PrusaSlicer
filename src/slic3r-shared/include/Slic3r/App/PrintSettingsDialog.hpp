@@ -109,6 +109,8 @@ private:
     void on_about_to_close() override;
 
     void update_dirty_state();
+    /** @brief Shows the remove button only if a user print preset is selected. */
+    void update_remove_button_visibility();
     /**
      * @brief Shows the extruder pages for FFF printers only.
      * @note If an extruder page is shown when they get hidden, the first category page is
@@ -127,6 +129,7 @@ private:
     Yoga::Item* m_footer{nullptr};
     Yoga::LayoutButton* m_revert_button{nullptr};
     Yoga::LayoutButton* m_save_button{nullptr};
+    Yoga::LayoutButton* m_remove_button{nullptr};
     PageListView* m_category_page_list_view{nullptr};
     Yoga::Text* m_extruders_label{nullptr};
     PageListView* m_extruder_page_list_view{nullptr};

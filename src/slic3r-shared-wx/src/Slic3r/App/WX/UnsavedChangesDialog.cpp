@@ -42,7 +42,8 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
     const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
     const Biz::Preset::PresetInteractor& preset_interactor,
-    bool new_printer_has_multiple_extruders
+    bool new_printer_has_multiple_extruders,
+    Mode mode
 ) :
     wxDialog(
         wxTheApp->GetTopWindow(),
@@ -50,7 +51,9 @@ UnsavedChangesDialog::UnsavedChangesDialog(
         from_u8(dialog_name),
         wxDefaultPosition,
         wxDefaultSize,
-        wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER
+        mode == Mode::DecisionRequired ?
+            (wxDEFAULT_DIALOG_STYLE & ~wxCLOSE_BOX) | wxRESIZE_BORDER :
+            wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER
     ),
     m_config_original(config_original),
     m_config_selected(config_selected),
@@ -58,8 +61,24 @@ UnsavedChangesDialog::UnsavedChangesDialog(
     m_preset_names(preset_names),
     m_preset_names_new(preset_names_new),
     m_preset_interactor(preset_interactor),
-    m_new_printer_has_multiple_extruders(new_printer_has_multiple_extruders)
+    m_new_printer_has_multiple_extruders(new_printer_has_multiple_extruders),
+    m_mode(mode)
 {
+    if (m_mode == Mode::DecisionRequired) {
+        // Neither Esc nor the window manager (e.g. Alt+F4) may cancel the dialog.
+        SetEscapeId(wxID_NONE);
+        Bind(
+            wxEVT_CLOSE_WINDOW,
+            [](wxCloseEvent& event)
+            {
+                if (event.CanVeto())
+                    event.Veto();
+                else
+                    event.Skip();
+            }
+        );
+    }
+
     if (std::get_if<Domain::ConfigPackFDM>(&m_config_original) == nullptr) {
         m_printer_technology = Domain::PrinterTechnology::SLA;
     }
@@ -219,18 +238,22 @@ void UnsavedChangesDialog::add_buttons(wxBoxSizer* buttons)
 
     add_btn(&m_discard_btn, "exit", Biz::Preset::PresetDiffOperation::Discard, _L("Discard"));
 
-    // "Save" button
-    add_btn(
-        &m_save_btn,
-        "save",
-        Biz::Preset::PresetDiffOperation::Save,
-        _L("Save"),
-        [this]() { return m_tree->has_selection(); }
-    );
-    m_save_btn->Enable(false); // Temporary: until save functionality is implemented
+    if (m_mode == Mode::Full) {
+        // "Save" button
+        add_btn(
+            &m_save_btn,
+            "save",
+            Biz::Preset::PresetDiffOperation::Save,
+            _L("Save"),
+            [this]() { return m_tree->has_selection(); }
+        );
+        m_save_btn->Enable(false); // Temporary: until save functionality is implemented
+    }
 
-    wxButton* cancel_btn;
-    add_btn(&cancel_btn, "cross", Biz::Preset::PresetDiffOperation::Undef, _L("Cancel"));
+    if (m_mode != Mode::DecisionRequired) {
+        wxButton* cancel_btn;
+        add_btn(&cancel_btn, "cross", Biz::Preset::PresetDiffOperation::Undef, _L("Cancel"));
+    }
 }
 
 void UnsavedChangesDialog::compare()

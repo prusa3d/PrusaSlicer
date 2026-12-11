@@ -323,6 +323,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/SidebarStackLayout.cpp
         include/Slic3r/App/CurrentPresetLabel.hpp
         src/Slic3r/App/CurrentPresetLabel.cpp
+        include/Slic3r/App/UserPresetRemoval.hpp
+        src/Slic3r/App/UserPresetRemoval.cpp
         include/Slic3r/App/IConfigNavigable.hpp
         include/Slic3r/App/PrintMetadataSettings.hpp
         src/Slic3r/App/PrintMetadataSettings.cpp
@@ -803,6 +805,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Preset/PresetInteractorConfigContainerContext.cpp
         include/Slic3r/Biz/Preset/PresetSelectionCheck.hpp
         src/Slic3r/Biz/Preset/PresetSelectionCheck.cpp
+        include/Slic3r/Biz/Preset/PresetSelectionConfig.hpp
+        src/Slic3r/Biz/Preset/PresetSelectionConfig.cpp
         include/Slic3r/Biz/Preset/PrinterPresetSelector.hpp
         src/Slic3r/Biz/Preset/PrinterPresetSelector.cpp
         include/Slic3r/Biz/Preset/IPrinterPresetSelectorListener.hpp

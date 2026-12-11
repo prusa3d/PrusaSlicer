@@ -7,6 +7,7 @@
 
 #include "Slic3r/App/Config/CategoryUtils.hpp"
 #include "Slic3r/App/Navigator.hpp"
+#include "Slic3r/App/UserPresetRemoval.hpp"
 #include <Slic3r/App/AppServices.hpp>
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
@@ -243,6 +244,20 @@ PrintSettingsDialog::PrintSettingsDialog(
         m_project_interactor.preset_interactor().save_user_tool_print_presets();
     };
 
+    // Only the print preset is removable, tool print presets are not.
+    m_remove_button = AbstractSettingsDialog::add_footer_button(m_footer, _u8L("Remove preset"));
+    m_remove_button->set_tooltip(_u8L("Remove print preset"));
+    m_remove_button->callbacks().action = [this]
+    {
+        remove_user_preset_with_confirmation(
+            m_navigator,
+            m_project_interactor.preset_interactor(),
+            Domain::Preset::PresetKind::FdmPrint,
+            0
+        );
+    };
+    m_remove_button->set_visible(false);
+
     if (m_category_page_list_view->list_item_count()) {
         m_category_page_list_view->item_at(0)->set_checked(true);
     }
@@ -292,6 +307,14 @@ void PrintSettingsDialog::update_dirty_state()
                                      ->is_dirty());
 
     m_dirty_tool_print_categorizer->invalidate();
+}
+
+void PrintSettingsDialog::update_remove_button_visibility()
+{
+    m_remove_button->set_visible(m_project_interactor.preset_interactor().is_user_preset_selected(
+        Domain::Preset::PresetKind::FdmPrint,
+        0
+    ));
 }
 
 void PrintSettingsDialog::update_extruders_visibility()
@@ -349,6 +372,9 @@ void PrintSettingsDialog::on_preset_selection_changed(
     {
         update_dirty_state();
     }
+    if (type == Biz::Preset::PresetItemType::PrintPreset) {
+        update_remove_button_visibility();
+    }
     if (type == Biz::Preset::PresetItemType::PrinterPreset) {
         update_extruders_visibility();
     }
@@ -362,6 +388,7 @@ void PrintSettingsDialog::on_config_container_selection_changed(
     if (m_project_interactor.selected_project_id() == project_id
         && m_project_interactor.selected_config_container_id() == config_container_id)
     {
+        update_remove_button_visibility();
         update_extruders_visibility();
     }
 }
@@ -403,6 +430,7 @@ void PrintSettingsDialog::on_preset_value_changed(
 void PrintSettingsDialog::on_preset_bundles_reloaded()
 {
     update_dirty_state();
+    update_remove_button_visibility();
     update_extruders_visibility();
     ASSERT(m_tool_print_transformer->size() > 1);
     m_tool_print_transformer->on_updated({0, m_tool_print_transformer->size()-1});
