@@ -439,7 +439,7 @@ int ComboBox::wheel_index(int step) const
 
 bool ComboBox::item_enabled(int index) const
 {
-    return !m_item_factory || m_item_factory(index)->enabled();
+    return !m_item_factory || m_item_factory(index, false)->enabled();
 }
 
 bool ComboBox::overridden() const
@@ -480,7 +480,8 @@ void ComboBox::rebuild_list()
         item->set_content_align_items(YGAlignCenter);
         item->set_background_color(Platform::Color::ButtonTransparent);
         item->set_background_color_checked(Platform::Color::Button);
-        ItemPtr content = m_item_factory ? m_item_factory(index) : make_text_item(m_items[index]);
+        ItemPtr content =
+            m_item_factory ? m_item_factory(index, false) : make_text_item(m_items[index]);
         item->set_enabled(content->enabled());
         item->append(std::move(content));
         item->callbacks().action = [this, index]() { select(index); };
@@ -541,7 +542,7 @@ void ComboBox::update_main_item()
     const bool has_current =
         m_current_index >= 0 && m_current_index < static_cast<int>(m_items.size());
     if (m_item_factory && !overridden() && has_current) {
-        ItemPtr item   = m_item_factory(m_current_index);
+        ItemPtr item   = m_item_factory(m_current_index, true);
         m_factory_item = item.get();
         m_main_content->append(std::move(item));
     }

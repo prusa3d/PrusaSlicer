@@ -115,21 +115,30 @@ ConnectMatch material_match(
     return to_match(type.item && type.item->get<std::string>() == loaded.type);
 }
 
+std::string reported_nozzle(const PhysicalPrinterConfig* printer, size_t tool_index)
+{
+    if (printer == nullptr
+        || !is_connect_printer(*printer)
+        || has_unresolved_model(*printer)
+        || tool_index >= printer->hw_config->tools.size())
+    {
+        return {};
+    }
+    return printer->hw_config->tools[tool_index].id;
+}
+
 ConnectMatch nozzle_match(
     const PhysicalPrinterConfig* printer,
     const Domain::Preset::SelectedPreset& preset,
     size_t tool_index
 )
 {
-    if (printer == nullptr || !is_connect_printer(*printer) || has_unresolved_model(*printer)) {
+    const std::string reported = reported_nozzle(printer, tool_index);
+    const auto& tools          = preset.hw_config.tools;
+    if (reported.empty() || tool_index >= tools.size()) {
         return ConnectMatch::None;
     }
-    const auto& printer_tools = printer->hw_config->tools;
-    const auto& tools         = preset.hw_config.tools;
-    if (tool_index >= printer_tools.size() || tool_index >= tools.size()) {
-        return ConnectMatch::None;
-    }
-    return to_match(printer_tools[tool_index].id == tools[tool_index].id);
+    return to_match(reported == tools[tool_index].id);
 }
 
 bool has_unresolved_model(const PhysicalPrinterConfig& printer)
@@ -141,7 +150,8 @@ bool has_unresolved_model(const PhysicalPrinterConfig& printer)
 
 bool is_physical_printer_compatible(
     const PhysicalPrinterConfig& physical_config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    bool compare_tools
 )
 {
     if (!physical_config.hw_config.has_value()) {
@@ -152,13 +162,14 @@ bool is_physical_printer_compatible(
     return phy_hw_config.technology == hw_config.technology
         && phy_hw_config.model == hw_config.model
         && phy_hw_config.tool_count == hw_config.tool_count
-        && std::ranges::equal(
-               phy_hw_config.tools,
-               hw_config.tools,
-               {},
-               &Domain::Preset::HwToolConfig::id,
-               &Domain::Preset::HwToolConfig::id
-        );
+        && (!compare_tools
+            || std::ranges::equal(
+                phy_hw_config.tools,
+                hw_config.tools,
+                {},
+                &Domain::Preset::HwToolConfig::id,
+                &Domain::Preset::HwToolConfig::id
+            ));
 }
 
 } // namespace Slic3r::Biz::PhysicalPrinter

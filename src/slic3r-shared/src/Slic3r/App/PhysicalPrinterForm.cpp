@@ -132,16 +132,11 @@ void PhysicalPrinterForm::set_printer_config(
     const Biz::PhysicalPrinter::PhysicalPrinterConfig& config
 )
 {
-    m_config = config;
+    m_printer = config;
+    m_config  = m_physical_printer_interactor.with_selected_nozzles(config);
 
     clear_test_status();
     update_test_button_state();
-
-    if (!std::holds_alternative<FileSystemExport>(config.payload)
-        && !std::holds_alternative<PrinterUpload>(config.payload))
-    {
-        return;
-    }
 
     m_loading = true;
 
@@ -186,11 +181,20 @@ void PhysicalPrinterForm::set_printer_config(
     update_field_visibility();
     update_test_button_state();
     validate_hw_config();
+    update_reported_nozzles();
 }
 
 void PhysicalPrinterForm::on_list_selection_changed(Domain::SelectionId new_selection)
 {
     validate_hw_config();
+    update_reported_nozzles();
+}
+
+void PhysicalPrinterForm::update_reported_nozzles()
+{
+    for (size_t i = 0; i < m_nozzle_list_view->list_item_count(); ++i) {
+        m_nozzle_list_view->item_at(i)->set_reported_nozzle(reported_nozzle(&m_printer, i));
+    }
 }
 
 PhysicalPrinterForm::Callbacks& PhysicalPrinterForm::callbacks()
@@ -634,6 +638,7 @@ void PhysicalPrinterForm::update_field_visibility()
     const Domain::PrintHostAuthType auth = current_auth_type();
 
     const bool is_local     = std::holds_alternative<FileSystemExport>(m_config.payload);
+    const bool is_upload    = std::holds_alternative<PrinterUpload>(m_config.payload);
     const bool show_api_key = auth == Domain::PrintHostAuthType::ApiKey;
     const bool show_digest  = auth == Domain::PrintHostAuthType::Digest;
     const bool is_fff       = m_config.hw_config.has_value()
@@ -644,12 +649,13 @@ void PhysicalPrinterForm::update_field_visibility()
     m_nozzles_label->set_visible(is_fff);
     m_nozzle_list_view->set_visible(is_fff);
 
-    m_connection_box->set_visible(!is_local);
+    m_name->set_enabled(!is_connect_printer(m_config));
+    m_connection_box->set_visible(is_upload);
     m_api_key_group->set_visible(show_api_key);
     m_user_group->set_visible(show_digest);
     m_password_group->set_visible(show_digest);
     m_add_connection_button->set_visible(is_local);
-    m_test_button->set_visible(!is_local);
+    m_test_button->set_visible(is_upload);
     m_port_group->set_visible(m_host_type->current_index() == Domain::Repetier - 1);
 }
 

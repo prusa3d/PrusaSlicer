@@ -346,7 +346,8 @@ void SidebarBed::update_printer_button()
     m_logical_printer_button->set_printer_name(selected_printer_name);
     m_logical_printer_button->set_visible_cog(
         !physical_printer
-        || (!physical_printer->is_runtime && !Biz::PhysicalPrinter::is_connect_printer(*physical_printer))
+        || (!physical_printer->is_runtime
+            && !Biz::PhysicalPrinter::has_unresolved_model(*physical_printer))
     );
     const auto* connect_upload = physical_printer
         ? std::get_if<Biz::PhysicalPrinter::ConnectUpload>(&physical_printer->payload)

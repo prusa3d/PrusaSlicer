@@ -287,7 +287,7 @@ TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: mouse wheel skips items with d
 {
     ComboBox* combo = make_combo(*this, {"alpha", "beta", "gamma", "delta"});
     combo->set_item_factory(
-        [&](int index) -> ItemPtr
+        [&](int index, bool) -> ItemPtr
         {
             auto item = std::make_unique<Text>(combo->items()[index]);
             item->set_enabled(index == 0 || index == 2);
@@ -741,7 +741,7 @@ TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: item factory builds the list a
     ComboBox* combo = make_combo(*this, {"alpha", "beta", "gamma"});
     std::map<int, const Item*> built;
     combo->set_item_factory(
-        [&](int index) -> ItemPtr
+        [&](int index, bool) -> ItemPtr
         {
             auto item    = std::make_unique<Text>(combo->items()[index]);
             built[index] = item.get();
@@ -762,12 +762,31 @@ TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: item factory builds the list a
     REQUIRE(is_inside(built.at(1), combo));
 }
 
+TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: item factory is told which item is the main one")
+{
+    ComboBox* combo = make_combo(*this, {"alpha", "beta"});
+    std::vector<std::pair<int, bool>> built;
+    combo->set_item_factory(
+        [&](int index, bool main_item) -> ItemPtr
+        {
+            built.emplace_back(index, main_item);
+            return std::make_unique<Text>(combo->items()[index]);
+        }
+    );
+    REQUIRE(built == std::vector<std::pair<int, bool>>{{0, true}});
+
+    built.clear();
+    render();
+    open_combo(*this, combo);
+    REQUIRE(built == std::vector<std::pair<int, bool>>{{0, false}, {1, false}});
+}
+
 TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: item factory is not called without items")
 {
     ComboBox* combo = make_combo(*this);
     int built       = 0;
     combo->set_item_factory(
-        [&](int) -> ItemPtr
+        [&](int, bool) -> ItemPtr
         {
             ++built;
             return std::make_unique<Item>();
@@ -782,7 +801,7 @@ TEST_CASE_METHOD(YogaComponentFixture, "ComboBox: list item with disabled conten
 {
     ComboBox* combo = make_combo(*this, {"alpha", "beta", "gamma"});
     combo->set_item_factory(
-        [&](int index) -> ItemPtr
+        [&](int index, bool) -> ItemPtr
         {
             auto item = std::make_unique<Text>(combo->items()[index]);
             item->set_enabled(index != 1);

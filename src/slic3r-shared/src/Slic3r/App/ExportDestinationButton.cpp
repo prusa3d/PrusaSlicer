@@ -69,7 +69,7 @@ ExportDestinationButton::ExportDestinationButton(
     m_interactor(interactor)
 {
     set_wheel_enabled(false);
-    set_item_factory([this](int index) { return make_entry(index); });
+    set_item_factory([this](int index, bool) { return make_entry(index); });
     callbacks().selection_changed = [this](int index)
     { m_interactor.select(ALL_EXPORT_DESTINATIONS[index]); };
     refresh();

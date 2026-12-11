@@ -59,6 +59,7 @@ private:
     void commit_edits();
     Biz::PhysicalPrinter::PhysicalPrinterConfig edited_config(bool update_hw_config = false) const;
     void validate_hw_config();
+    void update_reported_nozzles();
     void update_field_visibility();
     void update_test_button_state();
     void update_save_button_state();
@@ -89,6 +90,8 @@ private:
     Biz::UnsharedPointer<Biz::Preset::SheetConfigItemObservableList> m_sheet_observable_list;
     Biz::UnsharedPointer<Biz::Preset::ToolConfigItemCompoundObservableList> m_tool_observable_list;
 
+    /// The printer as given, a Connect printer with the nozzles it reports.
+    Biz::PhysicalPrinter::PhysicalPrinterConfig m_printer;
     Biz::PhysicalPrinter::PhysicalPrinterConfig m_config;
     Callbacks m_callbacks;
 

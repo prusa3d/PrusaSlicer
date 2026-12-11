@@ -31,7 +31,7 @@ public:
         std::function<void(int index)> selection_changed{nullptr};
     };
 
-    using ItemFactory = std::function<ItemPtr(int index)>;
+    using ItemFactory = std::function<ItemPtr(int index, bool main_item)>;
 
     explicit ComboBox(const std::string& name = {});
     ComboBox(std::initializer_list<std::string> items = {}, const std::string& name = {});
@@ -68,8 +68,8 @@ public:
     void set_item_numbers(std::vector<double> numbers);
 
     /// @brief Builds the content of the list item at index; the main item shows the content of
-    /// the current index. Without a factory the items are shown as text. A list item with
-    /// disabled content cannot be picked.
+    /// the current index, built with main_item set. Without a factory the items are shown as
+    /// text. A list item with disabled content cannot be picked.
     void set_item_factory(ItemFactory item_factory);
     /// @brief Replaces the content of the main item (e.g. "Mixed"); nullptr restores it.
     void set_override_item(ItemPtr item);

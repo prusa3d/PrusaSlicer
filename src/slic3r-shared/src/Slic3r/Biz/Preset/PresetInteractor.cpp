@@ -1626,6 +1626,9 @@ std::optional<std::string> PresetInteractor::find_external_printer_config(
         const auto& hw_config = hw_config_pair.first.get();
         if (!(printer.model == hw_config.model && printer.tool_count == hw_config.tool_count))
             return false;
+        if (!printer.sheet.id.empty() && printer.sheet.id != hw_config.sheet.id) {
+            return false;
+        }
         for (size_t i = 0; i < hw_config.tool_count; i++) {
             if (printer.tools.at(i).id != hw_config.tools.at(i).id) {
                 return false;

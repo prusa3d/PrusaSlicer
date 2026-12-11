@@ -87,7 +87,9 @@ ColorDropdown::ColorDropdown(
     );
     m_project_interactor.extruder_interactor().add_listener<IVirtualExtrudersChangedListener>(this);
 
-    set_item_factory([this](int index) { return make_entry(static_cast<std::size_t>(index)); });
+    set_item_factory(
+        [this](int index, bool) { return make_entry(static_cast<std::size_t>(index)); }
+    );
     callbacks().selection_changed = [this](int index)
     {
         m_current_index = static_cast<std::size_t>(index);

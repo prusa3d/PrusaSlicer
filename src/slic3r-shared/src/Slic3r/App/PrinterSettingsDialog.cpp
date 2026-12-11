@@ -92,8 +92,8 @@ void PrinterSettingsDialog::select_page_settings(
     const PhysicalPrinter::PhysicalPrinterConfig& printer
 )
 {
-    // Runtime printers are not configurable
-    if (printer.is_runtime) {
+    // Runtime printers and Connect printers of an unknown model are not configurable
+    if (printer.is_runtime || PhysicalPrinter::has_unresolved_model(printer)) {
         return;
     }
     m_physical_printer_form->set_printer_config(printer);

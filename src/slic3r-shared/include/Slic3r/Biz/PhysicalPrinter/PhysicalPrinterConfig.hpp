@@ -154,6 +154,10 @@ ConnectMatch material_match(
     size_t slot_index
 );
 
+/// @return Id of the nozzle the printer reports for the tool, empty for other than Connect
+/// printers.
+std::string reported_nozzle(const PhysicalPrinterConfig* printer, size_t tool_index);
+
 /// @brief Compares the nozzle selected for the tool with the one the printer reports.
 ConnectMatch nozzle_match(
     const PhysicalPrinterConfig* printer,
@@ -167,9 +171,11 @@ bool has_unresolved_model(const PhysicalPrinterConfig& printer);
 
 std::string physical_printer_type_to_string(const PhysicalPrinterConfig& data);
 
+/// @param compare_tools False to accept a printer that differs only in nozzles.
 bool is_physical_printer_compatible(
     const PhysicalPrinterConfig& physical_config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    bool compare_tools = true
 );
 
 } // namespace Slic3r::Biz::PhysicalPrinter

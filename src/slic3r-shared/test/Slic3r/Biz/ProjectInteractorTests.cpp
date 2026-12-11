@@ -11,6 +11,7 @@
 #include "Slic3r/Biz/SecretStoreDummy.hpp"
 #include "Slic3r/Biz/AppInstance/AppInstanceMessageHandlerFactory.hpp"
 #include "Slic3r/Biz/Connect/ConnectMessageHandler.hpp"
+#include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 #include "Slic3r/Biz/Preset/PrinterPresetSelector.hpp"
 #include "Slic3r/Biz/JsonValueJson.hpp"
 #include "Slic3r/Biz/Network/MockHttp.hpp"
@@ -364,6 +365,17 @@ struct PhysicalPrinterFromProjectFixture : public ProjectInteractorFixture
         return stored_uuids.back();
     }
 
+    Slic3r::Domain::Preset::HwSheetConfig other_sheet()
+    {
+        const Slic3r::Domain::Preset::HwPrinterConfig& hw_config = current_hw_config();
+        const auto items = project_interactor->preset_interactor().get_sheet_items(hw_config);
+        REQUIRE(items.sheet_defs.size() > 1);
+        return Slic3r::Biz::Preset::from_def(
+            workbench.preset_bundle().vendor_bundles.at(hw_config.vendor_id).vendor_data,
+            items.sheet_defs[items.selected_sheet == 0 ? 1 : 0]
+        );
+    }
+
     fs::path store_selected_project()
     {
         const fs::path path = temp_dir / fs::unique_path("project-%%%%-%%%%.3mf");
@@ -582,6 +594,22 @@ TEST_CASE_METHOD(
     CHECK(current_hw_config().name == hw_config_name);
 }
 
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "Picked physical printer gives its sheet to the config container",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const Slic3r::Domain::Preset::HwSheetConfig sheet = other_sheet();
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config = current_hw_config();
+    hw_config.sheet                                   = sheet;
+
+    create_stored_printer("Local printer", hw_config);
+
+    CHECK(selected_config_container().selected_preset().hw_config.sheet.id == sheet.id);
+    CHECK(current_hw_config().sheet.id == sheet.id);
+}
+
 namespace {
 
 struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
@@ -611,6 +639,13 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
 
     ~ConnectSelectPrinterFixture()
     {
+        Slic3r::Biz::PhysicalPrinter::PhysicalPrinterStorage storage;
+        for (const nlohmann::json& printer : printer_list["printers"]) {
+            const std::string uuid = printer["uuid"].get<std::string>();
+            if (storage.all_printers().contains(uuid)) {
+                storage.remove_one(uuid);
+            }
+        }
         physical_printers()
             .printer_preset_selector()
             .remove_listener<Slic3r::Biz::Preset::IPrinterPresetSelectorListener>(this);
@@ -704,6 +739,22 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
         return nullptr;
     }
 
+    const Slic3r::Domain::Preset::HwPrinterConfig* find_other_model_config()
+    {
+        const auto& items = project_interactor->preset_interactor().printer_configs().items();
+        for (size_t i = 0, n = items.size(); i < n; ++i) {
+            const auto& hw_config =
+                workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+            if (hw_config.technology == current_hw_config().technology
+                && !(hw_config.model == current_hw_config().model)
+                && hw_config.feeders.empty())
+            {
+                return &hw_config;
+            }
+        }
+        return nullptr;
+    }
+
     const Slic3r::Domain::Preset::HwPrinterConfig* find_config_without_printer_presets()
     {
         auto& preset_interactor = project_interactor->preset_interactor();
@@ -732,6 +783,11 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
             return values.empty() ? std::string{} : values.front();
         }
         return value->holds_alternative<std::string>() ? value->get<std::string>() : std::string{};
+    }
+
+    PhysicalPrinterConfig selected_printer()
+    {
+        return *physical_printers().selected_physical_printer_data();
     }
 
     nlohmann::json& connect_tool(size_t tool_index)
@@ -1025,6 +1081,120 @@ TEST_CASE_METHOD(
     refetch_connect_printers([&] { return nozzle_match(0) == ConnectMatch::Mismatch; });
 
     CHECK(nozzle_match(0) == ConnectMatch::Mismatch);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Saved Connect printer changes the nozzle of the current config container only",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* other = find_other_tool_config();
+    REQUIRE(other != nullptr);
+    const std::string other_tool_id    = other->tools.at(0).id;
+    const std::string reported_tool_id = current_hw_config().tools.at(0).id;
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {"UNKNOWN_FILAMENT"});
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+    const SelectionId first_container = project_interactor->selected_config_container_id();
+
+    project_interactor->add_config_container();
+    REQUIRE(physical_printers().select_uuid(uuid));
+    REQUIRE(current_hw_config().tools.at(0).id == reported_tool_id);
+    auto& preset_interactor = project_interactor->preset_interactor();
+    CHECK(preset_interactor.get_tool_items(*selected_printer().hw_config).tool_defs.size() > 1);
+    CHECK(preset_interactor.get_sheet_items(*selected_printer().hw_config).sheet_defs.size() > 1);
+    const size_t warning_count = warnings.size();
+
+    PhysicalPrinterConfig edited  = selected_printer();
+    edited.hw_config->tools.at(0) = other->tools.at(0);
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+
+    CHECK(physical_printers().selected_uuid() == uuid);
+    CHECK(selected_config_container().physical_printer_selection().uuid == uuid);
+    CHECK(current_hw_config().tools.at(0).id == other_tool_id);
+    CHECK(selected_printer().hw_config->tools.at(0).id == reported_tool_id);
+    CHECK(nozzle_match(0) == ConnectMatch::Mismatch);
+    CHECK(
+        physical_printers().with_selected_nozzles(selected_printer()).hw_config->tools.at(0).id
+        == other_tool_id
+    );
+    CHECK_FALSE(is_physical_printer_compatible(selected_printer(), current_hw_config()));
+    CHECK(is_physical_printer_compatible(selected_printer(), current_hw_config(), false));
+    CHECK(warnings.size() == warning_count);
+
+    project_interactor->select_config_container(first_container);
+    CHECK(current_hw_config().tools.at(0).id == reported_tool_id);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Sheet saved for a Connect printer is kept and reaches the config container",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwSheetConfig sheet = other_sheet();
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    PhysicalPrinterConfig edited = selected_printer();
+    REQUIRE(edited.hw_config->sheet.id != sheet.id);
+    edited.hw_config->sheet = sheet;
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+
+    CHECK(current_hw_config().sheet.id == sheet.id);
+    CHECK(selected_printer().hw_config->sheet.id == sheet.id);
+
+    connect_tool(0)["material_package_instance"]["package"]["material"]["type"] = "PLA";
+    refetch_connect_printers([&] { return loaded_material(0).type == "PLA"; });
+
+    CHECK(selected_printer().hw_config->sheet.id == sheet.id);
+    CHECK(physical_printers().observable_list().size() == 1);
+
+    const PhysicalPrinterStorage storage;
+    REQUIRE(storage.all_printers().contains(uuid));
+    const PhysicalPrinterConfig& stored = storage.all_printers().at(uuid);
+    CHECK(is_connect_printer(stored));
+    CHECK(stored.hw_config->sheet.id == sheet.id);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Sheet saved for a Connect printer is dropped when it reports another model",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const Slic3r::Domain::Preset::HwSheetConfig sheet          = other_sheet();
+    const Slic3r::Domain::Preset::HwPrinterConfig* other_model = find_other_model_config();
+    REQUIRE(other_model != nullptr);
+    REQUIRE(other_model->sheet.id != sheet.id);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    PhysicalPrinterConfig edited = selected_printer();
+    edited.hw_config->sheet      = sheet;
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+    REQUIRE(selected_printer().hw_config->sheet.id == sheet.id);
+
+    printer_list["printers"].clear();
+    add_connect_printer(uuid, *other_model);
+    const auto& printers = physical_printers().observable_list();
+    refetch_connect_printers([&] { return printers.at(0).hw_config->model == other_model->model; });
+
+    REQUIRE(printers.at(0).hw_config->model == other_model->model);
+    CHECK(printers.at(0).hw_config->sheet.id != sheet.id);
 }
 
 TEST_CASE_METHOD(

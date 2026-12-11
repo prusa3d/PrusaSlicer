@@ -404,8 +404,10 @@ void MaterialSettingsButton::update_status_indicators()
 
 void MaterialSettingsButton::update_nozzle_button_state()
 {
+    const auto* printer =
+        m_project_interactor.physical_printer_interactor().selected_physical_printer_data();
     m_nozzle_changeable = m_on_nozzle_clicked
-        && !m_project_interactor.physical_printer_interactor().is_connect_printer_selected();
+        && !(printer != nullptr && Biz::PhysicalPrinter::has_unresolved_model(*printer));
 
     if (m_nozzle_changeable) {
         m_nozzle_btn->set_background_color(Platform::Color::Button);
