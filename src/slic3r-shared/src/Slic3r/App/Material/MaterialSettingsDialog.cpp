@@ -73,7 +73,8 @@ MaterialSettingsDialog::MaterialSettingsDialog(
         );
     };
 
-    add_footer_button(_u8L("Save preset"))->callbacks().action = [&]
+    m_save_button = add_footer_button(_u8L("Save preset"));
+    m_save_button->callbacks().action = [&]
     {
         m_project_interactor.preset_interactor().save_user_preset(
             Domain::Preset::PresetKind::FdmMaterial,
@@ -230,6 +231,7 @@ void MaterialSettingsDialog::update_ui_state(const Domain::ConfigItem* changed_i
         ASSERT(category_page_transformer->size() > 1);
         category_page_transformer->on_updated({0, category_page_transformer->size() - 1});
     }
+    m_save_button->set_enabled(m_project_interactor.preset_interactor().can_save_user_preset());
 }
 
 MaterialSettingsDialog::ConfigTab::ConfigTab(

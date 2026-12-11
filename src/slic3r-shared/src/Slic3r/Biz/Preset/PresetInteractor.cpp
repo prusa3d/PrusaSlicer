@@ -497,6 +497,7 @@ std::vector<std::string> save_preset(
     auto node = IO::transform_for_saving(t, system, item_names_to_omit);
     IO::save_transformed_preset_as_user(node, path.string());
 
+    // TODO: this will fail for legacy loaded hw config/preset
     auto& vendor_bundle = bundle.vendor_bundles.at(vendor_id);
     auto& nodes = vendor_bundle.presets.at(t.kind);
 
@@ -756,6 +757,12 @@ std::string get_selected_printer_id(
 }
 
 } // namespace
+
+bool PresetInteractor::can_save_user_preset() const
+{
+    const auto& vendor_id = selected_printer_preset().hw_config.vendor_id;
+    return m_workbench.preset_bundle().vendor_bundles.contains(vendor_id);
+}
 
 void PresetInteractor::save_user_preset(
     Domain::Preset::PresetKind kind,
@@ -2936,10 +2943,12 @@ PresetInteractor::ToolItems PresetInteractor::get_tool_items(
         SPDLOG_INFO(message);
     });
 #endif // DEBUG_CONDITION_EVAL
-    const auto& tools = hw_config.vendor_id.empty() ? std::map<std::string, Domain::Preset::HwToolConfigDef>{} : (m_workbench.preset_bundle()
-            .vendor_bundles.at(hw_config.vendor_id)
-            .vendor_data.defs.at(hw_config.technology)
-            .tools);
+    const auto& tools             = hw_config.vendor_id.empty() ?
+                    std::map<std::string, Domain::Preset::HwToolConfigDef>{} :
+                    (get_vendor_bundle(m_selected_project_id, hw_config.vendor_id)
+             .first.get()
+             .vendor_data.defs.at(hw_config.technology)
+             .tools);
     HwToolConfigIterator iterator = config_eval.iterate_tools(
         hw_config,
         tools
@@ -2996,8 +3005,7 @@ PresetInteractor::SheetItems PresetInteractor::get_sheet_items(
     HwConfigEvaluator config_eval;
     HwSheetConfigIterator iterator = config_eval.iterate_sheets(
         hw_config,
-        m_workbench.preset_bundle()
-            .vendor_bundles.at(hw_config.vendor_id)
+        get_vendor_bundle(m_selected_project_id, hw_config.vendor_id).first.get()
             .vendor_data.defs.at(hw_config.technology)
             .sheets
     );
@@ -3102,9 +3110,15 @@ std::string PresetInteractor::printer_preset_id_for_hw_config(
 {
     const auto printer_short_name = selected_printer_preset().printer.short_name();
     auto printer_presets = printer_presets_view.items();
+    // get first matching short name
     auto it = std::ranges::find_if(printer_presets, [&printer_short_name](const auto& p) { return p.first.get().short_name() == printer_short_name; });
     if (it == printer_presets.end()) {
+        // get first system preset
         it = std::ranges::find_if(printer_presets, [](const auto& p) { return p.first.get().origin == Domain::Preset::PresetOrigin::System; });
+    }
+    if (it == printer_presets.end()) {
+        // get first any preset
+        it = printer_presets.begin();
     }
     ASSERT (it != printer_presets.end());
     return (*it).first.get().id;
@@ -3448,7 +3462,7 @@ bool PresetInteractor::select_printer_tool_item(size_t tool_index, const std::st
     auto modifier = [&](Domain::Preset::HwPrinterConfig& hw_config)
     {
         const auto& vendor_data =
-            m_workbench.preset_bundle().vendor_bundles.at(hw_config.vendor_id).vendor_data;
+            get_vendor_bundle(m_selected_project_id, hw_config.vendor_id).first.get().vendor_data;
         const auto* tool_def = vendor_data.find_tool_config_def_by_id(id);
         ASSERT(tool_def != nullptr, id);
         hw_config.tools.at(tool_index) = from_def(vendor_data, *tool_def);
@@ -3489,7 +3503,7 @@ bool PresetInteractor::select_printer_sheet(const std::string& id, bool user)
     auto modifier = [&](Domain::Preset::HwPrinterConfig& hw_config)
     {
         const auto& vendor_data =
-            m_workbench.preset_bundle().vendor_bundles.at(hw_config.vendor_id).vendor_data;
+            get_vendor_bundle(m_selected_project_id, hw_config.vendor_id).first.get().vendor_data;
         const auto* sheet_def = vendor_data.find_sheet_config_def_by_id(id);
         ASSERT(sheet_def != nullptr, id);
 
@@ -4540,15 +4554,20 @@ bool update_features(const Domain::Preset::FeatureDefs& defs, Domain::Preset::Fe
 
 tl::expected<bool, std::string> PresetInteractor::migrate_hw_config(
     const Domain::Preset::Bundle& preset_bundle,
-    HwPrinterConfig& hw_config
+    HwPrinterConfig& hw_config,
+    bool missing_bundle_is_error
 )
 {
     const auto vendor_it = preset_bundle.vendor_bundles.find(hw_config.vendor_id);
     if (vendor_it == preset_bundle.vendor_bundles.end()) {
-        return tl::unexpected(
-            // TRN {} is the identifier of the printer vendor, e.g. "PrusaResearch"
-            fmt::format(fmt::runtime(_u8L("Unknown vendor: {}")), hw_config.vendor_id)
-        );
+        if (missing_bundle_is_error) {
+            return tl::unexpected(
+                // TRN {} is the identifier of the printer vendor, e.g. "PrusaResearch"
+                fmt::format(fmt::runtime(_u8L("Unknown vendor: {}")), hw_config.vendor_id)
+            );
+        } else {
+            return false;
+        }
     }
     const auto& vendor_bundle = vendor_it->second;
 
@@ -4635,6 +4654,10 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
     auto& pc              = get_or_create_project_context(project_id);
     auto& runtime_presets = pc.runtime_presets;
 
+    if (!m_workbench.preset_bundle().vendor_bundles.contains(selected_preset.hw_config.vendor_id)) {
+        new_scratch_vendor_bundle_for_config(selected_preset.hw_config, runtime_presets.vendor_bundles);
+    }
+
     bool runtime_presets_evaluation_required = false;
     const auto& preset_bundle = m_workbench.preset_bundle();
 
@@ -4651,7 +4674,7 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
     // 0. Update features according to up-to-date definitions
     auto& hw_config = selected_preset.hw_config;
     auto update_result =
-        migrate_hw_config(preset_bundle, hw_config);
+        migrate_hw_config(preset_bundle, hw_config, false);
     if (!update_result.has_value())
         return tl::unexpected{update_result.error()};
 
@@ -4784,9 +4807,9 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
 
     // 6. Insert evaluated presets to runtime
     if (runtime_presets_evaluation_required) {
-        auto vb_it = preset_bundle.vendor_bundles.find(selected_preset.hw_config.vendor_id);
-        if (vb_it != preset_bundle.vendor_bundles.end()) {
-            const auto& vendor_bundle = vb_it->second;
+        auto [vb_ptr, _] = get_vendor_bundle_unsafe(project_id, selected_preset.hw_config.vendor_id);
+        if (vb_ptr != nullptr && !vb_ptr->presets.empty()) {
+            const auto& vendor_bundle = *vb_ptr;
             PresetEvaluator preset_evaluator{vendor_bundle.presets, vendor_bundle.vendor_data.info};
             try {
                 auto epps             = preset_evaluator.evaluate(selected_preset.hw_config);
@@ -4799,6 +4822,36 @@ tl::expected<void, std::string>  PresetInteractor::load_selected_preset_from_3mf
     }
 
     return {};
+}
+
+void PresetInteractor::load_vendor_bundle_from_3mf(
+    Domain::SelectionId project_id,
+    Domain::Preset::VendorBundles&& vendor_bundles
+)
+{
+    auto& p = get_or_create_project_context(project_id);
+    p.runtime_presets.vendor_bundles = std::move(vendor_bundles);
+}
+
+PresetInteractor::ConstPtrBoolPair<Domain::Preset::VendorBundle> PresetInteractor::
+    get_vendor_bundle_unsafe(Domain::SelectionId project_id, const std::string& vendor_id) const
+{
+    const auto& vendor_bundles = m_workbench.preset_bundle().vendor_bundles;
+    if (auto it = vendor_bundles.find(vendor_id); it != vendor_bundles.end())
+        return {&it->second, false};
+    const auto& p = get_or_fail_project_context(project_id);
+    const auto it = p.runtime_presets.vendor_bundles.find(vendor_id);
+
+    return {it == p.runtime_presets.vendor_bundles.end() ? nullptr : &it->second, true};
+}
+
+PresetInteractor::ConstRefBoolPair<Domain::Preset::VendorBundle> PresetInteractor::
+    get_vendor_bundle(Domain::SelectionId project_id, const std::string& vendor_id) const
+{
+    auto [vendor_bundle, runtime] = get_vendor_bundle_unsafe(project_id, vendor_id);
+
+    ASSERT(vendor_bundle != nullptr, vendor_id);
+    return {std::cref(*vendor_bundle), runtime};
 }
 
 PresetInteractor::ConstPtrBoolPair<Domain::Preset::HwPrinterConfig>

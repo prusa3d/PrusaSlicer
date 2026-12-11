@@ -261,6 +261,8 @@ PrintSettingsDialog::PrintSettingsDialog(
     if (m_category_page_list_view->list_item_count()) {
         m_category_page_list_view->item_at(0)->set_checked(true);
     }
+
+    update_dirty_state();
 }
 
 void PrintSettingsDialog::close_action()
@@ -300,6 +302,7 @@ void PrintSettingsDialog::on_about_to_close()
 
 void PrintSettingsDialog::update_dirty_state()
 {
+    m_save_button->set_enabled(m_project_interactor.preset_interactor().can_save_user_preset());
     m_revert_button->set_visible(m_project_interactor.preset_interactor()
                                      .print_tool_cbi()
                                      .observable_list()

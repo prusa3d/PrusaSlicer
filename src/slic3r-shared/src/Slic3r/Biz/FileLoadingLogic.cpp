@@ -614,7 +614,7 @@ static Loaded3MF load_legacy_project(const std::string& file_path, OptionalPrese
     //
     if (bundle.has_value()) {
         auto result =
-            Preset::IO::load_legacy_preset_metadata(hw_printer, config_pack, bundle->get());
+            Preset::IO::load_legacy_preset_metadata(hw_printer, config_pack, bundle->get(), loaded_3mf.vendor_bundles);
         if (result.has_value()) {
             auto& preset_metadata = loaded_3mf.config_containers_data.front().preset;
             // FIXME: get relevant metadata from DynamicPrintConfig
@@ -1139,7 +1139,7 @@ static Project convert_to_project(Loaded3MF&& loaded_3mf, IMessageDialogProvider
     return project;
 }
 
-Domain::Project load_file_as_project(
+ProjectLoadData load_file_as_project(
     const boost::filesystem::path& project_file_path,
     const Domain::Preset::Bundle& bundle,
     IMessageDialogProvider* dialog_provider,
@@ -1169,7 +1169,8 @@ Domain::Project load_file_as_project(
         );
     }
 
-    return convert_to_project(std::move(loaded_3mf), dialog_provider);
+    auto vendor_bundles = loaded_3mf.vendor_bundles;
+    return {convert_to_project(std::move(loaded_3mf), dialog_provider), vendor_bundles};
 }
 
 namespace {

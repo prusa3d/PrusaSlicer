@@ -54,6 +54,7 @@ TEST_CASE("PresetMetadataLegacyLoader tests", "[preset][legacy]")
 
     SECTION("FDM: XL will load successfully")
     {
+        Domain::Preset::VendorBundles vendor_bundles;
         const Domain::ConfigPackFDM config;
         LegacyPresetMetadata legacy_preset = {
             .technology           = Domain::PrinterTechnology::FFF,
@@ -66,7 +67,8 @@ TEST_CASE("PresetMetadataLegacyLoader tests", "[preset][legacy]")
             .print_settings_id    = "10mm Fast",
             .material_settings_id = {"Generic PETG"}
         };
-        auto result = load_legacy_preset_metadata(legacy_preset, config, preset_bundle);
+        auto result =
+            load_legacy_preset_metadata(legacy_preset, config, preset_bundle, vendor_bundles);
         REQUIRE(result.has_value());
         auto v = result.value();
         REQUIRE(v.hw_config.technology == Domain::PrinterTechnology::FFF);
@@ -85,10 +87,12 @@ TEST_CASE("PresetMetadataLegacyLoader tests", "[preset][legacy]")
         REQUIRE(can_parse_exprs(v.print.conditions));
         REQUIRE(can_parse_exprs(v.tools.at(0).conditions));
         REQUIRE(can_parse_exprs(v.materials.at(0).conditions));
+        REQUIRE(vendor_bundles.size() == 0);
     }
 
     SECTION("SLA: SL1S will load successfully")
     {
+        Domain::Preset::VendorBundles vendor_bundles;
         const Domain::ConfigPackSLA config;
         LegacyPresetMetadata legacy_preset = {
             .technology           = Domain::PrinterTechnology::SLA,
@@ -101,7 +105,8 @@ TEST_CASE("PresetMetadataLegacyLoader tests", "[preset][legacy]")
             .print_settings_id    = "0.10mm Fast",
             .material_settings_id = {"Generic Resin"}
         };
-        auto result = load_legacy_preset_metadata(legacy_preset, config, preset_bundle);
+        auto result =
+            load_legacy_preset_metadata(legacy_preset, config, preset_bundle, vendor_bundles);
         REQUIRE(result.has_value());
         auto v = result.value();
         REQUIRE(v.hw_config.technology == Domain::PrinterTechnology::SLA);

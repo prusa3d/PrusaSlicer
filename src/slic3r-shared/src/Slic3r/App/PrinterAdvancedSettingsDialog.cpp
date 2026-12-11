@@ -109,7 +109,9 @@ PrinterAdvancedSettingsDialog::PrinterAdvancedSettingsDialog(
             Domain::Preset::PresetKind::FdmPrinter
         );
     };
-    add_footer_button(_u8L("Save preset"))->callbacks().action = [&]
+    m_save_button               = add_footer_button(_u8L("Save preset"));
+    m_save_button->set_enabled(m_project_interactor->preset_interactor().can_save_user_preset());
+    m_save_button->callbacks().action = [&]
     {
         m_project_interactor->preset_interactor().save_user_preset(
             Domain::Preset::PresetKind::FdmPrinter,
@@ -169,6 +171,7 @@ void PrinterAdvancedSettingsDialog::update_ui_state(const Domain::ConfigItem* ch
     m_revert_button->set_visible(
         m_project_interactor->preset_interactor().printer_cbi().config_box_list().lock()->is_dirty()
     );
+    m_save_button->set_enabled(m_project_interactor->preset_interactor().can_save_user_preset());
     m_remove_button->set_visible(m_project_interactor->preset_interactor().is_user_preset_selected(
         Domain::Preset::PresetKind::FdmPrinter,
         0
