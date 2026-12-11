@@ -222,6 +222,22 @@ Icon* add_icon(Item* parent, Render::Icon render_icon, Yoga::Unit size)
     return icon;
 }
 
+ImColor mesh_errors_tint(const Platform::AbstractTheme& theme, bool has_remaining_mesh_errors)
+{
+    return has_remaining_mesh_errors ? theme.color_imgui(Platform::Color::Error) :
+                             ImColor(1.f, 1.f, 1.f, 1.f);
+}
+
+ImColor mesh_errors_text_color(
+    const Platform::AbstractTheme& theme,
+    bool has_remaining_mesh_errors
+)
+{
+    return theme.color_imgui(
+        has_remaining_mesh_errors ? Platform::Color::Error : Platform::Color::Text
+    );
+}
+
 ExtruderIcon* add_extruder_icon(Item* parent, Unit size)
 {
     ExtruderIcon* icon = parent->emplace_back<ExtruderIcon>();

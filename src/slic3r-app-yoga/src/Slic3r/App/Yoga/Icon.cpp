@@ -145,9 +145,8 @@ void Icon::set_tint(const ImColor& new_tint)
 {
     if (ImU32(tint()) != ImU32(new_tint)) {
         m_tint = new_tint;
-        if (m_tint != ImVec4(1, 1, 1, 1)) {
-            update_texture();
-        }
+        // Also when the tint is removed, to get back the texture with the theme colors.
+        update_texture();
         set_style_dirty();
     }
 }

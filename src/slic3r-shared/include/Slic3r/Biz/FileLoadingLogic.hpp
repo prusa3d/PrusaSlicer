@@ -122,8 +122,9 @@ ImportToSceneResult add_imported_files_to_scene(
 
 /**
  * @brief Adds the files read by read_files_for_import() into the selected object as volumes.
+ * @return The added volumes.
  */
-void add_imported_volumes_to_selected_object(
+Domain::ElementRefs add_imported_volumes_to_selected_object(
     std::vector<ImportedFileData> data,
     const Domain::ModelVolumeType& type,
     Scene::SceneInteractor& scene_interactor

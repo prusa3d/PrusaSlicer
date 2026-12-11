@@ -138,6 +138,21 @@ ActionButton* add_printable_button(
 
 Yoga::Icon* add_icon(Yoga::Item* parent, Render::Icon render_icon, Yoga::Unit size = Yoga::Unit(20.f, Yoga::Unit::Type::FigmaPixel));
 
+/**
+ * @return The tint of the icon of an object or a volume: the error color if errors remain in
+ * its mesh, no tint otherwise.
+ */
+ImColor mesh_errors_tint(const Platform::AbstractTheme& theme, bool has_remaining_mesh_errors);
+
+/**
+ * @return The color of the name of an object or a volume: the error color if errors remain in
+ * its mesh, the regular text color otherwise.
+ */
+ImColor mesh_errors_text_color(
+    const Platform::AbstractTheme& theme,
+    bool has_remaining_mesh_errors
+);
+
 ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit(18.f, Yoga::Unit::Type::FigmaPixel));
 
 /**

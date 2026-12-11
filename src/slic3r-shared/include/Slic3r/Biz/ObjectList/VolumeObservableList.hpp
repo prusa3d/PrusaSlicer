@@ -24,6 +24,8 @@ struct Volume
     std::optional<size_t> config_container_id;
     /** @brief Bed whose object row lists this volume, nullopt for "Out of bed". */
     std::optional<size_t> bed_id;
+    /** @brief Errors remain in the mesh, the ones repaired while loading it do not count. */
+    bool has_remaining_mesh_errors{false};
 };
 
 class VolumeObservableList : public Biz::IObservableList<Volume>
@@ -44,6 +46,9 @@ public:
     void update_data();
 
     void refresh_name(size_t volume_id);
+
+    /** @return true if errors remain in the mesh of any listed volume. */
+    bool has_remaining_mesh_errors() const;
 
 private:
     std::vector<Volume> m_items;
