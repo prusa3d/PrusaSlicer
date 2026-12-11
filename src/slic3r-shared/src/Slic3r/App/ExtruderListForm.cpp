@@ -3,9 +3,15 @@
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/WarningPanel.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Rectangle.hpp"
+#include "Slic3r/App/Yoga/Separator.hpp"
+#include "Slic3r/App/Yoga/Text.hpp"
 
+#include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
 #include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
+
+#include <fmt/ranges.h>
 
 #include <algorithm>
 
@@ -19,6 +25,8 @@ ExtruderListForm::ExtruderListForm(
     bool in_dialog
 ) :
     m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this),
+    m_virtual_extruders_changed_listener_scope(project_interactor.extruder_interactor(), *this),
+    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
     m_in_dialog(in_dialog)
@@ -61,25 +69,43 @@ ExtruderListForm::ExtruderListForm(
     m_list_view->set_orientation(Orientation::Vertical);
     m_list_view->set_gap(5_fpx);
 
+    m_virtual_list = emplace_back<Item>();
+    m_virtual_list->set_orientation(Orientation::Vertical);
+    m_virtual_list->set_gap(5_fpx);
+
+    m_color_mix_button = m_virtual_list->emplace_back<
+        LayoutButton>(Biz::_u8L("Color mix settings"), Render::Icon::Palette);
+    m_color_mix_button->set_object_name("ColorMixButton");
+    m_color_mix_button->set_content_justify_content(YGJustifyFlexStart);
+    m_color_mix_button->callbacks().action = [this] { m_callbacks.color_mix_requested(); };
+
     m_warning = emplace_back<WarningPanel>();
     m_warning->set_flex_shrink(0);
 
-    Item* buttons_row = emplace_back<Item>();
-    buttons_row->set_gap(5_fpx);
+    m_buttons_row = emplace_back<Item>();
+    m_buttons_row->set_gap(5_fpx);
+    m_buttons_row->set_justify_content(YGJustifyFlexEnd);
 
-    m_edit_button = buttons_row->emplace_back<LayoutButton>(
-        m_in_dialog ? Biz::_u8L("Cancel") : Biz::_u8L("Edit extruders")
-    );
-    m_edit_button->set_object_name(m_in_dialog ? "CancelExtrudersButton" : "EditExtrudersButton");
-    m_edit_button->set_checkable(!m_in_dialog);
+    m_edit_button = m_buttons_row->emplace_back<
+        LayoutButton>(Biz::_u8L("Edit extruders"), Render::Icon::MultipleExtruders);
+    m_edit_button->set_object_name("EditExtrudersButton");
     m_edit_button->set_flex_grow(1);
-    m_edit_button->callbacks().action = [this] { set_editing(!m_editing); };
+    m_edit_button->callbacks().action = [this] { set_editing(true); };
 
-    m_confirm_button = buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Confirm"));
+    m_cancel_button = m_buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Cancel"));
+    m_cancel_button->set_object_name("CancelExtrudersButton");
+    m_cancel_button->callbacks().action = [this] { set_editing(false); };
+
+    m_confirm_button =
+        m_buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Confirm"), Render::Icon::TobBarSave);
     m_confirm_button->set_object_name("ConfirmExtrudersButton");
     m_confirm_button->set_background_color(Platform::Color::AccentPrimary);
     m_confirm_button->set_label_font_type(Render::ImguiFontType::Bold);
     m_confirm_button->callbacks().action = [this] { confirm(); };
+    for (LayoutButton* button : {m_cancel_button, m_confirm_button}) {
+        button->set_content_padding(Paddings{16_fpx, 6_fpx});
+        button->set_min_width(90_fpx);
+    }
 
     set_editing(false);
 }
@@ -106,9 +132,13 @@ void ExtruderListForm::set_editing(bool editing)
         m_project_interactor.preset_interactor().selected_printer_preset();
 
     m_editing = editing;
-    m_edit_button->set_checked(editing && !m_in_dialog);
-    m_edit_button->set_visible(m_in_dialog || preset.materials.size() > 1);
+    const bool can_edit = !m_in_dialog && preset.materials.size() > 1;
+    m_edit_button->set_visible(!editing && can_edit);
+    m_buttons_row->set_visible(editing || can_edit);
+    m_cancel_button->set_visible(editing);
     m_confirm_button->set_visible(editing);
+    m_virtual_list->set_visible(editing && !m_in_dialog);
+    update_virtual_extruders();
 
     const size_t row_count = m_list_view->list_item_count();
     m_edited_extruders.assign(row_count, false);
@@ -120,6 +150,62 @@ void ExtruderListForm::set_editing(bool editing)
 
     if (!editing) {
         m_callbacks.finished();
+    }
+}
+
+void ExtruderListForm::set_color_mix_checked(bool checked)
+{
+    m_color_mix_button->set_checked(checked);
+}
+
+void ExtruderListForm::update_virtual_extruders()
+{
+    for (Item* row : m_virtual_rows) {
+        m_virtual_list->remove_later(row);
+    }
+    m_virtual_rows.clear();
+    if (!m_editing
+        || m_in_dialog
+        || m_project_interactor.selected_config_container_id() == Domain::INVALID_ID)
+    {
+        return;
+    }
+
+    const Domain::ConfigContainer& config_container =
+        m_project_interactor.selected_config_container();
+    const Domain::VirtualExtruders& mixes = config_container.virtual_extruders();
+    const std::vector<Domain::ColorRGB> colors =
+        m_project_interactor.project_settings_interactor()
+            .get_colors(m_project_interactor.selected_project_id(), config_container.id().id);
+    for (const Domain::VirtualExtruder& mix : mixes) {
+        using namespace Biz::Algorithms::VirtualExtruder;
+        const Domain::ColorRGB color =
+            effective_color(mix, colors).value_or(Domain::ColorRGB::GRAY());
+
+        Rectangle* row = m_virtual_list->emplace_back<Rectangle>();
+        row->set_object_name("VirtualExtruderRow");
+        row->set_fill(m_theme->color_imgui(Platform::Color::Button));
+        row->set_min_height(26_fpx);
+        row->set_gap(5_fpx);
+        row->set_padding(Paddings{5_fpx, 0.f, 0.f, 0.f});
+        Text* number = row->emplace_back<Text>(std::to_string(mix.id));
+        number->set_self_align(YGAlignCenter);
+        number->set_min_width(10_fpx);
+        number->set_align({AlignH::Center, AlignV::Center});
+        row->emplace_back<Separator>(Orientation::Vertical)
+            ->set_fill(m_theme->color_imgui(Platform::Color::WindowBg));
+        Rectangle* marker = row->emplace_back<Rectangle>();
+        marker->set_self_align(YGAlignCenter);
+        marker->set_width(16_fpx);
+        marker->set_height(16_fpx);
+        marker->set_rounding(8);
+        marker->set_fill(ImColor{color.r(), color.g(), color.b()});
+        Text* recipe = row->emplace_back<Text>(
+            fmt::format("{}", fmt::join(expand_virtual_extruders_1based({mix.id}, mixes), "+"))
+        );
+        recipe->set_self_align(YGAlignCenter);
+        recipe->set_margin({4_fpx, 0, 0, 0});
+        m_virtual_rows.push_back(row);
     }
 }
 
@@ -230,6 +316,20 @@ void ExtruderListForm::on_enabled_extruders_changed(
 )
 {
     on_config_container_selection_changed(project_id, config_container_id);
+}
+
+void ExtruderListForm::on_virtual_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    update_virtual_extruders();
+}
+
+void ExtruderListForm::on_colors_changed(
+    Domain::SelectionId,
+    Domain::SelectionId,
+    const std::vector<Domain::ColorRGB>&
+)
+{
+    update_virtual_extruders();
 }
 
 } // namespace Slic3r::App

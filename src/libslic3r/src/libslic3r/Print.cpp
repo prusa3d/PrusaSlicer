@@ -241,16 +241,26 @@ static std::optional<Biz::Slicing::Error> check_extruders(
         return min <= extruder && extruder <= max && is_enabled(extruder);
     };
 
+    const auto mixes_disabled = [&](const unsigned int extruder)
+    {
+        return is_virtual_extruder(extruder, config.virtual_extruders)
+            && !std::ranges::all_of(
+                   Biz::Algorithms::VirtualExtruder::
+                       expand_virtual_extruders_1based({extruder}, config.virtual_extruders),
+                   is_enabled
+            );
+    };
     const auto accepts_extruder = [&](const ConfigItem& item, const int min_value)
     {
         const auto extruder{static_cast<unsigned int>(item.get<int>())};
         return in_range(item, min_value, slot_count)
             || (is_virtual_extruder(extruder, config.virtual_extruders)
-                && std::ranges::all_of(
-                    Biz::Algorithms::VirtualExtruder::
-                        expand_virtual_extruders_1based({extruder}, config.virtual_extruders),
-                    is_enabled
-                ));
+                && !mixes_disabled(extruder));
+    };
+    const auto is_disabled_slot = [&](const ConfigItem& item)
+    {
+        const int extruder{item.get<int>()};
+        return 0 < extruder && extruder <= slot_count && !is_enabled(extruder);
     };
 
     std::vector<std::string> result;
@@ -341,6 +351,17 @@ static std::optional<Biz::Slicing::Error> check_extruders(
         }
     }
 
+    if (is_disabled_slot(config.print.items.opt("bed_temperature_extruder"))) {
+        result.push_back("bed_temperature_extruder");
+    }
+    for (const Domain::MacroOverridesLayerFDM& macro : config.macro_overrides | std::views::values)
+    {
+        const auto macro_extruder{macro.overrides.overrides.get("bed_temperature_extruder")};
+        if (macro_extruder && is_disabled_slot(*macro_extruder)) {
+            result.push_back("bed_temperature_extruder");
+        }
+    }
+
     const bool painted_with_disabled{std::ranges::any_of(
         model.objects,
         [&](const Domain::ModelObject* object)
@@ -358,9 +379,11 @@ static std::optional<Biz::Slicing::Error> check_extruders(
             bed.custom_gcode->gcodes,
             [&](const Domain::CustomGCode::Item& item)
             {
+                const auto extruder{static_cast<unsigned int>(item.extruder)};
                 return item.type == Domain::CustomGCode::Type::ToolChange
-                    && item.extruder <= slot_count
-                    && !is_enabled(item.extruder);
+                    && (item.extruder <= slot_count ?
+                            !is_enabled(extruder) :
+                            mixes_disabled(extruder));
             }
         )
     };

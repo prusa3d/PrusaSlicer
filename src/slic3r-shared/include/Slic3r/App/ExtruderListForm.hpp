@@ -5,7 +5,10 @@
 #include "Slic3r/App/Yoga/Item.hpp"
 #include "Slic3r/App/Yoga/ListView.hpp"
 
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/ExtruderUsage.hpp"
+#include "Slic3r/Biz/IColorsChangedListener.hpp"
+#include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Platform/ListenerScope.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
@@ -15,6 +18,7 @@
 
 namespace Slic3r::Biz {
 class ProjectInteractor;
+class ProjectSettingsInteractor;
 } // namespace Slic3r::Biz
 
 namespace Slic3r::App {
@@ -24,9 +28,13 @@ class WarningPanel;
 
 /**
  * @brief List of the extruders with their materials and an edit mode that enables and disables
- * them.
+ * them and lists the virtual extruders.
  */
-class ExtruderListForm : public Yoga::Item, public Biz::Preset::IPresetChangedListener
+class ExtruderListForm :
+    public Yoga::Item,
+    public Biz::Preset::IPresetChangedListener,
+    public Biz::IVirtualExtrudersChangedListener,
+    public Biz::IColorsChangedListener
 {
 public:
     struct Callbacks
@@ -37,13 +45,14 @@ public:
         };
         std::function<void(size_t index)> material_settings_requested{[](size_t) {}};
         std::function<void(size_t index)> nozzle_requested{[](size_t) {}};
+        std::function<void()> color_mix_requested{[] {}};
         /// The edit mode ended: cancelled, confirmed or dropped by a printer change.
         std::function<void()> finished{[] {}};
     };
 
     /**
-     * @param in_dialog The form only edits: "Cancel" replaces "Edit extruders" and the rows
-     * do not open the material and nozzle settings.
+     * @param in_dialog The form only edits: there is no "Edit extruders", no virtual extruders,
+     * and the rows do not open the material and nozzle settings.
      */
     ExtruderListForm(
         Biz::ProjectInteractor& project_interactor,
@@ -63,6 +72,8 @@ public:
     /// @brief Switches the rows between show and edit mode, dropping unconfirmed edits.
     void set_editing(bool editing);
 
+    void set_color_mix_checked(bool checked);
+
     void on_preset_selection_changed(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
@@ -76,8 +87,18 @@ public:
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id
     ) override;
+    void on_virtual_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+    void on_colors_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const std::vector<Domain::ColorRGB>& colors
+    ) override;
 
 private:
+    void update_virtual_extruders();
     void update_validity();
     void confirm();
     void apply(const Biz::ExtruderTargets& targets);
@@ -101,6 +122,14 @@ private:
         Biz::Preset::PresetInteractor,
         ExtruderListForm>
         m_preset_changed_listener_scope;
+    Biz::ListenerScope<
+        Biz::IVirtualExtrudersChangedListener,
+        Biz::ExtruderInteractor,
+        ExtruderListForm>
+        m_virtual_extruders_changed_listener_scope;
+    Biz::
+        ListenerScope<Biz::IColorsChangedListener, Biz::ProjectSettingsInteractor, ExtruderListForm>
+            m_colors_changed_listener_scope;
 
     Biz::ProjectInteractor& m_project_interactor;
     Navigator& m_navigator;
@@ -110,8 +139,13 @@ private:
 
     std::shared_ptr<Yoga::ButtonGroup> m_material_button_group;
     MaterialListView* m_list_view{nullptr};
+    Yoga::Item* m_virtual_list{nullptr};
+    std::vector<Yoga::Item*> m_virtual_rows;
     WarningPanel* m_warning{nullptr};
+    Yoga::LayoutButton* m_color_mix_button{nullptr};
+    Yoga::Item* m_buttons_row{nullptr};
     Yoga::LayoutButton* m_edit_button{nullptr};
+    Yoga::LayoutButton* m_cancel_button{nullptr};
     Yoga::LayoutButton* m_confirm_button{nullptr};
     std::vector<bool> m_edited_extruders;
 };

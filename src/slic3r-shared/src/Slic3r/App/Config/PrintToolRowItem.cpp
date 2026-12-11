@@ -248,10 +248,14 @@ void PrintToolRowItem::on_data_update()
             [](Biz::IListObserver<ToolRowOverrideGroup>* l) { l->on_will_be_reset(); }
         );
 
-        const std::unordered_set<const Domain::ConfigItem*> used_overrides{
-            m_state->tool_overrides.begin(),
-            m_state->tool_overrides.end()
-        };
+        const Domain::Preset::SelectedPreset& preset =
+            m_project_interactor.preset_interactor().selected_printer_preset();
+        std::unordered_set<const Domain::ConfigItem*> used_overrides;
+        for (size_t tool = 0; tool < m_state->tool_overrides.size(); ++tool) {
+            if (preset.is_tool_enabled(tool)) {
+                used_overrides.insert(m_state->tool_overrides[tool]);
+            }
+        }
 
         // remove deleted overrides from groups
         for (ToolRowOverrideGroup& group : m_tool_overrides) {
@@ -284,6 +288,10 @@ void PrintToolRowItem::on_data_update()
 
         size_t index = 0;
         for (const Domain::ConfigItem* tool_override : m_state->tool_overrides) {
+            if (!used_overrides.contains(tool_override)) {
+                ++index;
+                continue;
+            }
             const bool is_candidate = m_state->shared_context.extruder_candidates.contains(index);
 
             ImColor color;
@@ -489,9 +497,19 @@ void PrintToolRowItem::update_explanation()
     }
 }
 
+static std::unique_ptr<ToolRowOverride>&
+override_of_tool(std::vector<std::unique_ptr<ToolRowOverride>>& overrides, size_t tool_index)
+{
+    return *std::ranges::find(
+        overrides,
+        tool_index,
+        [](const std::unique_ptr<ToolRowOverride>& item) { return item->tool_index; }
+    );
+}
+
 void PrintToolRowItem::tool_clicked(size_t tool_index)
 {
-    ToolRowOverridePtr& override = m_overrides.at(tool_index);
+    ToolRowOverridePtr& override = override_of_tool(m_overrides, tool_index);
 
     ToolRowOverrideGroup* group = find_group(override);
     if (!group) {
@@ -551,7 +569,7 @@ void PrintToolRowItem::tool_clicked(size_t tool_index)
 
 void PrintToolRowItem::move_tool(size_t tool_index, size_t group_index)
 {
-    ToolRowOverride* override = m_overrides.at(tool_index).get();
+    ToolRowOverride* override = override_of_tool(m_overrides, tool_index).get();
 
     std::vector<ToolRowOverrideGroup>::iterator src_group_it = std::ranges::find_if(
         m_tool_overrides,

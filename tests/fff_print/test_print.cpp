@@ -769,6 +769,31 @@ TEST_CASE("Apply rejects disabled extruders", "[PrintApply]")
 
         CHECK(errors().empty());
     }
+
+    SECTION("tool change to a mix with a disabled extruder")
+    {
+        using Domain::CustomGCode::Mode;
+        using Domain::CustomGCode::Type;
+        config.virtual_extruders = {
+            Domain::VirtualExtruder{.id = 4, .components = {{1, 0.5}, {2, 0.5}}}
+        };
+        REQUIRE(errors().empty());
+        bed_instance.custom_gcode = Domain::CustomGCode::
+            Info{.mode = Mode::MultiAsSingle, .gcodes = {{1., Type::ToolChange, 4, {}, {}}}};
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
+
+    SECTION("bed temperature extruder")
+    {
+        config.print.items.opt("bed_temperature_extruder").set(2);
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
 }
 
 TEST_CASE("Apply rejects virtual extruders mixing non-existent slots", "[PrintApply]")

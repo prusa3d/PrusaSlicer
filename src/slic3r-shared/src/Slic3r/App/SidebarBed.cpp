@@ -116,26 +116,6 @@ SidebarBed::SidebarBed(Biz::ProjectInteractor& project_interactor, Navigator& na
 
     m_color_mix_dialog->attach_to_item(this, Position::Left, 10_fpx, AlignU::Start);
 
-    m_color_mix_button = preset_row->emplace_back<LayoutButton>(std::string{},
-        Render::Icon::Palette,
-        Biz::_u8L("Color mix settings")
-    );
-    m_color_mix_button->set_object_name("ColorMixButton");
-    m_color_mix_button->set_background_color(Platform::Color::ButtonTransparent);
-    m_color_mix_button->set_content_padding(5_fpx);
-    m_color_mix_button->callbacks().action = [this]
-    {
-        if (m_color_mix_dialog->opened()) {
-            m_navigator.set_opened_dialog(nullptr);
-        } else {
-            m_navigator.set_opened_dialog(m_color_mix_dialog);
-        }
-    };
-    m_color_mix_dialog->callbacks().opened = [this] { m_color_mix_button->set_checked(true); };
-    m_color_mix_dialog->callbacks().closed = [this] { m_color_mix_button->set_checked(false); };
-
-    this->update_color_mix_visibility();
-
     m_printer_settings_dialog
         ->attach_to_item(m_logical_printer_button, Position::Left, 40_fpx, AlignU::Start);
     m_printer_settings_dialog->callbacks().opened = [this]()
@@ -164,6 +144,12 @@ SidebarBed::SidebarBed(Biz::ProjectInteractor& project_interactor, Navigator& na
     };
 
     m_extruder_list_form = emplace_back<ExtruderListForm>(m_project_interactor, m_navigator);
+    m_extruder_list_form->callbacks().color_mix_requested = [this]
+    { m_navigator.set_opened_dialog(m_color_mix_dialog->opened() ? nullptr : m_color_mix_dialog); };
+    m_color_mix_dialog->callbacks().opened = [this]
+    { m_extruder_list_form->set_color_mix_checked(true); };
+    m_color_mix_dialog->callbacks().closed = [this]
+    { m_extruder_list_form->set_color_mix_checked(false); };
     m_extruder_list_form->callbacks().material_selected = [this](std::optional<size_t> index)
     {
         if (!index.has_value()) {
@@ -301,8 +287,6 @@ void SidebarBed::update_color_mix_visibility()
         can_mix_colors = config_container.print_technology() == Domain::PrinterTechnology::FFF
             && config_container.selected_preset().hw_config.material_slot_count() > 1;
     }
-
-    m_color_mix_button->set_visible(can_mix_colors);
 
     if (!can_mix_colors && m_color_mix_dialog->opened()) {
         m_navigator.set_opened_dialog(nullptr);

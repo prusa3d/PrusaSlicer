@@ -561,6 +561,9 @@ void PopNotificationView::update_buttons(const std::vector<PopNotificationButton
                 );
         };
     }
+    for (; m_buttons.size() > buttons.size(); m_buttons.pop_back()) {
+        m_button_line->remove_later(m_buttons.back());
+    }
 }
 
 void PopNotificationView::update_progress(int progress)

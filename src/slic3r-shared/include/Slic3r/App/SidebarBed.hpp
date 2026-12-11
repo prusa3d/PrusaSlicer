@@ -116,7 +116,6 @@ private:
     PrinterAddDialog* m_printer_add_dialog{nullptr};
     MaterialSelectionDialog* m_material_selection_dialog{nullptr};
 
-    Yoga::LayoutButton* m_color_mix_button{nullptr};
     ColorMix::ColorMixDialog* m_color_mix_dialog{nullptr};
 };
 
