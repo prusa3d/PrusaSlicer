@@ -865,6 +865,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Preset/IO/BundleLoader.cpp
         include/Slic3r/Biz/Preset/IO/HwConfigConnectJson.hpp
         src/Slic3r/Biz/Preset/IO/HwConfigConnectJson.cpp
+        include/Slic3r/Biz/Preset/IO/PresetSelectionState.hpp
+        src/Slic3r/Biz/Preset/IO/PresetSelectionState.cpp
         include/Slic3r/Biz/Preset/HwBundleEvaluator.hpp
         src/Slic3r/Biz/Preset/HwBundleEvaluator.cpp
         include/Slic3r/Biz/CerealUtils.hpp
@@ -888,8 +890,6 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Preset/ValueMapBuilder.cpp
         src/Slic3r/Biz/Preset/JsonUtils.hpp
         src/Slic3r/Biz/Preset/JsonUtils.cpp
-        include/Slic3r/Biz/Preset/PresetSelectionState.hpp
-        src/Slic3r/Biz/Preset/PresetSelectionState.cpp
 
         include/Slic3r/Biz/ObjectList/ConfigContainerObservableList.hpp
         src/Slic3r/Biz/ObjectList/ConfigContainerObservableList.cpp
@@ -1801,6 +1801,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/IO/PresetLoaderTests.cpp
             test/Slic3r/Biz/Preset/IO/PresetMetadataLegacyLoaderTests.cpp
             test/Slic3r/Biz/Preset/IO/HwConfigConnectJsonTests.cpp
+            test/Slic3r/Biz/Preset/IO/PresetSelectionStateTests.cpp
             test/Slic3r/Biz/Preset/PresetCollectionEvaluatorTests.cpp
             test/Slic3r/Biz/Preset/PresetEvaluatorTests.cpp
             test/Slic3r/Biz/Preset/HwConfigEvaluatorTests.cpp
@@ -1812,7 +1813,6 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/ProjectInteractorFixtures.hpp
             test/Slic3r/Biz/Preset/PresetNameValidatorTests.cpp
             test/Slic3r/Biz/Preset/JsonUtilsTests.cpp
-            test/Slic3r/Biz/Preset/PresetSelectionStateTests.cpp
 
             test/Slic3r/Biz/Slicing/TestUtils.cpp
             test/Slic3r/Biz/Slicing/GCodeUtils.cpp

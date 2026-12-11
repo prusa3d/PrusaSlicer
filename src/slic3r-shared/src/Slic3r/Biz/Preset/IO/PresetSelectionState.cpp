@@ -1,6 +1,5 @@
-#include "Slic3r/Biz/Preset/PresetSelectionState.hpp"
+#include "Slic3r/Biz/Preset/IO/PresetSelectionState.hpp"
 
-#include "Slic3r/Directories.hpp"
 #include "Slic3r/Log.hpp"
 #include "Slic3r/Biz/Config/HwConfigJson.hpp"
 
@@ -11,17 +10,12 @@
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
-namespace Slic3r::Biz::Preset {
+namespace Slic3r::Biz::Preset::IO {
 
 namespace fs = boost::filesystem;
 using nlohmann::ordered_json;
 
 namespace {
-
-fs::path last_selection_path()
-{
-    return fs::path{data_dir()} / "presets" / "preset-last-selection.json";
-}
 
 template <typename T>
 tl::expected<void, std::string> read_member(const ordered_json& root, const char* key, T& dest)
@@ -89,9 +83,11 @@ tl::expected<PresetSelectionState, std::string> selection_state_from_json(const 
 
 } // namespace
 
-tl::expected<std::optional<PresetSelectionState>, std::string> load_last_selection_state()
+tl::expected<std::optional<PresetSelectionState>, std::string> load_last_selection_state(
+    const BundlePaths& bundle_paths
+)
 {
-    const fs::path path = last_selection_path();
+    const fs::path path{bundle_paths.last_selection_path};
 
     boost::system::error_code ec;
     if (fs::status(path, ec).type() == fs::file_not_found) {
@@ -120,7 +116,7 @@ tl::expected<std::optional<PresetSelectionState>, std::string> load_last_selecti
     return std::move(*state);
 }
 
-void save_last_selection_state(const PresetSelectionState& state)
+void save_last_selection_state(const BundlePaths& bundle_paths, const PresetSelectionState& state)
 {
     std::string content;
     try {
@@ -136,7 +132,7 @@ void save_last_selection_state(const PresetSelectionState& state)
         return;
     }
 
-    const fs::path path = last_selection_path();
+    const fs::path path{bundle_paths.last_selection_path};
 
     boost::system::error_code ec;
     fs::create_directories(path.parent_path(), ec);
@@ -179,4 +175,4 @@ void save_last_selection_state(const PresetSelectionState& state)
     }
 }
 
-} // namespace Slic3r::Biz::Preset
+} // namespace Slic3r::Biz::Preset::IO

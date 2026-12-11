@@ -2,8 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "Slic3r/Biz/Preset/PresetSelectionState.hpp"
-#include "Slic3r/Directories.hpp"
+#include "Slic3r/Biz/Preset/IO/PresetSelectionState.hpp"
 #include "Slic3r/Log.hpp"
 #include "Slic3r/TestUtils/TestTempDir.hpp"
 
@@ -13,9 +12,10 @@
 
 using Catch::Matchers::ContainsSubstring;
 using nlohmann::ordered_json;
-using Slic3r::Biz::Preset::load_last_selection_state;
-using Slic3r::Biz::Preset::PresetSelectionState;
-using Slic3r::Biz::Preset::save_last_selection_state;
+using Slic3r::Biz::Preset::IO::BundlePaths;
+using Slic3r::Biz::Preset::IO::load_last_selection_state;
+using Slic3r::Biz::Preset::IO::PresetSelectionState;
+using Slic3r::Biz::Preset::IO::save_last_selection_state;
 using Slic3r::Domain::PrinterTechnology;
 using Slic3r::Domain::Preset::FeatureValue;
 using Slic3r::Domain::Preset::FeederType;
@@ -28,16 +28,9 @@ namespace fs = boost::filesystem;
 
 namespace {
 
-struct DataDirFixture
+/** The stored selection is kept in a folder, which does not exist yet, of a temporary one. */
+struct StoredSelectionFixture
 {
-    DataDirFixture()
-        : previous_data_dir{Slic3r::data_dir()}
-    {
-        Slic3r::set_data_dir(temp.path().string());
-    }
-
-    ~DataDirFixture() { Slic3r::set_data_dir(previous_data_dir); }
-
     fs::path stored_path() const
     {
         return temp.path() / "presets" / "preset-last-selection.json";
@@ -57,7 +50,8 @@ struct DataDirFixture
     }
 
     Tests::TestTempDir temp;
-    std::string previous_data_dir;
+    /// Only the path of the stored selection is set.
+    const BundlePaths paths{.last_selection_path = stored_path().string()};
 };
 
 PresetSelectionState make_state()
@@ -103,11 +97,11 @@ PresetSelectionState make_state()
 
 } // namespace
 
-TEST_CASE_METHOD(DataDirFixture, "Last preset selection is stored and loaded", "[preset]")
+TEST_CASE_METHOD(StoredSelectionFixture, "Last preset selection is stored and loaded", "[preset]")
 {
     SECTION("Nothing stored yet")
     {
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE(loaded.has_value());
         CHECK_FALSE(loaded->has_value());
     }
@@ -115,9 +109,9 @@ TEST_CASE_METHOD(DataDirFixture, "Last preset selection is stored and loaded", "
     SECTION("Stored selection is loaded back")
     {
         const PresetSelectionState state = make_state();
-        save_last_selection_state(state);
+        save_last_selection_state(paths, state);
 
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         INFO((loaded.has_value() ? "" : loaded.error()));
         REQUIRE(loaded.has_value());
         REQUIRE(loaded->has_value());
@@ -136,34 +130,34 @@ TEST_CASE_METHOD(DataDirFixture, "Last preset selection is stored and loaded", "
     SECTION("Storing replaces the previous selection and leaves no other file behind")
     {
         PresetSelectionState state = make_state();
-        save_last_selection_state(state);
+        save_last_selection_state(paths, state);
 
         state.printer_id   = "another-printer-preset";
         state.material_ids = {"another-material-preset"};
-        save_last_selection_state(state);
+        save_last_selection_state(paths, state);
 
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE(loaded.has_value());
         REQUIRE(loaded->has_value());
         CHECK(loaded->value().printer_id == "another-printer-preset");
         CHECK(loaded->value().material_ids == std::vector<std::string>{"another-material-preset"});
 
-        // It is in the presets folder, which did not exist before.
+        // It is in its folder, which did not exist before.
         CHECK(fs::is_regular_file(stored_path()));
         const fs::path presets_dir = stored_path().parent_path();
         CHECK(std::distance(fs::directory_iterator{presets_dir}, fs::directory_iterator{}) == 1);
     }
 }
 
-TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[preset]")
+TEST_CASE_METHOD(StoredSelectionFixture, "Invalid last preset selection is reported", "[preset]")
 {
-    save_last_selection_state(make_state());
+    save_last_selection_state(paths, make_state());
     ordered_json stored = read_stored();
 
     SECTION("Empty file")
     {
         write_stored("");
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Failed to parse"));
     }
@@ -172,7 +166,7 @@ TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[
     {
         const std::string content = stored.dump(2);
         write_stored(content.substr(0, content.size() / 2));
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Failed to parse"));
     }
@@ -180,17 +174,18 @@ TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[
     SECTION("Root is not an object")
     {
         write_stored("[1, 2, 3]");
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Not an object"));
     }
 
     SECTION("Missing member")
     {
-        const std::string key = GENERATE("hw_config", "printer_id", "print_id", "tool_ids", "material_ids");
+        const std::string key =
+            GENERATE("hw_config", "printer_id", "print_id", "tool_ids", "material_ids");
         stored.erase(key);
         write_stored(stored.dump());
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("'" + key + "' not present"));
     }
@@ -202,7 +197,7 @@ TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[
         SECTION("tool_ids") { stored["tool_ids"] = "tool-preset"; }
         SECTION("material_ids") { stored["material_ids"] = ordered_json::array({"a", 1}); }
         write_stored(stored.dump());
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Invalid '"));
     }
@@ -211,7 +206,7 @@ TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[
     {
         stored["hw_config"].erase("technology");
         write_stored(stored.dump());
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Invalid 'hw_config'"));
     }
@@ -220,7 +215,7 @@ TEST_CASE_METHOD(DataDirFixture, "Invalid last preset selection is reported", "[
     {
         stored["hw_config"]["tools"]["1.2"]["feeder"]["type"] = "not-a-feeder-type";
         write_stored(stored.dump());
-        const auto loaded = load_last_selection_state();
+        const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());
         CHECK_THAT(loaded.error(), ContainsSubstring("Invalid 'hw_config'"));
     }

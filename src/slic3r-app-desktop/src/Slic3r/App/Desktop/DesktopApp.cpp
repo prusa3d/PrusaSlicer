@@ -571,9 +571,8 @@ void DesktopApp::finish_init()
     );
 
     // load new presets
-    m_bundle_paths = Biz::Preset::IO::BundlePaths::make_standard_runtime();
-
-    preset_interactor.load_last_selection_state();
+    const bool persist_last_selection = true;
+    m_bundle_paths = Biz::Preset::IO::BundlePaths::make_standard_runtime(persist_last_selection);
 
     try {
         preset_interactor.load_preset_bundle(m_bundle_paths);
@@ -792,7 +791,6 @@ DesktopApp::~DesktopApp()
     }
     if (m_project_interactor) {
         m_project_interactor->file_opening_interactor().set_archive_dialog(nullptr);
-        m_project_interactor->preset_interactor().save_last_selection_state();
     }
 
     // Before Biz::Platform::close(), which tears down the timer queue and the job manager it uses.

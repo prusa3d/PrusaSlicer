@@ -7,12 +7,14 @@ namespace Slic3r::Biz::Preset::IO {
 
 namespace fs = boost::filesystem;
 
-BundlePaths BundlePaths::make_standard_runtime()
+BundlePaths BundlePaths::make_standard_runtime(bool persist_last_selection)
 {
     const auto app_preset_bundle_dir   = fs::path{Slic3r::resources_dir()} / "presets";
     const auto local_preset_bundle_dir = fs::path{Slic3r::data_dir()} / "presets" / "local";
     const auto user_preset_bundle_dir  = fs::path{Slic3r::data_dir()} / "presets" / "user";
     const auto config_dir              = fs::path{Slic3r::data_dir()} / "configs";
+    const auto last_selection_file =
+        fs::path{Slic3r::data_dir()} / "presets" / "preset-last-selection.json";
 
     return {
         .app_bundle_path   = app_preset_bundle_dir.string(),
@@ -20,10 +22,15 @@ BundlePaths BundlePaths::make_standard_runtime()
         .populate_local_bundle = true,
         .user_bundle_path  = user_preset_bundle_dir.string(),
         .user_config_path  = config_dir.string(),
+        .last_selection_path = last_selection_file.string(),
+        .persist_last_selection = persist_last_selection,
     };
 }
 
-BundlePaths BundlePaths::make_test_runtime(const boost::filesystem::path& test_data_dir)
+BundlePaths BundlePaths::make_test_runtime(
+    const boost::filesystem::path& test_data_dir,
+    bool persist_last_selection
+)
 {
     const auto app_preset_bundle_dir = test_data_dir / "presets";
     const auto config_dir            = test_data_dir / "configs";
@@ -44,6 +51,8 @@ BundlePaths BundlePaths::make_test_runtime(const boost::filesystem::path& test_d
         .populate_local_bundle = false,
         .user_bundle_path  = user_bundle.string(),
         .user_config_path = config_dir.string(),
+        .last_selection_path = (tmp / "preset-last-selection.json").string(),
+        .persist_last_selection = persist_last_selection,
     };
 }
 
