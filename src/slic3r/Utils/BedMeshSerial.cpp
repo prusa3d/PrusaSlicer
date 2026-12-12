@@ -626,6 +626,36 @@ BedMeshFetchResult probe_bed_mesh_from_printer(const Vec2d& probe_min,
 
         std::string err;
 
+        // Send T<n> and wait for the pickup. On failure result.error is set and
+        // the caller must return without probing: the carriage may be empty, and
+        // the nozzle is what trips the bed probe.
+        auto select_tool = [&](int t, const char* stage, int step = 0, int total = 0) -> bool {
+            const std::string tool = "T" + std::to_string(t);
+            emit(stage, tool, step, total);
+            error_code ec;
+            asio::write(serial, asio::buffer(tool + "\n"), ec);
+            if (ec) { result.error = "Write " + tool + " failed: " + ec.message(); return false; }
+            BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] >> " << tool;
+            if (!stream_until_ok(serial, io, /*overall*/ 90'000, /*idle*/ 30'000,
+                    &combined_cancel,
+                    [&](const std::string& line) {
+                        BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] " << tool << " << " << line;
+                        if (line.find("busy") == std::string::npos)
+                            emit(stage, line, step, total);
+                    }, err)) {
+                if (is_force_stop()) { send_emergency_stop(); result.error = "Force-stopped by user (printer requires reset)."; return false; }
+                result.error =
+                    "Could not pick up " + tool + " (" + err + ").\n\n"
+                    "Refusing to probe. Homing parks the tool on a toolchanger, and "
+                    "running G29 with an empty toolhead drives the bed into the carriage "
+                    "— the nozzle is what trips the probe.\n\n"
+                    "Check the tool is seated in its dock and retry.";
+                return false;
+            }
+            BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] " << tool << " done (ok)";
+            return true;
+        };
+
         // Step 0: query printer model so we can size the progress bar. Non-fatal
         // if this fails — we just fall back to pulse-mode progress.
         std::vector<std::string> m115_lines;
@@ -676,33 +706,11 @@ BedMeshFetchResult probe_bed_mesh_from_printer(const Vec2d& probe_min,
         // itself never emits T0 for a single-extruder print either
         // (GCodeWriter::toolchange only emits when multiple_extruders is set).
         //
-        // Mirrors the ordering the per-tool loop below already uses: T<n> -> M109 -> G29.
+        // The nozzle heated in step 2 is this tool's, so it is picked up here, before
+        // heating. It is picked up again right before G29 (step 2c).
         if (options.probe_tool >= 0) {
-            const std::string tool = "T" + std::to_string(options.probe_tool);
-            emit("Selecting tool", tool);
-            error_code ec;
-            asio::write(serial, asio::buffer(tool + "\n"), ec);
-            if (ec) { result.error = "Write " + tool + " failed: " + ec.message(); return result; }
-            BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] >> " << tool;
-            if (!stream_until_ok(serial, io, /*overall*/ 90'000, /*idle*/ 30'000,
-                    &combined_cancel,
-                    [&](const std::string& line) {
-                        BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] " << tool << " << " << line;
-                        if (line.find("busy") == std::string::npos)
-                            emit("Selecting tool", line);
-                    }, err)) {
-                if (is_force_stop()) { send_emergency_stop(); result.error = "Force-stopped by user (printer requires reset)."; return result; }
-                // Never fall through to G29 here: the caller only sets probe_tool on a
-                // multi-tool printer, so a failure means the carriage may be empty.
-                result.error =
-                    "Could not pick up " + tool + " (" + err + ").\n\n"
-                    "Refusing to probe. Homing parks the tool on a toolchanger, and "
-                    "running G29 with an empty toolhead drives the bed into the carriage "
-                    "— the nozzle is what trips the probe.\n\n"
-                    "Check the tool is seated in its dock and retry.";
+            if (!select_tool(options.probe_tool, "Selecting tool"))
                 return result;
-            }
-            BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] " << tool << " done (ok)";
         } else {
             BOOST_LOG_TRIVIAL(debug)
                 << "[BedMesh probe] no tool selection (single-tool printer); "
@@ -819,6 +827,12 @@ BedMeshFetchResult probe_bed_mesh_from_printer(const Vec2d& probe_min,
             BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] M109 done (ok)";
         }
 
+        // Step 2c: pick the tool up again. The printer can park it during the
+        // heating waits, which take minutes, so the pickup in step 1b says nothing
+        // about the carriage by now. G29 must be the next command after this one.
+        if (options.probe_tool >= 0 && !select_tool(options.probe_tool, "Selecting tool"))
+            return result;
+
         // Step 3: probe. The 7×7 printers (Core One / MK4 / MINI) complete ~49
         // points; the XL probes each heatbed tile and lands much higher.
         //
@@ -903,24 +917,9 @@ BedMeshFetchResult probe_bed_mesh_from_printer(const Vec2d& probe_min,
                         BOOST_LOG_TRIVIAL(info) << "[BedMesh probe] cancel before tool T" << t;
                         break;
                     }
-                    emit("Tool switch", "T" + std::to_string(t), t, effective_tools);
                     // Select the new tool.
-                    {
-                        error_code ec;
-                        const std::string cmd = "T" + std::to_string(t) + "\n";
-                        asio::write(serial, asio::buffer(cmd), ec);
-                        if (ec) { result.error = "Write T" + std::to_string(t) + " failed: " + ec.message(); return result; }
-                        BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] >> T" << t;
-                        if (!stream_until_ok(serial, io, /*overall*/ 60'000, /*idle*/ 20'000,
-                                &combined_cancel,
-                                [&](const std::string& line) {
-                                    BOOST_LOG_TRIVIAL(debug) << "[BedMesh probe] T" << t << " << " << line;
-                                }, err)) {
-                            if (is_force_stop()) { send_emergency_stop(); result.error = "Force-stopped by user (printer requires reset)."; return result; }
-                            result.error = "T" + std::to_string(t) + " failed: " + err;
-                            return result;
-                        }
-                    }
+                    if (!select_tool(t, "Tool switch", t, effective_tools))
+                        return result;
                     // Heat this tool's hotend.
                     emit("Heating nozzle", "T" + std::to_string(t) + " " + std::to_string(options.nozzle_temp_c) + " °C", t, effective_tools);
                     {
@@ -935,7 +934,10 @@ BedMeshFetchResult probe_bed_mesh_from_printer(const Vec2d& probe_min,
                             return result;
                         }
                     }
-                    // Probe again with this tool.
+                    // Probe again with this tool, picked up again in case the printer
+                    // parked it while its hotend heated.
+                    if (!select_tool(t, "Tool switch", t, effective_tools))
+                        return result;
                     emit("Probing", "T" + std::to_string(t) + " G29", t, effective_tools);
                     {
                         error_code ec;

@@ -79,10 +79,11 @@ struct BedMeshProbeOptions
 
     // Tool to pick up after homing and before probing.
     //
-    //   >= 0  emit "T<n>" between G28 and the heating steps. REQUIRED on any
+    //   >= 0  emit "T<n>" after G28, and again right before G29. REQUIRED on any
     //         printer that docks its tool during G28 (XL, INDX): the nozzle is
     //         what trips the probe, so G29 with an empty carriage drives the bed
-    //         into the toolhead.
+    //         into the toolhead. The second one is there because the printer can
+    //         park the tool again during the heating waits in between.
     //   -1    emit no T command at all. This is the correct value for a
     //         single-tool Nextruder printer (MK4/MK4S/MK3.9/Core One/MINI),
     //         where G28 docks nothing so no tool selection is needed — and where

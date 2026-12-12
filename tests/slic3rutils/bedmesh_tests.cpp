@@ -12,10 +12,20 @@
 #include <boost/filesystem/fstream.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 using namespace Slic3r;
 using namespace Slic3r::GUI;
@@ -1236,3 +1246,162 @@ TEST_CASE("sample_bilinear: large negative coordinates clamp to (0,0)",
 
     REQUIRE(m.sample_bilinear(-1e9, -1e9) == 42.f);
 }
+
+// ----------------------------------------------------------------------------
+// probe_bed_mesh_from_printer — the commands the printer receives, in order
+//
+// A pseudo-terminal stands in for the USB serial port and a thread on its other
+// end for the printer, which records every line and acknowledges it.
+// ----------------------------------------------------------------------------
+
+#ifndef _WIN32
+
+namespace {
+
+class FakePrinter
+{
+public:
+    // m115_reply: the lines M115 is answered with, before its "ok"
+    explicit FakePrinter(std::vector<std::string> m115_reply = {}) : m_m115_reply(std::move(m115_reply))
+    {
+        m_fd = ::posix_openpt(O_RDWR | O_NOCTTY);
+        REQUIRE(m_fd >= 0);
+        REQUIRE(::grantpt(m_fd) == 0);
+        REQUIRE(::unlockpt(m_fd) == 0);
+        m_port   = ::ptsname(m_fd);
+        m_thread = std::thread([this] { run(); });
+    }
+
+    ~FakePrinter()
+    {
+        finish();
+        ::close(m_fd);
+    }
+
+    const std::string &port() const { return m_port; }
+
+    // Stops the printer and returns the lines it received
+    std::vector<std::string> finish()
+    {
+        m_stop = true;
+        if (m_thread.joinable())
+            m_thread.join();
+        return m_received;
+    }
+
+private:
+    void run()
+    {
+        std::string line;
+        while (!m_stop) {
+            pollfd      p{m_fd, POLLIN, 0};
+            char        buf[256];
+            const auto  n = ::poll(&p, 1, 20) > 0 ? ::read(m_fd, buf, sizeof(buf)) : 0;
+            if (n <= 0) {
+                // Nothing sent, or the port isn't open yet
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                continue;
+            }
+            for (int i = 0; i < n; ++i) {
+                if (buf[i] != '\n') {
+                    line += buf[i];
+                    continue;
+                }
+                m_received.push_back(line);
+                reply(line);
+                line.clear();
+            }
+        }
+    }
+
+    void reply(const std::string &command)
+    {
+        std::string out;
+        if (command == "M115")
+            for (const std::string &l : m_m115_reply)
+                out += l + "\n";
+        else if (command == "M420 V1 T1")
+            out = "Bed Topography Report for CSV:\n0.10\t0.15\n0.05\t0.00\n";
+        out += "ok\n";
+        // Not answered, the command times out, which fails the test from its own thread
+        if (::write(m_fd, out.data(), out.size()) < 0)
+            m_stop = true;
+    }
+
+    int                      m_fd = -1;
+    std::string              m_port;
+    std::vector<std::string> m_m115_reply;
+    std::vector<std::string> m_received;
+    std::atomic<bool>        m_stop{false};
+    std::thread              m_thread;
+};
+
+// The lines a probing cycle with these options sends to the printer
+std::vector<std::string> probe_commands(FakePrinter &printer, Utils::BedMeshProbeOptions options)
+{
+    options.explicit_port = printer.port();
+    const Utils::BedMeshFetchResult result = Utils::probe_bed_mesh_from_printer(Vec2d(0., 0.), Vec2d(100., 100.), {}, options);
+    INFO(result.error);
+    REQUIRE(result.error.empty());
+    return printer.finish();
+}
+
+// The line sent right before each G29
+std::vector<std::string> sent_before_probing(const std::vector<std::string> &sent)
+{
+    std::vector<std::string> out;
+    for (size_t i = 0; i < sent.size(); ++i)
+        if (sent[i] == "G29")
+            out.push_back(i > 0 ? sent[i - 1] : std::string());
+    return out;
+}
+
+size_t index_of(const std::vector<std::string> &sent, const std::string &line)
+{
+    const auto it = std::find(sent.begin(), sent.end(), line);
+    REQUIRE(it != sent.end());
+    return size_t(it - sent.begin());
+}
+
+} // namespace
+
+TEST_CASE("Bed mesh probing picks the tool up again right before G29",
+          "[bedmesh][probe_tool][serial]") {
+    FakePrinter                 printer;
+    Utils::BedMeshProbeOptions options;
+    options.bed_temp_c = 60;
+    options.probe_tool = 2;
+    const std::vector<std::string> sent = probe_commands(printer, options);
+
+    // Once after homing, so that the nozzle heated is this tool's
+    REQUIRE(index_of(sent, "G28") < index_of(sent, "T2"));
+    REQUIRE(index_of(sent, "T2") < index_of(sent, "M190 S60"));
+    // The printer can park the tool during the heating waits, so once more after
+    // them, with nothing left between the pickup and the probing
+    REQUIRE(index_of(sent, "M109 S170") < index_of(sent, "G29"));
+    REQUIRE(sent_before_probing(sent) == std::vector<std::string>{"T2"});
+}
+
+TEST_CASE("Bed mesh probing picks each tool up again right before its G29",
+          "[bedmesh][probe_tool][serial]") {
+    FakePrinter                 printer({"EXTRUDER_COUNT:2"});
+    Utils::BedMeshProbeOptions options;
+    options.probe_all_tools = true;
+    options.probe_tool      = 0;
+    const std::vector<std::string> sent = probe_commands(printer, options);
+
+    REQUIRE(sent_before_probing(sent) == std::vector<std::string>{"T0", "T1"});
+}
+
+TEST_CASE("Bed mesh probing sends no T command to a single-tool printer",
+          "[bedmesh][probe_tool][serial]") {
+    FakePrinter                 printer;
+    Utils::BedMeshProbeOptions options;
+    options.bed_temp_c = 60;
+    const std::vector<std::string> sent = probe_commands(printer, options);
+
+    REQUIRE(std::count(sent.begin(), sent.end(), "G29") == 1);
+    REQUIRE(std::none_of(sent.begin(), sent.end(), [](const std::string &line) { return !line.empty() && line.front() == 'T'; }));
+}
+
+#endif // _WIN32
