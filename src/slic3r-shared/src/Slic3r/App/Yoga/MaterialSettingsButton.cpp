@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cctype>
 #include "Slic3r/App/Yoga/MaterialSettingsButton.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
@@ -176,7 +178,18 @@ void MaterialSettingsButton::on_list_selection_changed(Domain::SelectionId new_s
     std::optional<Domain::MatDb::Material> material =
         m_project_interactor.matdb_interactor().get_material_by_uuid(spool_uuid);
     if (material.has_value()) {
-        m_spool_name->set_text(material->brand.name + " " + material->name);
+        // The preset name above already says "{brand} {type}", so only the color part is shown.
+        std::string spool = material->name;
+        const auto strip_prefix = [&spool](const std::string& prefix)
+        {
+            if (!prefix.empty() && spool.size() > prefix.size() + 1 && spool[prefix.size()] == ' '
+                && std::equal(prefix.begin(), prefix.end(), spool.begin(), [](unsigned char a, unsigned char b)
+                              { return std::tolower(a) == std::tolower(b); }))
+                spool.erase(0, prefix.size() + 1);
+        };
+        strip_prefix(material->brand.name);
+        strip_prefix(material->type.value_or(std::string{}));
+        m_spool_name->set_text(spool);
     }
     m_spool_name->set_visible(material.has_value());
 

@@ -82,6 +82,22 @@ public:
 
     std::optional<Domain::MatDb::Material> get_material_by_uuid(const std::string& uuid) const;
 
+    /**
+     * @brief Selects the best matching material preset for the MatDB material of @p uuid and
+     * remembers the material (spool) for the slot.
+     * Presets are matched by the MatDB rules. If the rules only find generic presets (or none),
+     * the "{brand} {type}" preset is used, and created from a similar preset when missing.
+     * @param type - the material type (e.g. PLA) used to pick or create the brand preset.
+     * @param notices - receives a message for each preset that was created.
+     * @return False if the material is unknown, no preset matches it or the user canceled.
+     */
+    bool select_material_by_uuid(
+        size_t material_index,
+        const std::string& uuid,
+        const std::string& type,
+        std::vector<std::string>* notices = nullptr
+    );
+
     void
     run_query_if_active(Domain::SelectionId project_id, Domain::SelectionId config_container_id);
 
@@ -101,6 +117,11 @@ public:
 private:
     const Domain::Preset::SelectedPreset& selected_preset() const;
     void run_query(Domain::SelectionId project_id);
+    PresetMatches resolve_preset_matches(
+        Domain::SelectionId project_id,
+        size_t material_index,
+        const Domain::MatDb::Material& mat
+    ) const;
     bool is_favorite(const Domain::MatDb::Material& mat) const;
 
 private:
