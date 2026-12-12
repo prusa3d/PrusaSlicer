@@ -2845,7 +2845,11 @@ bool PresetInteractor::select_material_preset_by_type(size_t material_index, con
 }
 
 std::optional<PresetInteractor::BrandMaterialPreset> PresetInteractor::ensure_brand_material_preset(
-    size_t material_index, const std::string& brand, const std::string& type, bool user
+    size_t material_index,
+    const std::string& brand,
+    const std::string& brand_slug,
+    const std::string& type,
+    bool user
 )
 {
     const auto& selected = selected_printer_preset();
@@ -2881,6 +2885,16 @@ std::optional<PresetInteractor::BrandMaterialPreset> PresetInteractor::ensure_br
     select_material_preset(material_index, source_id, user);
     const auto& source = selected_printer_preset().materials.at(material_index);
     BrandMaterialPreset result{{}, wanted_name, true, std::string{source.short_name()}};
+
+    {
+        // The copy must not keep the MatDB match features of its source, or it would be matched
+        // as the source's brand and type.
+        auto& features = mutable_selected_printer_preset().materials.at(material_index).features;
+        std::erase_if(features, [](const auto& f) { return f.first.starts_with("$.") || f.first == "generic"; });
+        features["$.type"] = type;
+        if (!brand_slug.empty())
+            features["$.brand.slug"] = brand_slug;
+    }
 
     m_unsaved_changes_selected_ids = from_selected_preset(selected_printer_preset());
     {

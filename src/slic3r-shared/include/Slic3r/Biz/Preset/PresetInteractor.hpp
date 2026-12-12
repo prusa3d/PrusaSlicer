@@ -335,11 +335,17 @@ public:
      * @brief Selects the material preset named "{brand} {type}" (exact brand, case-insensitive)
      * for the slot. If there is none, a user preset of that name is created as a copy of the
      * preferred preset of @p type (Prusament, then Generic) and selected.
+     * The MatDB match features copied from the source (brand, slug, ...) are replaced by the
+     * @p brand_slug, so the new preset doesn't pose as the preset it was copied from.
      * @return Nullopt if the slot doesn't exist, @p brand is empty or there is no preset of
      * @p type to copy from.
      */
     std::optional<BrandMaterialPreset> ensure_brand_material_preset(
-        size_t material_index, const std::string& brand, const std::string& type, bool user = false
+        size_t material_index,
+        const std::string& brand,
+        const std::string& brand_slug,
+        const std::string& type,
+        bool user = false
     );
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)

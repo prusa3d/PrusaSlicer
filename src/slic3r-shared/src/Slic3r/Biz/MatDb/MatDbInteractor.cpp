@@ -284,7 +284,8 @@ bool MatDbInteractor::select_material_by_uuid(
 
     // No dedicated preset, use or create "{brand} {type}".
     const auto brand_preset =
-        m_preset_interactor.ensure_brand_material_preset(material_index, mat->brand.name, type, true);
+        m_preset_interactor.ensure_brand_material_preset(
+        material_index, mat->brand.name, mat->brand.slug, type, true);
     if (!brand_preset.has_value()) {
         SPDLOG_INFO("MatDB select slot {}: no preset matches '{}'", material_index, mat->name);
         return false;
