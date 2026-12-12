@@ -1830,6 +1830,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/PresetInteractorTests.cpp
             test/Slic3r/Biz/Preset/PresetNameValidatorTests.cpp
             test/Slic3r/Biz/Preset/JsonUtilsTests.cpp
+            test/Slic3r/Biz/Preset/PrinterPresetSelectorTests.cpp
 
             test/Slic3r/Biz/Slicing/TestUtils.cpp
             test/Slic3r/Biz/Slicing/GCodeUtils.cpp

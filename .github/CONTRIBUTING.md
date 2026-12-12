@@ -62,7 +62,7 @@ We have seen pull requests that did not do what they claimed at all. We have see
 
 ### Coding style
 
-Coding style is described in [doc/CodeStyle.md](../doc/CodeStyle.md) in more detail.
+Coding style is described in [doc/CodeStyle.md](https://github.com/prusa3d/PrusaSlicer/blob/master/doc/CodeStyle.md) in more detail.
 
 ### Disclaimer
 

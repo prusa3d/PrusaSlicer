@@ -31,6 +31,10 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/filesystem/path.hpp>
 #include <Slic3r/Log.hpp>
+#include <algorithm>
+#include <cctype>
+#include <set>
+#include <string_view>
 #include <magic_enum/magic_enum.hpp>
 
 using Slic3r::Domain::Vec2d;
@@ -1865,9 +1869,11 @@ std::optional<size_t> set_items(
 /**
  * @brief Returns id of the material preset of @p type from @p view: the Prusament one with
  * the shortest name, otherwise the Generic one with the shortest name, otherwise the first one.
- * Runtime presets are skipped. Empty if there is no preset of @p type.
+ * Runtime presets are skipped unless @p runtime_only is set (then only they are considered). Empty if there is no preset of @p type.
  */
-std::string find_material_id_by_type(const MaterialPresetProjectView& view, const std::string& type)
+std::string find_material_id_by_type(
+    const MaterialPresetProjectView& view, const std::string& type, bool runtime_only = false
+)
 {
     using Preset = Domain::Preset::EvaluatedMaterialPreset::Preset;
     const Preset* prusament = nullptr;
@@ -1875,7 +1881,7 @@ std::string find_material_id_by_type(const MaterialPresetProjectView& view, cons
     const Preset* first     = nullptr;
 
     for (const auto& [preset_ref, is_runtime] : view.items()) {
-        if (is_runtime)
+        if (is_runtime != runtime_only)
             continue;
         const Preset& preset = preset_ref.get();
         const auto it        = preset.config_box().find("filament_type");
@@ -2818,6 +2824,95 @@ void PresetInteractor::select_material_preset(size_t material_index, const std::
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
     }
+}
+
+bool PresetInteractor::select_material_preset_by_type(size_t material_index, const std::string& type, bool user)
+{
+    const auto& selected = selected_printer_preset();
+    if (type.empty() || material_index >= selected.materials.size())
+        return false;
+    const MaterialPresetProjectView view = get_material_presets_view(
+        m_selected_project_id, selected.hw_config.id, selected.printer.id, selected.print.id, material_index
+    );
+    // A printer profile loaded from a 3mf has only runtime material presets.
+    std::string id = find_material_id_by_type(view, type);
+    if (id.empty())
+        id = find_material_id_by_type(view, type, true);
+    if (id.empty())
+        return false;
+    select_material_preset(material_index, id, user);
+    return true;
+}
+
+std::optional<PresetInteractor::BrandMaterialPreset> PresetInteractor::ensure_brand_material_preset(
+    size_t material_index,
+    const std::string& brand,
+    const std::string& brand_slug,
+    const std::string& type,
+    bool user
+)
+{
+    const auto& selected = selected_printer_preset();
+    if (brand.empty() || type.empty() || material_index >= selected.materials.size())
+        return std::nullopt;
+
+    const std::string wanted_name = brand + " " + type;
+    const auto iequals            = [](std::string_view a, std::string_view b)
+    {
+        return std::ranges::equal(a, b, [](unsigned char x, unsigned char y)
+                                  { return std::tolower(x) == std::tolower(y); });
+    };
+
+    const MaterialPresetProjectView view = get_material_presets_view(
+        m_selected_project_id, selected.hw_config.id, selected.printer.id, selected.print.id, material_index
+    );
+    for (const auto& [preset_ref, is_runtime] : view.items()) {
+        const auto& preset = preset_ref.get();
+        const auto it      = preset.config_box().find("filament_type");
+        if (!it.item || it.item->template get<std::string>() != type
+            || !iequals(preset.short_name(), wanted_name))
+            continue;
+        select_material_preset(material_index, preset.id, user);
+        return BrandMaterialPreset{preset.id, std::string{preset.short_name()}, false, {}};
+    }
+
+    std::string source_id = find_material_id_by_type(view, type);
+    if (source_id.empty())
+        source_id = find_material_id_by_type(view, type, true);
+    if (source_id.empty())
+        return std::nullopt;
+
+    select_material_preset(material_index, source_id, user);
+    const auto& source = selected_printer_preset().materials.at(material_index);
+    BrandMaterialPreset result{{}, wanted_name, true, std::string{source.short_name()}};
+
+    {
+        // The copy must not keep the MatDB match features of its source, or it would be matched
+        // as the source's brand and type.
+        auto& features = mutable_selected_printer_preset().materials.at(material_index).features;
+        std::erase_if(features, [](const auto& f) { return f.first.starts_with("$.") || f.first == "generic"; });
+        features["$.type"] = type;
+        if (!brand_slug.empty())
+            features["$.brand.slug"] = brand_slug;
+    }
+
+    m_unsaved_changes_selected_ids = from_selected_preset(selected_printer_preset());
+    {
+        InvokeLaterBag bag;
+        save_user_preset_internal(
+            Domain::Preset::material_kind(selected_printer_preset().hw_config.technology),
+            material_index,
+            {},
+            wanted_name,
+            bag
+        );
+    } // the bag reloads the presets and reselects the saved one when destroyed
+    result.id = selected_printer_preset().materials.at(material_index).id;
+    SPDLOG_INFO(
+        "Created material preset '{}' (copy of '{}') for slot {}, id '{}'",
+        result.name, result.copied_from, material_index, result.id
+    );
+    return result;
 }
 
 size_t PresetInteractor::hw_config_use_count(const std::string& hw_config_id) const

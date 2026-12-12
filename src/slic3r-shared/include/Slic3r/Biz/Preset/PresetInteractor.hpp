@@ -318,6 +318,36 @@ public:
      */
     bool select_printer_tool_item(size_t tool_index, const std::string& id, bool user = false);
     /**
+     * @brief Selects the preferred material preset of @p type (Prusament, then Generic) for the slot.
+     * @return False if the slot doesn't exist or no material preset of @p type is available.
+     */
+    bool select_material_preset_by_type(size_t material_index, const std::string& type, bool user = false);
+
+    /// Result of PresetInteractor::ensure_brand_material_preset().
+    struct BrandMaterialPreset
+    {
+        std::string id;          ///< Id of the preset now selected in the slot.
+        std::string name;        ///< Its name, "{brand} {type}".
+        bool        created{false};
+        std::string copied_from; ///< Name of the preset the new one was copied from (if created).
+    };
+    /**
+     * @brief Selects the material preset named "{brand} {type}" (exact brand, case-insensitive)
+     * for the slot. If there is none, a user preset of that name is created as a copy of the
+     * preferred preset of @p type (Prusament, then Generic) and selected.
+     * The MatDB match features copied from the source (brand, slug, ...) are replaced by the
+     * @p brand_slug, so the new preset doesn't pose as the preset it was copied from.
+     * @return Nullopt if the slot doesn't exist, @p brand is empty or there is no preset of
+     * @p type to copy from.
+     */
+    std::optional<BrandMaterialPreset> ensure_brand_material_preset(
+        size_t material_index,
+        const std::string& brand,
+        const std::string& brand_slug,
+        const std::string& type,
+        bool user = false
+    );
+    /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
      * so this would invalidate Project in a BackupStore
      */
