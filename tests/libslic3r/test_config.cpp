@@ -4,6 +4,11 @@
 
 #include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Utils.hpp"
+
+#include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 
 #include <LocalesUtils.hpp>
 #include <cereal/types/polymorphic.hpp>
@@ -483,4 +488,37 @@ SCENARIO("DynamicPrintConfig serialization", "[Config]") {
             REQUIRE(cfg == cfg2);
         }
     }
+}
+
+// PD-31239: A config bundle loaded through Import Config must not make the bed access a network path.
+TEST_CASE("Config bundle loaded as a config does not keep a network bed texture", "[Config]")
+{
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("prusaslicer_bundle_%%%%-%%%%");
+    fs::create_directories(dir);
+    ScopeGuard remove_dir([&dir]() { boost::system::error_code ec; fs::remove_all(dir, ec); });
+
+    const std::string remote_texture = "\\\\server\\share\\texture.png";
+    const std::string local_model    = "C:\\Users\\user\\bed.stl";
+    const std::string bundle_path    = (dir / "bundle.ini").string();
+    {
+        boost::nowide::ofstream f(bundle_path);
+        // String values are stored C-style escaped in config files, as PrusaSlicer writes them.
+        f << "[printer:Remote bed]\n"
+          << "bed_custom_texture = " << escape_string_cstyle(remote_texture) << "\n"
+          << "bed_custom_model = " << escape_string_cstyle(local_model) << "\n\n"
+          << "[presets]\n"
+          << "printer = Remote bed\n";
+    }
+
+    PresetBundle bundle;
+    bundle.load_config_file(bundle_path, ForwardCompatibilitySubstitutionRule::Disable);
+    const DynamicPrintConfig &printer = bundle.printers.get_selected_preset().config;
+#ifdef _WIN32
+    CHECK(printer.opt_string("bed_custom_texture").empty());
+#else
+    // Not checked on other platforms.
+    CHECK(printer.opt_string("bed_custom_texture") == remote_texture);
+#endif
+    CHECK(printer.opt_string("bed_custom_model") == local_model);
 }

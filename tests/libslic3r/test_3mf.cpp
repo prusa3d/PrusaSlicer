@@ -1,10 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/Model.hpp"
+#include "libslic3r/EmbossShape.hpp"
+#include "libslic3r/NSVGUtils.hpp"
+#include "libslic3r/Utils.hpp"
 #include "libslic3r/Format/3mf.hpp"
 #include "libslic3r/Format/STL.hpp"
+#include "libslic3r/miniz_extension.hpp"
 
 #include <boost/filesystem/operations.hpp>
+#include <boost/nowide/fstream.hpp>
 
 using namespace Slic3r;
 
@@ -133,3 +138,97 @@ SCENARIO("2D convex hull of sinking object", "[3mf]") {
     }
 }
 
+// Returns true if any entry of the zip archive contains the needle.
+static bool zip_contains(const std::string &zip_path, const std::string &needle)
+{
+    mz_zip_archive archive;
+    mz_zip_zero_struct(&archive);
+    REQUIRE(open_zip_reader(&archive, zip_path));
+    bool found = false;
+    for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&archive) && !found; ++i) {
+        size_t size = 0;
+        void *data = mz_zip_reader_extract_to_heap(&archive, i, &size, 0);
+        if (data != nullptr) {
+            found = std::string_view(static_cast<const char *>(data), size).find(needle) != std::string_view::npos;
+            mz_free(data);
+        }
+    }
+    close_zip_reader(&archive);
+    return found;
+}
+
+// PD-31239: The local SVG path stored in a project must not be read from disk without user action.
+SCENARIO("Local path of an embossed SVG is not read from disk implicitly", "[3mf]") {
+    namespace fs = boost::filesystem;
+    const fs::path tmp_dir = fs::temp_directory_path() / fs::unique_path("prusaslicer_3mf_svg_%%%%-%%%%-%%%%");
+    fs::create_directories(tmp_dir);
+    // Catch2 runs the scenario once per leaf section and leaves it at the first failed REQUIRE.
+    ScopeGuard remove_tmp_dir([&tmp_dir]() { boost::system::error_code ec; fs::remove_all(tmp_dir, ec); });
+
+    // A local file which must not end up in any saved 3MF.
+    const std::string secret = "PD-31239 local file which must not be embedded";
+    const std::string secret_path = (tmp_dir / "secret.txt").string();
+    {
+        boost::nowide::ofstream f(secret_path);
+        f << secret;
+    }
+    const std::string out_path = (tmp_dir / "out.3mf").string();
+
+    Model model;
+    ModelObject *object = model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 10.)));
+    object->add_instance();
+    ModelVolume *volume = object->volumes.front();
+    volume->emboss_shape = EmbossShape{};
+
+    GIVEN("svg without data in memory, its path pointing to a local file") {
+        // This is the state a crafted project used to produce: the entry named by path_in_3mf is missing
+        // in the archive, so file_data stays empty.
+        volume->emboss_shape->svg_file = EmbossShape::SvgFile{secret_path, "3D/missing.svg"};
+
+        WHEN("the model is stored to 3mf") {
+            REQUIRE(store_3mf(out_path.c_str(), &model, nullptr, false));
+            THEN("the local file is not embedded into the archive") {
+                CHECK_FALSE(zip_contains(out_path, secret));
+            }
+        }
+        WHEN("the svg image is initialized") {
+            EmbossShape::SvgFile &svg = *volume->emboss_shape->svg_file;
+            const NSVGimage *image = init_image(svg);
+            THEN("the local file is not read") {
+                CHECK(image == nullptr);
+                CHECK(svg.file_data == nullptr);
+            }
+        }
+    }
+
+    GIVEN("svg with data in memory and a local path") {
+        const std::string svg_data = R"(<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 0 L10 10 Z"/></svg>)";
+        EmbossShape::SvgFile svg{secret_path, "3D/shape.svg"};
+        svg.file_data = std::make_shared<std::string>(svg_data);
+        volume->emboss_shape->svg_file = std::move(svg);
+
+        WHEN("the model is stored to 3mf and loaded back") {
+            REQUIRE(store_3mf(out_path.c_str(), &model, nullptr, false));
+            Model dst_model;
+            DynamicPrintConfig dst_config;
+            ConfigSubstitutionContext ctxt{ ForwardCompatibilitySubstitutionRule::Disable };
+            boost::optional<Semver> version;
+            REQUIRE(load_3mf(out_path.c_str(), dst_config, ctxt, &dst_model, false, version));
+            REQUIRE(dst_model.objects.size() == 1);
+            REQUIRE(dst_model.objects.front()->volumes.size() == 1);
+            const std::optional<EmbossShape> &es = dst_model.objects.front()->volumes.front()->emboss_shape;
+            REQUIRE(es.has_value());
+            REQUIRE(es->svg_file.has_value());
+            const EmbossShape::SvgFile &loaded = *es->svg_file;
+
+            THEN("svg data are loaded from the archive") {
+                REQUIRE(loaded.file_data != nullptr);
+                CHECK(*loaded.file_data == svg_data);
+                CHECK(loaded.path_in_3mf == "3D/shape.svg");
+            }
+            THEN("the local path is kept, so that the user can reload the file") {
+                CHECK(loaded.path == secret_path);
+            }
+        }
+    }
+}

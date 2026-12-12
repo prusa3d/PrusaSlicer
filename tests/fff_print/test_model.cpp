@@ -63,3 +63,36 @@ SCENARIO("Model construction", "[Model]") {
         }
     }
 }
+
+// PD-31239: The object name may come from a project file, it must not choose the directory of the exported file.
+TEST_CASE("Object name is used as a file name only when proposing the export path", "[Model]") {
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::path("projects") / "dir";
+    const auto same_path = [](const std::string &a, const fs::path &b) { return fs::path(a).make_preferred() == fs::path(b).make_preferred(); };
+
+    Model model;
+    ModelObject *object = model.add_object();
+    object->add_instance();
+    object->input_file = (dir / "project.3mf").string();
+
+    object->name = "cube";
+    CHECK(same_path(object->get_export_filename(), dir / "cube"));
+    CHECK(same_path(model.propose_export_file_name_and_path(".gcode"), dir / "cube.gcode"));
+
+    object->name = "/attacker/share/loot";
+    CHECK(same_path(object->get_export_filename(), dir / "_attacker_share_loot"));
+    object->name = "\\\\attacker\\share\\loot";
+    CHECK(same_path(object->get_export_filename(), dir / "__attacker_share_loot"));
+    object->name = "../../loot";
+    CHECK(same_path(object->get_export_filename(), dir / ".._.._loot"));
+    object->name = "..";
+    CHECK(same_path(object->get_export_filename(), dir / "project.3mf"));
+#ifdef _WIN32
+    object->name = "C:loot";
+    CHECK(same_path(object->get_export_filename(), dir / "C_loot"));
+#endif
+
+    object->input_file.clear();
+    object->name = "/attacker/share/loot";
+    CHECK(object->get_export_filename() == "_attacker_share_loot");
+}

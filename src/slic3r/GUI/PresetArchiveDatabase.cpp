@@ -48,7 +48,13 @@ bool unzip_repository(const fs::path& source_path, const fs::path& target_path)
 			close_zip_reader(&archive);
 			return false;
 		}
-		fs::path extracted_path = target_path / file_stat.m_filename;
+		const fs::path entry_path(file_stat.m_filename);
+		if (!stays_inside_destination(entry_path)) {
+			BOOST_LOG_TRIVIAL(error) << "Refusing to unzip " << source_path << ": the entry " << file_stat.m_filename << " points outside " << target_path;
+			close_zip_reader(&archive);
+			return false;
+		}
+		fs::path extracted_path = target_path / entry_path;
 		if (file_stat.m_is_directory) {
 			// Create directory if it doesn't exist
 			fs::create_directories(extracted_path);

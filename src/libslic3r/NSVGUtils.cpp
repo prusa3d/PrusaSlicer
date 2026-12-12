@@ -134,14 +134,10 @@ NSVGimage *init_image(EmbossShape::SvgFile &svg_file){
     if (svg_file.image.get() != nullptr)
         return svg_file.image.get();
 
-    if (svg_file.file_data == nullptr) {
-        // chech if path is known
-        if (svg_file.path.empty())
-            return nullptr;
-        svg_file.file_data = read_from_disk(svg_file.path);
-        if (svg_file.file_data == nullptr)
-            return nullptr;
-    }
+    // Never read svg_file.path from disk here: the path may come from a project file and this function
+    // is called without any user action (PD-31239). The caller has to fill file_data.
+    if (svg_file.file_data == nullptr)
+        return nullptr;
 
     // init svg image
     svg_file.image = nsvgParse(*svg_file.file_data);

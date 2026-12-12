@@ -12,6 +12,21 @@
 
 namespace libvgcode {
 
+/**
+ * @brief Enables the position and normal attributes and specifies their layout in the buffer bound to GL_ARRAY_BUFFER.
+ */
+static void specify_vertex_attributes()
+{
+    const size_t vertex_stride = 6 * sizeof(float);
+    const size_t position_offset = 0;
+    const size_t normal_offset = 3 * sizeof(float);
+
+    glsafe(glEnableVertexAttribArray(0));
+    glsafe(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)position_offset));
+    glsafe(glEnableVertexAttribArray(1));
+    glsafe(glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)normal_offset));
+}
+
 // Geometry:
 // diamond with 'resolution' sides, centered at (0.0, 0.0, 0.0)
 // height and width of the diamond are equal to 1.0
@@ -53,10 +68,6 @@ void OptionTemplate::init(uint8_t resolution)
     m_size_in_bytes_gpu += top_vertices.size() * sizeof(float);
     m_size_in_bytes_gpu += bottom_vertices.size() * sizeof(float);
 
-    const size_t vertex_stride = 6 * sizeof(float);
-    const size_t position_offset = 0;
-    const size_t normal_offset = 3 * sizeof(float);
-
     int curr_vertex_array;
     glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
     int curr_array_buffer;
@@ -67,20 +78,14 @@ void OptionTemplate::init(uint8_t resolution)
     glsafe(glGenBuffers(1, &m_top_vbo_id));
     glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_top_vbo_id));
     glsafe(glBufferData(GL_ARRAY_BUFFER, top_vertices.size() * sizeof(float), top_vertices.data(), GL_STATIC_DRAW));
-    glsafe(glEnableVertexAttribArray(0));
-    glsafe(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)position_offset));
-    glsafe(glEnableVertexAttribArray(1));
-    glsafe(glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)normal_offset));
+    specify_vertex_attributes();
 
     glsafe(glGenVertexArrays(1, &m_bottom_vao_id));
     glsafe(glBindVertexArray(m_bottom_vao_id));
     glsafe(glGenBuffers(1, &m_bottom_vbo_id));
     glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_bottom_vbo_id));
     glsafe(glBufferData(GL_ARRAY_BUFFER, bottom_vertices.size() * sizeof(float), bottom_vertices.data(), GL_STATIC_DRAW));
-    glsafe(glEnableVertexAttribArray(0));
-    glsafe(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)position_offset));
-    glsafe(glEnableVertexAttribArray(1));
-    glsafe(glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex_stride, (const void*)normal_offset));
+    specify_vertex_attributes();
 
     glsafe(glBindBuffer(GL_ARRAY_BUFFER, curr_array_buffer));
     glsafe(glBindVertexArray(curr_vertex_array));
@@ -115,11 +120,21 @@ void OptionTemplate::render(size_t count)
 
     int curr_vertex_array;
     glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
+    int curr_array_buffer;
+    glsafe(glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &curr_array_buffer));
 
     glsafe(glBindVertexArray(m_top_vao_id));
+    // Specify again because NVIDIA R620 workstation drivers may fetch from a stale buffer after the vertex array is bound.
+    glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_top_vbo_id));
+    specify_vertex_attributes();
     glsafe(glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(m_vertices_count), static_cast<GLsizei>(count)));
+
     glsafe(glBindVertexArray(m_bottom_vao_id));
+    glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_bottom_vbo_id));
+    specify_vertex_attributes();
     glsafe(glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(m_vertices_count), static_cast<GLsizei>(count)));
+
+    glsafe(glBindBuffer(GL_ARRAY_BUFFER, curr_array_buffer));
     glsafe(glBindVertexArray(curr_vertex_array));
 }
 

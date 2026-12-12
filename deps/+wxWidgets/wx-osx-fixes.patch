@@ -1,0 +1,103 @@
+diff --color -urN wxWidgets-323a465e577e03f330e2e6a4c78e564d125340cb/build/cmake/lib/webview/CMakeLists.txt dep_wxWidgets/build/cmake/lib/webview/CMakeLists.txt
+--- wxWidgets-323a465e577e03f330e2e6a4c78e564d125340cb/src/osx/carbon/dcscreen.cpp	2024-06-26 10:39:50.000000000 +0200
++++ dep_wxWidgets/src/osx/carbon/dcscreen.cpp	2025-01-08 14:13:51.980634573 +0100
+@@ -14,6 +14,7 @@
+ #include "wx/osx/dcscreen.h"
+ 
+ #include "wx/osx/private.h"
++#include "wx/osx/private/available.h"
+ #include "wx/graphics.h"
+ 
+ wxIMPLEMENT_ABSTRACT_CLASS(wxScreenDCImpl, wxWindowDCImpl);
+@@ -68,15 +69,26 @@
+     if ( subrect )
+         srcRect = CGRectOffset( srcRect, -subrect->x, -subrect->y ) ;
+ 
+-    CGImageRef image = NULL;
+-    
+-    image = CGDisplayCreateImage(kCGDirectMainDisplay);
++    CGImageRef image = nullptr;
+ 
+-    wxASSERT_MSG(image, wxT("wxScreenDC::GetAsBitmap - unable to get screenshot."));
+-
+-    CGContextDrawImage(context, srcRect, image);
++#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
++    if ( WX_IS_MACOS_AVAILABLE(14, 4) ) // errors on lower versions of macOS 14
++    {
++        // TODO add ScreenKit implementation
++    }
++    else
++#endif // macOS 10.14+
++    {
++#if __MAC_OS_X_VERSION_MAX_ALLOWED < 150000
++        image = CGDisplayCreateImage(kCGDirectMainDisplay);
++#endif
++    }
+ 
+-    CGImageRelease(image);
++    if ( image != nullptr )
++    {
++        CGContextDrawImage(context, srcRect, image);
++        CGImageRelease(image);
++    }
+ 
+     CGContextRestoreGState(context);
+ #else
+--- wxWidgets-5462e7d7cfac645926188443e842171e107b312c/src/osx/cocoa/msgdlg.mm
++++ dep_wxWidgets/src/osx/cocoa/msgdlg.mm
+@@ -23,12 +23,43 @@
+ #include "wx/modalhook.h"
+ #include "wx/osx/private.h"
+ 
++#include <locale.h>
++#include <xlocale.h>
+ 
+ wxIMPLEMENT_CLASS(wxMessageDialog, wxDialog);
+ 
+ 
+ namespace 
+ {
++    // macOS 27 (CoreUI/SwiftUI) draws the symbols inside NSAlert with the C
++    // library's numeric locale in effect. With a decimal comma (e.g. de_DE,
++    // fr_FR, as set by wxLocale) a symbol size is read as 0 and CoreUI throws
++    // NSInternalInconsistencyException ("targetSizeInPoints.width>0 &&
++    // targetSizeInPoints.height>0") from inside -[NSAlert runModal]. The
++    // exception ends the main loop and the application goes down.
++    // Use the "C" numeric locale on this thread while the alert is shown;
++    // other threads and the other locale categories are left alone.
++    class wxCNumericLocaleForAlert
++    {
++    public:
++        wxCNumericLocaleForAlert()
++            : m_new(newlocale(LC_NUMERIC_MASK, "C", uselocale((locale_t)0)))
++            , m_old(m_new ? uselocale(m_new) : (locale_t)0)
++        {
++        }
++        ~wxCNumericLocaleForAlert()
++        {
++            if ( m_new )
++            {
++                uselocale(m_old);
++                freelocale(m_new);
++            }
++        }
++    private:
++        locale_t m_new;
++        locale_t m_old;
++    };
++
+     NSAlertStyle GetAlertStyleFromWXStyle( long style )
+     {
+         if (style & (wxICON_WARNING | wxICON_ERROR))
+@@ -162,7 +193,10 @@
+         OSXBeginModalDialog();
+ 
+         int button = -1;
+-        button = [alert runModal];
++        {
++            wxCNumericLocaleForAlert numericLocale;
++            button = [alert runModal];
++        }
+         
+         OSXEndModalDialog();
+ 

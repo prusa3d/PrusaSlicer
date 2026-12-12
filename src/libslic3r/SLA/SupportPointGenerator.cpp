@@ -1084,6 +1084,7 @@ SupportPointGeneratorData Slic3r::sla::prepare_generator_data(
 std::vector<Vec2f> load_curve_from_file() {
     std::string filePath = Slic3r::resources_dir() + "/data/sla_support.svg";
     EmbossShape::SvgFile svg_file{filePath};
+    svg_file.file_data = read_from_disk(filePath);
     NSVGimage *image = init_image(svg_file);
     if (image == nullptr) {
         // In test is not known resource_dir!

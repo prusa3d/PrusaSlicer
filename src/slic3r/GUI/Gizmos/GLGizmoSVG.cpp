@@ -21,6 +21,7 @@
 #include "libslic3r/NSVGUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ClipperUtils.hpp" // union_ex
+#include "libslic3r/Utils.hpp" // is_local_path
 
 #include "imgui/imgui_stdlib.h" // using std::string for inputs
 #include "nanosvg/nanosvg.h"    // load SVG file
@@ -1499,17 +1500,20 @@ void GLGizmoSVG::draw_filename(){
         ImGui::SetTooltip("%s", tooltip.c_str());
     }
 
-    bool file_changed = false;
+    // File to load on user request. The current SVG is kept until the file is loaded successfully.
+    std::string file_to_load;
 
     // Re-Load button
-    bool can_reload = !m_volume_shape.svg_file->path.empty();
+    // The path may come from a project file: it is only read on explicit user request and never when its access
+    // may connect to a remote server (PD-31239).
+    bool can_reload = !m_volume_shape.svg_file->path.empty() && is_local_path(m_volume_shape.svg_file->path);
     if (can_reload) {
         ImGui::SameLine();
         if (clickable(get_icon(m_icons, IconType::refresh), get_icon(m_icons, IconType::refresh_hover))) {
             if (!boost::filesystem::exists(m_volume_shape.svg_file->path)) {
                 m_volume_shape.svg_file->path.clear();
             } else {
-                file_changed = true;
+                file_to_load = m_volume_shape.svg_file->path;
             }
         } else if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", _u8L("Reload SVG file from disk.").c_str());
@@ -1523,13 +1527,7 @@ void GLGizmoSVG::draw_filename(){
         draw(get_icon(m_icons, IconType::change_file));
         ImGui::SameLine();
         if (ImGui::Selectable((_L("Change file") + dots).ToUTF8().data())) {
-            std::string new_path = choose_svg_file();
-            if (!new_path.empty()) {
-                file_changed = true;
-                EmbossShape::SvgFile svg_file_new;
-                svg_file_new.path = new_path;
-                m_volume_shape.svg_file = svg_file_new; // clear data
-            }
+            file_to_load = choose_svg_file();
         } else if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s", _u8L("Change to another .svg file").c_str());
         }
@@ -1633,10 +1631,12 @@ void GLGizmoSVG::draw_filename(){
         //}
     }
 
-    if (file_changed) {
+    if (!file_to_load.empty()) {
         float scale = get_scale_for_tolerance();
         double tes_tol = get_tesselation_tolerance(scale);
-        EmbossShape es_ = select_shape(m_volume_shape.svg_file->path, tes_tol);
+        EmbossShape es_ = select_shape(file_to_load, tes_tol);
+        if (!es_.svg_file.has_value() || es_.shapes_with_ids.empty())
+            return; // The file could not be loaded, select_shape() has already shown an error.
         m_volume_shape.svg_file = std::move(es_.svg_file);
         m_volume_shape.shapes_with_ids = std::move(es_.shapes_with_ids);
         m_volume_shape.final_shape = {}; // clear cache
@@ -2238,7 +2238,10 @@ EmbossShape select_shape(std::string_view filepath, double tesselation_tolerance
         return {};
     }
 
-    if(init_image(svg) == nullptr) {
+    // The path was chosen by the user (file dialog, drag & drop or reload button), read it here.
+    // init_image() does not read from disk on its own (PD-31239).
+    svg.file_data = read_from_disk(svg.path);
+    if (svg.file_data == nullptr || init_image(svg) == nullptr) {
         show_error(nullptr, GUI::format(_u8L("Nano SVG parser can't load from file (%1%)."), svg.path));
         return {};
     }

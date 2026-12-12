@@ -36,7 +36,7 @@ Pull requests are squash-merged, so a pull request's title becomes its commit on
 
 The **PR title** check fails on a title that doesn't fit.
 
-The Filament Edition number (`1.17.6` in `PrusaSlicer-2.9.7-Filament-Edition-1.17.6`) follows [Semantic Versioning](https://semver.org/), whatever PrusaSlicer release it is based on. A release takes the largest step that any pull request merged since the last release asks for:
+The Filament Edition number (`1.17.6` in `PrusaSlicer-2.9.8-Filament-Edition-1.17.6`) follows [Semantic Versioning](https://semver.org/), whatever PrusaSlicer release it is based on. A release takes the largest step that any pull request merged since the last release asks for:
 
 | Merged since the last release | Step | From 1.17.6 |
 |---|---|---|
