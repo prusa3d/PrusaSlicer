@@ -9,6 +9,7 @@
 #include "fmt/format.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 
 namespace Slic3r::Biz::Preset {
@@ -24,14 +25,33 @@ void PrinterPresetSelector::warn(const std::string& msg)
     });
 }
 
-PreferredMaterialTypes PrinterPresetSelector::connect_material_types(
+namespace {
+
+/// "#rrggbbaa" / "#rrggbb" -> "#RRGGBB", empty if the value isn't a color.
+std::string normalize_connect_color(const std::string& rgba)
+{
+    if ((rgba.size() != 7 && rgba.size() != 9) || rgba.front() != '#'
+        || !std::all_of(rgba.begin() + 1, rgba.end(), [](unsigned char c) { return std::isxdigit(c); }))
+    {
+        return {};
+    }
+    std::string color = rgba.substr(0, 7);
+    std::transform(color.begin() + 1, color.end(), color.begin() + 1, [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+    return color;
+}
+
+} // namespace
+
+ConnectMaterials PrinterPresetSelector::connect_materials(
     const nlohmann::json& printer_json,
     size_t slot_count
 )
 {
-    PreferredMaterialTypes material_types(slot_count);
+    ConnectMaterials materials(slot_count);
     if (!printer_json.contains("tools") || !printer_json["tools"].is_object()) {
-        return material_types;
+        return materials;
     }
 
     for (const auto& [tool_key, tool_json] : printer_json["tools"].items()) {
@@ -51,11 +71,35 @@ PreferredMaterialTypes PrinterPresetSelector::connect_material_types(
                 if (pkg.contains("material") && pkg["material"].is_object()) {
                     const auto& mat = pkg["material"];
                     if (mat.contains("type") && mat["type"].is_string()) {
-                        material_types[slot_idx] = mat["type"].get<std::string>();
+                        materials[slot_idx].type = mat["type"].get<std::string>();
+                    }
+                    if (mat.contains("uuid") && mat["uuid"].is_string()) {
+                        materials[slot_idx].uuid = mat["uuid"].get<std::string>();
+                    }
+                    if (mat.contains("primary_color") && mat["primary_color"].is_object()) {
+                        const auto& color = mat["primary_color"];
+                        if (color.contains("color_rgba") && color["color_rgba"].is_string()) {
+                            materials[slot_idx].color =
+                                normalize_connect_color(color["color_rgba"].get<std::string>());
+                        }
                     }
                 }
             }
         }
+    }
+    return materials;
+}
+
+PreferredMaterialTypes PrinterPresetSelector::connect_material_types(
+    const nlohmann::json& printer_json,
+    size_t slot_count
+)
+{
+    const ConnectMaterials materials = connect_materials(printer_json, slot_count);
+    PreferredMaterialTypes material_types;
+    material_types.reserve(materials.size());
+    for (const ConnectMaterial& material : materials) {
+        material_types.push_back(material.type);
     }
     return material_types;
 }

@@ -109,6 +109,16 @@ public:
     bool is_connect_printer_selected() const;
 
     /**
+     * @brief Fetches the current Connect state of the selected printer and reports the materials
+     * loaded in its slots (one per slot of the current printer config).
+     * Both callbacks run on the main thread.
+     */
+    void fetch_selected_connect_materials(
+        std::function<void(Preset::ConnectMaterials)> on_done,
+        std::function<void(std::string)> on_fail
+    );
+
+    /**
      * @note Also selects this printer
      * @return False if the user canceled the switch of the printer config because of unsaved
      * changes; the printer isn't stored then.

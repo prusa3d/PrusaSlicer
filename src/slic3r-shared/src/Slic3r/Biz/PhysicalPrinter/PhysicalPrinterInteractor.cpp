@@ -324,6 +324,51 @@ bool PhysicalPrinterInteractor::is_connect_printer_selected() const
     return printer != nullptr && is_connect_printer(*printer);
 }
 
+void PhysicalPrinterInteractor::fetch_selected_connect_materials(
+    std::function<void(Preset::ConnectMaterials)> on_done,
+    std::function<void(std::string)> on_fail
+)
+{
+    const PhysicalPrinterConfig* printer = selected_physical_printer_data();
+    const auto* upload = printer ? std::get_if<ConnectUpload>(&printer->payload) : nullptr;
+    if (upload == nullptr) {
+        // TRN Shown when the filament sync button is used without a Prusa Connect printer selected.
+        on_fail(_u8L("Select a Prusa Connect printer first."));
+        return;
+    }
+
+    const std::string uuid = upload->printer_uuid;
+    const size_t slot_count = m_preset_interactor.current_printer_config().material_slot_count();
+
+    auto succ_fn = [this, uuid, slot_count, on_done, on_fail](const std::string&)
+    {
+        m_dispatcher.dispatch_on_main_thread(
+            [this, uuid, slot_count, on_done, on_fail]()
+            {
+                const ConnectPrinter::ConnectPrinter* connect_printer =
+                    m_connect_printer_service.find(uuid);
+                if (connect_printer == nullptr) {
+                    on_fail(_u8L("The printer was not found in Prusa Connect."));
+                    return;
+                }
+                try {
+                    on_done(Preset::PrinterPresetSelector::connect_materials(
+                        nlohmann::json::parse(connect_printer->json),
+                        slot_count
+                    ));
+                } catch (const nlohmann::json::exception& e) {
+                    SPDLOG_ERROR("Failed to parse Connect printer json: {}", e.what());
+                    on_fail(_u8L("Failed to read the printer data from Prusa Connect."));
+                }
+            }
+        );
+    };
+    auto fail_fn = [this, on_fail](const std::string& error)
+    { m_dispatcher.dispatch_on_main_thread([on_fail, error]() { on_fail(error); }); };
+
+    m_connect_printer_service.fetch_printer_list(std::move(succ_fn), std::move(fail_fn));
+}
+
 bool PhysicalPrinterInteractor::create_or_save_physical_printer(
     const PhysicalPrinterConfig& printer
 )
