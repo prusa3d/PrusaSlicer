@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <numeric>
 
 using Slic3r::Domain::ConfigContainer;
 using Slic3r::Domain::SelectionId;
@@ -63,6 +64,12 @@ void ConfigItemExtruderSelection::on_preset_selection_changed(
 }
 
 void ConfigItemExtruderSelection::
+    on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    on_virtual_extruders_changed(project_id, config_container_id);
+}
+
+void ConfigItemExtruderSelection::
     on_virtual_extruders_changed(SelectionId project_id, SelectionId config_container_id)
 {
     if (project_interactor()->selected_project_id() != project_id
@@ -96,24 +103,22 @@ void ConfigItemExtruderSelection::update_size()
     const VirtualExtruders& virtual_extruders = config_container.virtual_extruders();
     const size_t slot_count = config_container.selected_preset().hw_config.material_slot_count();
 
-    m_extruder_ids.clear();
-    m_extruder_ids.reserve(slot_count + 1 + virtual_extruders.size());
+    std::vector<unsigned int> ids(slot_count);
+    std::iota(ids.begin(), ids.end(), 1u);
+    std::ranges::transform(virtual_extruders, std::back_inserter(ids), &VirtualExtruder::id);
 
-    std::vector<std::string> new_items;
-    new_items.reserve(slot_count + 1 + virtual_extruders.size());
-    for (size_t i = 0; i <= slot_count; ++i) {
-        if (i == 0) {
-            new_items.push_back(Biz::_u8L("Default"));
-        } else {
-            new_items.push_back(std::to_string(i));
+    m_extruder_ids = {0};
+    std::vector<std::string> new_items{Biz::_u8L("Default")};
+    for (const unsigned int id : ids) {
+        const bool enabled = project_interactor()->extruder_interactor().is_extruder_enabled(
+            project_interactor()->selected_project_id(),
+            config_container.id().id,
+            id
+        );
+        if (enabled) {
+            m_extruder_ids.push_back(static_cast<int>(id));
+            new_items.push_back(std::to_string(id));
         }
-
-        m_extruder_ids.push_back(static_cast<int>(i));
-    }
-
-    for (const VirtualExtruder& virtual_extruder : virtual_extruders) {
-        new_items.push_back(std::to_string(virtual_extruder.id));
-        m_extruder_ids.push_back(static_cast<int>(virtual_extruder.id));
     }
 
     int state_value = m_state->value().get<int>();

@@ -29,7 +29,7 @@ struct ExtruderUsage
     std::vector<HeightRangeRef> height_ranges;
     Domain::ElementRefs painted_volumes;
     Domain::BedRefs tool_change_beds;
-    std::vector<unsigned int> virtual_extruders; ///< mixes containing it, removed by the merge
+    std::vector<unsigned int> virtual_extruders; ///< mixes containing it, re-pointed by the merge
 };
 
 /// Disabled extruder -> the enabled one taking over, 1-based.

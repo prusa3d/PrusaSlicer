@@ -111,11 +111,40 @@ make_replacements(const std::vector<ExtruderUsage>& usages, const ExtruderTarget
             continue;
         }
         result[usage.extruder_id] = target->second;
-        for (unsigned int mix_id : usage.virtual_extruders) {
-            result[mix_id] = target->second;
-        }
     }
     return result;
+}
+
+void retarget(VirtualExtruder& mix, const ExtruderTargets& targets)
+{
+    const auto target_of = [&](unsigned int id)
+    {
+        const auto target = targets.find(id);
+        return target != targets.end() ? target->second : id;
+    };
+    const VirtualExtruder original = mix;
+
+    if (mix.gradient.has_value()) {
+        for (VirtualExtruderGradientStop& stop : mix.gradient->stops) {
+            stop.extruder_id = target_of(stop.extruder_id);
+        }
+    }
+
+    Domain::VirtualExtruderComponents components;
+    for (const VirtualExtruderComponent& component : mix.components) {
+        const unsigned int id = target_of(component.extruder_id);
+        const auto same = std::ranges::find(components, id, &VirtualExtruderComponent::extruder_id);
+        if (same == components.end()) {
+            components.push_back({id, component.ratio});
+        } else {
+            same->ratio += component.ratio;
+        }
+    }
+    mix.components = std::move(components);
+
+    if (mix != original) {
+        mix.color.reset();
+    }
 }
 
 void remap_extruders(ConfigBox& box, const ExtruderTargets& replacements)
@@ -361,15 +390,13 @@ std::vector<ExtruderUsage> ExtruderInteractor::find_usages(
 
     std::map<unsigned int, ExtruderUsage> usages;
     for (const Domain::VirtualExtruder& mix : config_container.virtual_extruders()) {
-        const std::vector<unsigned int> components = Algorithms::VirtualExtruder::
-            expand_virtual_extruders_1based({mix.id}, config_container.virtual_extruders());
-        const auto disabled = std::ranges::find_if(
-            components,
-            [&](unsigned int id) { return id <= enabled.size() && !enabled[id - 1]; }
-        );
-        if (disabled != components.end()) {
-            owners.emplace(mix.id, *disabled);
-            usages[*disabled].virtual_extruders.push_back(mix.id);
+        for (unsigned int id : Algorithms::VirtualExtruder::
+                 expand_virtual_extruders_1based({mix.id}, config_container.virtual_extruders()))
+        {
+            if (id <= enabled.size() && !enabled[id - 1]) {
+                owners.emplace(mix.id, id);
+                usages[id].virtual_extruders.push_back(mix.id);
+            }
         }
     }
 
@@ -514,7 +541,20 @@ void ExtruderInteractor::merge_extruders(
 
     m_preset_interactor.set_enabled_extruders(enabled);
     const std::vector<ExtruderUsage> usages = find_usages(project_id, config_container_id, enabled);
-    const ExtruderTargets replacements      = make_replacements(usages, targets);
+    ExtruderTargets replacements            = make_replacements(usages, targets);
+
+    VirtualExtruders mixes;
+    for (VirtualExtruder mix : config_container.virtual_extruders()) {
+        retarget(mix, replacements);
+        const std::vector<unsigned int> left =
+            Algorithms::VirtualExtruder::expand_virtual_extruders_1based({mix.id}, {mix});
+        if (left.size() == 1) {
+            replacements[mix.id] = left.front();
+        } else {
+            mixes.push_back(std::move(mix));
+        }
+    }
+    mixes = Algorithms::VirtualExtruder::normalize_virtual_extruders(mixes);
 
     Domain::ElementRefs painted_volumes;
     for (const ExtruderUsage& usage : usages) {
@@ -593,13 +633,7 @@ void ExtruderInteractor::merge_extruders(
         }
     );
 
-    VirtualExtruders mixes = config_container.virtual_extruders();
-    if (std::erase_if(
-            mixes,
-            [&](const VirtualExtruder& mix) { return replacements.contains(mix.id); }
-        )
-        > 0)
-    {
+    if (mixes != config_container.virtual_extruders()) {
         write_virtual_extruders(config_container, std::move(mixes));
     }
 

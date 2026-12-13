@@ -279,7 +279,7 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     ExtruderUsageFixture,
-    "A mix containing a disabled extruder is removed with it",
+    "A mix is a use of every disabled extruder it contains",
     "[ExtruderInteractor]"
 )
 {
@@ -299,6 +299,14 @@ TEST_CASE_METHOD(
         found.front().objects
         == Slic3r::Domain::ElementRefs{Slic3r::Domain::ElementRef{cube.id().id}}
     );
+
+    const std::vector<Slic3r::Biz::ExtruderUsage> both = usages({false, false, true});
+
+    REQUIRE(both.size() == 2);
+    CHECK(both.front().virtual_extruders == std::vector<unsigned int>{4, 5});
+    CHECK(both.front().objects.size() == 1);
+    CHECK(both.back().virtual_extruders == std::vector<unsigned int>{4});
+    CHECK(both.back().objects.empty());
 }
 
 TEST_CASE_METHOD(
@@ -347,25 +355,86 @@ TEST_CASE_METHOD(
         CHECK(selected_preset().is_extruder_enabled(1));
     }
 
-    SECTION("a mix with the disabled extruder is removed")
+    using Slic3r::Domain::VirtualExtruder;
+
+    const auto mix_id  = static_cast<unsigned int>(selected_preset().materials.size() + 1);
+    const auto set_mix = [&](VirtualExtruder mix)
     {
-        const auto mix_id = static_cast<unsigned int>(selected_preset().materials.size() + 1);
+        mix.id = mix_id;
         REQUIRE(
             project_interactor.extruder_interactor()
                 .set_virtual_extruders(
                     project_interactor.selected_project_id(),
                     config_container.id().id,
-                    {Slic3r::Domain::
-                         VirtualExtruder{.id = mix_id, .components = {{1, 0.5}, {2, 0.5}}}}
+                    {mix}
                 )
                 .has_value()
         );
         object->object_settings.items.opt("extruder").set(static_cast<int>(mix_id));
+    };
+    const auto mix = [&]() -> const VirtualExtruder&
+    {
+        REQUIRE(config_container.virtual_extruders().size() == 1);
+        return config_container.virtual_extruders().front();
+    };
+    const std::vector<bool> without_first{false, true, true, true};
+
+    SECTION("a mix left with one extruder is removed")
+    {
+        set_mix({.components = {{1, 0.5}, {2, 0.5}}});
 
         merge({{1, 2}}, second_only());
 
         CHECK(config_container.virtual_extruders().empty());
         CHECK(object->object_settings.items.opt("extruder").get<int>() == 2);
+    }
+
+    SECTION("a mix follows the target")
+    {
+        set_mix({.color = "#112233", .components = {{1, 0.5}, {2, 0.5}}});
+
+        merge({{1, 3}}, without_first);
+
+        CHECK(mix() == VirtualExtruder{.id = mix_id, .components = {{3, 0.5}, {2, 0.5}}});
+        CHECK(object->object_settings.items.opt("extruder").get<int>() == static_cast<int>(mix_id));
+    }
+
+    SECTION("ratios of mixed extruders that meet are summed")
+    {
+        set_mix({.components = {{1, 0.4}, {2, 0.3}, {3, 0.3}}});
+
+        merge({{1, 2}}, without_first);
+
+        CHECK(mix().components == Slic3r::Domain::VirtualExtruderComponents{{2, 0.7}, {3, 0.3}});
+    }
+
+    SECTION("two disabled extruders of a mix follow their targets")
+    {
+        set_mix({.components = {{1, 0.5}, {2, 0.5}}});
+
+        merge({{1, 3}, {2, 4}}, {false, false, true, true});
+
+        CHECK(mix().components == Slic3r::Domain::VirtualExtruderComponents{{3, 0.5}, {4, 0.5}});
+    }
+
+    SECTION("a gradient follows the target")
+    {
+        set_mix({.gradient = Slic3r::Domain::VirtualExtruderGradient{{}, {}, {{1, 0.}, {2, 1.}}}});
+
+        merge({{1, 3}}, without_first);
+
+        CHECK(
+            mix().gradient->stops == Slic3r::Domain::VirtualExtruderGradientStops{{3, 0.}, {2, 1.}}
+        );
+    }
+
+    SECTION("a mix of enabled extruders is left alone")
+    {
+        set_mix({.color = "#112233", .components = {{2, 0.5}, {3, 0.5}}});
+
+        merge({{1, 2}}, without_first);
+
+        CHECK(mix().color == "#112233");
     }
 
     SECTION("painting follows the target")

@@ -112,7 +112,7 @@ std::string usage_text(
     // TRN {} is a list of bed names
     add_line(Biz::_u8L("Tool changes: {}"), beds);
     // TRN {} is a list of numbers of virtual extruders
-    add_line(Biz::_u8L("Virtual extruders that will be removed: {}"), usage.virtual_extruders);
+    add_line(Biz::_u8L("Affected virtual extruders: {}"), usage.virtual_extruders);
 
     return fmt::format("{}", fmt::join(lines, "\n"));
 }
