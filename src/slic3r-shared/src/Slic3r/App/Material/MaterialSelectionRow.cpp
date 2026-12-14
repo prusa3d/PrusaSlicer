@@ -104,18 +104,19 @@ void MaterialSelectionRow::update_status_indicator()
     const auto preset_type = [this]
     {
         const auto& selected = m_preset_interactor.selected_printer_preset();
-        return m_preset_interactor
-            .get_material_preset(
-                selected.hw_config.id,
-                selected.printer.id,
-                selected.print.id,
-                m_material_index,
-                m_state->id
-            )
-            .first.get()
-            .config_box()
-            .items.opt("filament_type")
-            .get<std::string>();
+        const auto* type =
+            m_preset_interactor
+                .get_material_preset(
+                    selected.hw_config.id,
+                    selected.printer.id,
+                    selected.print.id,
+                    m_material_index,
+                    m_state->id
+                )
+                .first.get()
+                .config_box()
+                .items.find("filament_type");
+        return type != nullptr ? type->get<std::string>() : std::string{};
     };
     const Biz::PhysicalPrinter::LoadedMaterial loaded = Biz::PhysicalPrinter::loaded_material(
         m_physical_printer_interactor.selected_physical_printer_data(),
