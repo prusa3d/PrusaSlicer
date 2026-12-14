@@ -9,6 +9,7 @@
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/App/RenderModuleBase.hpp"
+#include "Slic3r/App/Scene/IViewControl.hpp"
 #include "Slic3r/App/Platform/CommandExecutionNotifier.hpp"
 #include "Slic3r/Biz/Emboss/IFontManager.hpp"
 #include "Slic3r/App/Yoga/Item.hpp"
@@ -93,7 +94,8 @@ class PlaterRenderModule final :
     public Biz::ISelectedProjectChangedListener,
     public Biz::Preset::IPresetChangedListener,
     public Scene::ISharedModelGeometryProvider,
-    public IShowContextMenuListener
+    public IShowContextMenuListener,
+    public Scene::IViewControl
 {
 public:
     PlaterRenderModule(
@@ -153,6 +155,14 @@ public:
     /**@}*/
 
     Lua::PluginSystem& plugin_system();
+
+    /**
+     * @name Implementation of Scene::IViewControl public interface
+     * @{
+     */
+    std::optional<Scene::ViewCamera> view_camera() override;
+    tl::expected<Domain::Image, std::string> render_view_image(int longer_edge) override;
+    /**@}*/
 
 protected:
     void on_init(

@@ -74,6 +74,18 @@ bool ProjectSaver::save_project_internal(
     return m_project_interactor.save_project(project_id, path, params).has_value();
 }
 
+tl::expected<void, std::string> ProjectSaver::save_project_to(
+    Domain::SelectionId project_id,
+    const boost::filesystem::path& path,
+    Biz::IMessageDialogProvider* dialog_provider
+)
+{
+    Store3mfParam params{
+        .thumbnail = m_thumbnail_store.projects.project(project_id).thumbnail_3mf.get()
+    };
+    return m_project_interactor.save_project(project_id, path, params, dialog_provider);
+}
+
 bool ProjectSaver::save_project_as(Domain::SelectionId project_id)
 {
     const std::string project_name = m_project_interactor.get_project_save_name(project_id);

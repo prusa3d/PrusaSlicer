@@ -1398,6 +1398,11 @@ void SceneInteractor::modify_layer_config_ranges(
 )
 {
     this->modify_object_and_update_beds(object_ref, modifier);
+
+    invoke_listeners<ISceneChangedListener>(
+        [&](ISceneChangedListener* listener)
+        { listener->on_layer_config_ranges_changed(m_selected_project_id, object_ref); }
+    );
 }
 
 void SceneInteractor::edit_name(const Domain::ElementRef& id, const std::string& new_name)

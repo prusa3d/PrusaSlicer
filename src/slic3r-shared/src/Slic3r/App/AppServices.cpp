@@ -9,6 +9,7 @@
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Mouse3D/Mouse3DController.hpp"
+#include "Slic3r/App/Mcp/McpServerStatus.hpp"
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
 
 #include <utility>
@@ -93,6 +94,11 @@ void AppServices::set_mouse_3d_controller(std::unique_ptr<Mouse3D::Mouse3DContro
     m_mouse_3d_controller = std::move(controller);
 }
 
+void AppServices::set_mcp_server_status_model(std::unique_ptr<Mcp::McpServerStatusModel>&& model)
+{
+    m_mcp_server_status_model = std::move(model);
+}
+
 PopNotification::PopNotificationCenter& AppServices::pop_notification_center() const
 {
     ASSERT(m_pop_notification_center != nullptr);
@@ -150,6 +156,12 @@ Mouse3D::Mouse3DController& AppServices::mouse_3d_controller() const
 bool AppServices::has_mouse_3d_controller() const
 {
     return m_mouse_3d_controller != nullptr;
+}
+
+Mcp::McpServerStatusModel& AppServices::mcp_server_status_model() const
+{
+    ASSERT(m_mcp_server_status_model != nullptr);
+    return *m_mcp_server_status_model;
 }
 
 } // namespace Slic3r::App

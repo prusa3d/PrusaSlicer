@@ -372,7 +372,8 @@ std::vector<FileLoadingLogic::ImportedFileData> read_files_job(
     const std::vector<boost::filesystem::path>& paths,
     int tool_count,
     IMessageDialogProvider* dialog_provider,
-    const SharedStepImportSettings& step_settings
+    const SharedStepImportSettings& step_settings,
+    const FileLoadingLogic::ImportOptions& import_options
 )
 {
     std::optional<MainThreadDialogProvider> job_dialog_provider{
@@ -387,7 +388,8 @@ std::vector<FileLoadingLogic::ImportedFileData> read_files_job(
         tool_count,
         job_dialog_provider ? &*job_dialog_provider : nullptr,
         step_settings->has_value() ? &step_settings->value() : nullptr,
-        report_progress
+        report_progress,
+        import_options
     )};
     report_progress(
         FileOpen::FileLoadStage::AddingToScene,
@@ -405,6 +407,23 @@ void ProjectInteractor::load_project(
     EmptyProjectAction empty_project_action,
     bool temporary_file,
     FileOpen::FileLoadDoneFn on_done
+)
+{
+    load_project(
+        file_path,
+        empty_project_action,
+        temporary_file,
+        std::move(on_done),
+        m_dialog_provider
+    );
+}
+
+std::string ProjectInteractor::load_project(
+    const boost::filesystem::path& file_path,
+    EmptyProjectAction empty_project_action,
+    bool temporary_file,
+    FileOpen::FileLoadDoneFn on_done,
+    IMessageDialogProvider* dialog_provider
 )
 {
     invoke_listeners<IProjectsChangedListener>([](IProjectsChangedListener* l) {
@@ -451,12 +470,13 @@ void ProjectInteractor::load_project(
                       }
                   }};
 
+    const std::string job_name{next_file_load_job_name("project")};
     Platform::PlatformServices::instance()
         .job_manager()
         .create_job(
-            next_file_load_job_name("project"),
+            job_name,
             // TODO: preset_bundle may change, making its copy wouldn't help
-            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider = m_dialog_provider](
+            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider](
                 Biz::JThread::StopToken stop_token,
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
@@ -479,6 +499,7 @@ void ProjectInteractor::load_project(
         .on_result(on_result)
         .on_exception(on_error)
         .start();
+    return job_name;
 }
 
 void ProjectInteractor::load_projects(
@@ -739,9 +760,19 @@ tl::expected<void, std::string> ProjectInteractor::save_project(
     const Store3mfParam& params
 )
 {
+    return save_project(project_id, file_path, params, m_dialog_provider);
+}
+
+tl::expected<void, std::string> ProjectInteractor::save_project(
+    Domain::SelectionId project_id,
+    const boost::filesystem::path& file_path,
+    const Store3mfParam& params,
+    IMessageDialogProvider* dialog_provider
+)
+{
     Domain::Project& project = m_workbench.project(project_id);
     project.increment_version();
-    publish(project.model(), m_dialog_provider);
+    publish(project.model(), dialog_provider);
     try {
         store_3mf(file_path.string(), project, params);
     } catch (const Store3mfException& e) {
@@ -1419,11 +1450,32 @@ void ProjectInteractor::load_models_to_project(
     FileOpen::FileLoadDoneFn on_done
 )
 {
+    load_models_to_project(
+        std::move(paths),
+        FileLoadingLogic::ImportOptions{.temporary_sources = temporary_sources},
+        [on_done = std::move(on_done)](FileOpen::FileLoadResult result, const Domain::ElementRefs&)
+        {
+            if (on_done) {
+                on_done(result);
+            }
+        },
+        m_dialog_provider
+    );
+}
+
+std::string ProjectInteractor::load_models_to_project(
+    std::vector<boost::filesystem::path> paths,
+    const FileLoadingLogic::ImportOptions& import_options,
+    std::function<void(FileOpen::FileLoadResult, const Domain::ElementRefs&)> on_done,
+    IMessageDialogProvider* dialog_provider
+)
+{
     if (paths.empty()) {
         if (on_done) {
-            on_done(FileOpen::FileLoadResult::Loaded);
+            on_done(FileOpen::FileLoadResult::Loaded, {});
         }
-        return;
+
+        return {};
     }
 
     invoke_listeners<IProjectsChangedListener>([](IProjectsChangedListener* l) {
@@ -1436,8 +1488,12 @@ void ProjectInteractor::load_models_to_project(
         m_workbench.project(project_id).find_config_container(selected_bed.config_container_id)
     };
     const int slot_count{static_cast<int>(cc->selected_preset().hw_config.material_slot_count())};
+    // Set on the main thread when the files are added, on_done reads it right after.
+    const std::shared_ptr<Domain::ElementRefs> added_instances{
+        std::make_shared<Domain::ElementRefs>()
+    };
 
-    auto on_result{[this, project_id, first_path = paths.front(), temporary_sources](
+    auto on_result{[this, project_id, first_path = paths.front(), import_options, added_instances](
                        std::vector<FileLoadingLogic::ImportedFileData> data
                    ) -> FileOpen::FileLoadResult
     {
@@ -1462,14 +1518,14 @@ void ProjectInteractor::load_models_to_project(
                 scene_interactor(),
                 config_container->bed().center()
                     + Biz::Algorithms::Point::to_2d(bed_instance.transformation.get_offset()),
-                FileLoadingLogic::ImportOptions{.temporary_sources = temporary_sources}
+                import_options
             )
         };
         if (import_result.instances.empty()) {
             return FileOpen::FileLoadResult::Failed;
         }
 
-        if (!temporary_sources) {
+        if (!import_options.temporary_sources) {
             set_project_dir(project_id, first_path);
         }
 
@@ -1489,10 +1545,26 @@ void ProjectInteractor::load_models_to_project(
             [project_id, &import_result](IProjectsChangedListener* l)
             { l->on_models_imported(project_id, import_result.instances); }
         );
+
+        *added_instances = import_result.instances;
         return FileOpen::FileLoadResult::Loaded;
     }};
 
-    start_file_read_job("models", std::move(paths), slot_count, project_id, on_result, on_done);
+    return start_file_read_job(
+        "models",
+        std::move(paths),
+        slot_count,
+        project_id,
+        dialog_provider,
+        import_options,
+        on_result,
+        [on_done = std::move(on_done), added_instances](FileOpen::FileLoadResult result)
+        {
+            if (on_done) {
+                on_done(result, *added_instances);
+            }
+        }
+    );
 }
 
 void ProjectInteractor::load_volumes_to_selected_object(
@@ -1537,26 +1609,38 @@ void ProjectInteractor::load_volumes_to_selected_object(
         return FileOpen::FileLoadResult::Loaded;
     }};
 
-    start_file_read_job("volumes", std::move(paths), 1, project_id, on_result, on_done);
+    start_file_read_job(
+        "volumes",
+        std::move(paths),
+        1,
+        project_id,
+        m_dialog_provider,
+        {},
+        on_result,
+        on_done
+    );
 }
 
-void ProjectInteractor::start_file_read_job(
+std::string ProjectInteractor::start_file_read_job(
     const std::string& kind,
     std::vector<boost::filesystem::path> paths,
     int tool_count,
     SelectionId project_id,
+    IMessageDialogProvider* dialog_provider,
+    const FileLoadingLogic::ImportOptions& import_options,
     std::function<FileOpen::FileLoadResult(std::vector<FileLoadingLogic::ImportedFileData>)> apply,
     FileOpen::FileLoadDoneFn on_done
 )
 {
     SharedStepImportSettings step_settings{make_shared_step_import_settings()};
     m_projects_with_file_reads.insert(project_id);
+    const std::string job_name{next_file_load_job_name(kind)};
 
     Platform::PlatformServices::instance()
         .job_manager()
         .create_job(
-            next_file_load_job_name(kind),
-            [tool_count, dialog_provider = m_dialog_provider, step_settings](
+            job_name,
+            [tool_count, dialog_provider, import_options, step_settings](
                 Biz::JThread::StopToken stop_token,
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
@@ -1570,7 +1654,8 @@ void ProjectInteractor::start_file_read_job(
                     paths,
                     tool_count,
                     dialog_provider,
-                    step_settings
+                    step_settings,
+                    import_options
                 );
             },
             std::move(paths)
@@ -1607,6 +1692,7 @@ void ProjectInteractor::start_file_read_job(
             }
         )
         .start();
+    return job_name;
 }
 
 void ProjectInteractor::end_file_read(SelectionId project_id)

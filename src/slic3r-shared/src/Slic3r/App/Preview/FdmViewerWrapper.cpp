@@ -499,6 +499,22 @@ void FdmViewerWrapper::toggle_option_visibility(OptionType type)
     }
 }
 
+GCodeExtrusionRoles FdmViewerWrapper::extrusion_roles() const
+{
+    return m_viewer.extrusion_roles();
+}
+
+bool FdmViewerWrapper::is_extrusion_role_visible(GCodeExtrusionRole role) const
+{
+    return m_viewer.is_extrusion_role_visible(role);
+}
+
+void FdmViewerWrapper::toggle_extrusion_role_visibility(GCodeExtrusionRole role)
+{
+    m_viewer.toggle_extrusion_role_visibility(role);
+    on_extrusion_role_visibility_changed();
+}
+
 void FdmViewerWrapper::set_range_colors_popup_type(ViewType type)
 {
     m_range_colors_popup_type = type;

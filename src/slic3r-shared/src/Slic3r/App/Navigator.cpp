@@ -97,6 +97,24 @@ void Navigator::ensure_module_type(Render::ModuleType type)
     }
 }
 
+Render::ModuleType Navigator::shown_module_type() const
+{
+    if (!has_modules()) {
+        return Render::ModuleType::Undef;
+    }
+
+    const Platform::AbstractRenderModule* shown_module = m_canvas->get_render_module();
+    if (shown_module == m_plater_module) {
+        return Render::ModuleType::Plater;
+    }
+
+    if (shown_module == m_preview_module) {
+        return Render::ModuleType::Preview;
+    }
+
+    return Render::ModuleType::Undef;
+}
+
 void Navigator::set_render_module_type(Render::ModuleType type)
 {
     ProjectContext& context               = m_project_contexts->selected();

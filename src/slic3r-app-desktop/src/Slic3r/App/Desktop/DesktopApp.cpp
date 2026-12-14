@@ -25,6 +25,8 @@
 #include <Slic3r/App/AppConfigProvider.hpp>
 #include <Slic3r/App/Desktop/Mouse3D/Mouse3DBackend.hpp>
 #include <Slic3r/App/Mouse3D/Mouse3DController.hpp>
+#include <Slic3r/App/Mcp/McpServerStatus.hpp>
+#include <Slic3r/App/Mcp/WindowFrame.hpp>
 #include <Slic3r/App/WX/FileExplorerHandler.hpp>
 #include <Slic3r/App/Theme.hpp>
 #include <Slic3r/App/Plater/ThumbnailImageGenerator.hpp>
@@ -439,6 +441,8 @@ bool DesktopApp::OnInit()
         }
     );
 
+    app_services.set_mcp_server_status_model(std::make_unique<Mcp::McpServerStatusModel>());
+
     app_services.set_file_explorer_handler(std::make_unique<WX::FileExplorerHandler>());
     app_services.file_explorer_handler()
         .add_listener<Platform::IFileExplorerErrorListener>(
@@ -767,12 +771,33 @@ void DesktopApp::finish_init()
         }
     }
 
+    m_mcp_server_controller = std::make_unique<Mcp::McpServerController>(
+        Mcp::McpServerDependencies{
+            .app_config_interactor   = app_services.app_config_interactor(),
+            .main_thread_dispatcher  = platform_services.main_thread_dispatcher(),
+            .render_request_handler  = platform_services.render_request_handler(),
+            .job_manager             = platform_services.job_manager(),
+            .secret_store            = platform_services.secret_store(),
+            .navigator               = navigator,
+            .project_saver           = *m_project_saver,
+            .project_interactor      = *m_project_interactor,
+            .render_frame            = [&canvas]() { return Mcp::render_window_frame(canvas); },
+            .plater_view_control     = *m_plater_module,
+            .preview_view_control    = *m_preview_module,
+            .gcode_view_control      = *m_preview_module,
+            .status_model            = app_services.mcp_server_status_model(),
+            .pop_notification_center = app_services.pop_notification_center(),
+        }
+    );
+
     // Last: the application is up, so the check can report what it finds without being in the way.
     app_services.preset_updater_controller().start_background_check();
 }
 
 DesktopApp::~DesktopApp()
 {
+    // First, because its tools call the interactors.
+    m_mcp_server_controller.reset();
     m_test_mode.reset();
     m_mouse_3d_backend.reset();
 

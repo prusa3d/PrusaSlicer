@@ -96,6 +96,14 @@ public:
      */
     void ensure_module_type(Render::ModuleType type);
 
+    /**
+     * @brief Returns the module that the canvas draws now. A navigation changes it at the end of
+     * the next frame.
+     *
+     * @return Render::ModuleType::Undef while there are no modules or the canvas draws another one.
+     */
+    Render::ModuleType shown_module_type() const;
+
     void on_selected_project_changed(size_t index) override;
 
     void set_opened_dialog(Yoga::Dialog* opened_dialog);

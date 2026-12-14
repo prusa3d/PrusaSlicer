@@ -210,6 +210,18 @@ public:
         const Domain::ElementRefs& volumes
     )
     {}
+
+    /**
+     * @brief Called whenever the height ranges of an object change, or the settings of one of them.
+     *
+     * @param project_id Project the object belongs to
+     * @param object_ref Object whose height ranges changed
+     */
+    virtual void on_layer_config_ranges_changed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRef& object_ref
+    )
+    {}
 };
 
 class ISceneBedInstanceChangedListener

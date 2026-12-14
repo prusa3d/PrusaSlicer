@@ -1,5 +1,7 @@
 #include "Slic3r/App/Plater/PlaterRenderModule.hpp"
 
+#include "Slic3r/App/Plater/ThumbnailRenderer.hpp"
+
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Domain/Types.hpp"
 #include "Slic3r/Domain/Image.hpp"
@@ -1265,6 +1267,27 @@ void PlaterRenderModule::set_camera_synch_data(const Platform::CameraSynchData& 
         m_scene_presenter->scene().camera_trackball()
     );
     m_scene_presenter->set_camera_synch_data(data);
+}
+
+std::optional<Scene::ViewCamera> PlaterRenderModule::view_camera()
+{
+    if (m_scene_presenter == nullptr || !m_scene_presenter->project_ready()) {
+        return std::nullopt;
+    }
+
+    Scene::Scene& scene = m_scene_presenter->scene();
+    return Scene::ViewCamera{scene.camera(), scene.camera_trackball(), *m_animation_manager};
+}
+
+tl::expected<Domain::Image, std::string>
+PlaterRenderModule::render_view_image(const int longer_edge)
+{
+    if (m_scene_presenter == nullptr || !m_scene_presenter->project_ready()) {
+        return tl::unexpected(std::string("The view shows nothing yet."));
+    }
+
+    return ThumbnailRenderer{*m_device}
+        .generate_view_image(m_scene_presenter->scene(), *m_scene_presenter, longer_edge);
 }
 
 void PlaterRenderModule::render_scene(Render::CommandBuffer& cmd_buffer)

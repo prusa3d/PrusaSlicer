@@ -145,7 +145,7 @@ void ResultExportDataFinalizer::finalize(PhysicalPrinter::PhysicalPrinterConfig&
         }
         catch (const std::exception& e)
         {
-            dispatch_fail(e.what());
+            dispatch_fail(data.dest_path, e.what());
             return;
         }
 
@@ -165,13 +165,16 @@ void ResultExportDataFinalizer::dispatch_success(PhysicalPrinter::PhysicalPrinte
     }
 }
 
-void ResultExportDataFinalizer::dispatch_fail(const std::string& message)
+void ResultExportDataFinalizer::dispatch_fail(
+    const boost::filesystem::path& destination_path,
+    const std::string& message
+)
 {
     {
         std::lock_guard<std::mutex> lock(m_dispatcher_mutex);
-        bool dispatched = m_dispatcher.dispatch_on_main_thread([this, message]() {
-            this->invoke_listeners<IResultExportBinarizeListener>([message](auto* listener) {
-                listener->on_result_export_binarize_fail(message);
+        bool dispatched = m_dispatcher.dispatch_on_main_thread([this, destination_path, message]() {
+            this->invoke_listeners<IResultExportBinarizeListener>([&destination_path, &message](auto* listener) {
+                listener->on_result_export_binarize_fail(destination_path, message);
             });
         });
     }

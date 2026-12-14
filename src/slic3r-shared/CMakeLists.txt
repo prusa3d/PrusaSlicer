@@ -193,6 +193,7 @@ set(SLIC3R_SHARED_FILES
 
         include/Slic3r/App/Preview/PreviewRenderModule.hpp
         src/Slic3r/App/Preview/PreviewRenderModule.cpp
+        include/Slic3r/App/Preview/IGCodeViewControl.hpp
         include/Slic3r/App/Preview/PreviewCameraGizmo.hpp
         include/Slic3r/App/Preview/PreviewScenePresenter.hpp
         src/Slic3r/App/Preview/PreviewScenePresenter.cpp
@@ -565,6 +566,7 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Scene/GeometryDataFactory.cpp
         include/Slic3r/App/Scene/ISceneProvider.hpp
         include/Slic3r/App/Scene/IProjectSceneProvider.hpp
+        include/Slic3r/App/Scene/IViewControl.hpp
         include/Slic3r/App/Scene/ScenePresenterProjectContext.hpp
         src/Slic3r/App/Scene/ScenePresenterProjectContext.cpp
         include/Slic3r/App/Scene/ScenePresenterBase.hpp
@@ -930,6 +932,7 @@ set(SLIC3R_SHARED_FILES
 
         include/Slic3r/Biz/ResultExport/ResultExportInteractor.hpp
         include/Slic3r/Biz/ResultExport/IResultExportBinarizeListener.hpp
+        include/Slic3r/Biz/ResultExport/IResultExportListener.hpp
         include/Slic3r/Biz/ResultExport/ResultExportDataFinalizer.hpp
         include/Slic3r/Biz/ResultExport/SLA/SL1.hpp
         include/Slic3r/Biz/ResultExport/SLA/Zipper.hpp
@@ -1315,7 +1318,61 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/App/Lua/IPluginInstallationListener.hpp
         include/Slic3r/App/Lua/MarketplaceClient.hpp
         src/Slic3r/App/Lua/MarketplaceClient.cpp
-    
+        include/Slic3r/App/Mcp/IModifyingToolPolicy.hpp
+        include/Slic3r/App/Mcp/ModifyingToolPolicy.hpp
+        src/Slic3r/App/Mcp/ModifyingToolPolicy.cpp
+        include/Slic3r/App/Mcp/MainThreadToolExecutor.hpp
+        src/Slic3r/App/Mcp/MainThreadToolExecutor.cpp
+        include/Slic3r/App/Mcp/McpServerController.hpp
+        src/Slic3r/App/Mcp/McpServerController.cpp
+        include/Slic3r/App/Mcp/McpServerStatus.hpp
+        src/Slic3r/App/Mcp/McpServerStatus.cpp
+        include/Slic3r/App/Mcp/McpServerStatusText.hpp
+        src/Slic3r/App/Mcp/McpServerStatusText.cpp
+        include/Slic3r/App/Mcp/McpClientConfiguration.hpp
+        src/Slic3r/App/Mcp/McpClientConfiguration.cpp
+        include/Slic3r/App/Mcp/McpServerStatusNotification.hpp
+        src/Slic3r/App/Mcp/McpServerStatusNotification.cpp
+        include/Slic3r/App/Mcp/McpServerFooter.hpp
+        src/Slic3r/App/Mcp/McpServerFooter.cpp
+        include/Slic3r/App/Mcp/McpServerKeyStore.hpp
+        src/Slic3r/App/Mcp/McpServerKeyStore.cpp
+        include/Slic3r/App/Mcp/StateToolGroup.hpp
+        src/Slic3r/App/Mcp/StateToolGroup.cpp
+        include/Slic3r/App/Mcp/SceneToolGroup.hpp
+        src/Slic3r/App/Mcp/SceneToolGroup.cpp
+        src/Slic3r/App/Mcp/ToolJsonUtils.hpp
+        src/Slic3r/App/Mcp/ToolJsonUtils.cpp
+        include/Slic3r/App/Mcp/SlicingToolGroup.hpp
+        src/Slic3r/App/Mcp/SlicingToolGroup.cpp
+        include/Slic3r/App/Mcp/ExportToolGroup.hpp
+        src/Slic3r/App/Mcp/ExportToolGroup.cpp
+        include/Slic3r/App/Mcp/ProjectToolGroup.hpp
+        src/Slic3r/App/Mcp/ProjectToolGroup.cpp
+        include/Slic3r/App/Mcp/PresetToolGroup.hpp
+        src/Slic3r/App/Mcp/PresetToolGroup.cpp
+        src/Slic3r/App/Mcp/PrinterUtils.hpp
+        src/Slic3r/App/Mcp/RecordingDialogProvider.hpp
+        src/Slic3r/App/Mcp/RecordingDialogProvider.cpp
+        include/Slic3r/App/Mcp/ConfigToolGroup.hpp
+        src/Slic3r/App/Mcp/ConfigToolGroup.cpp
+        include/Slic3r/App/Mcp/ObjectConfigToolGroup.hpp
+        src/Slic3r/App/Mcp/ObjectConfigToolGroup.cpp
+        include/Slic3r/App/Mcp/PaintingToolGroup.hpp
+        src/Slic3r/App/Mcp/PaintingToolGroup.cpp
+        include/Slic3r/App/Mcp/HeightRangeToolGroup.hpp
+        src/Slic3r/App/Mcp/HeightRangeToolGroup.cpp
+        include/Slic3r/App/Mcp/GCodePreviewToolGroup.hpp
+        src/Slic3r/App/Mcp/GCodePreviewToolGroup.cpp
+        include/Slic3r/App/Mcp/ViewToolGroup.hpp
+        src/Slic3r/App/Mcp/ViewToolGroup.cpp
+        include/Slic3r/App/Mcp/WindowFrame.hpp
+        src/Slic3r/App/Mcp/WindowFrame.cpp
+        include/Slic3r/App/Mcp/GCodeViewToolGroup.hpp
+        src/Slic3r/App/Mcp/GCodeViewToolGroup.cpp
+        src/Slic3r/App/Mcp/BedLookup.hpp
+        src/Slic3r/App/Mcp/BedLookup.cpp
+
         src/Slic3r/App/Console/ConsoleInput.hpp
         src/Slic3r/App/Console/ConsoleInput.cpp
 
@@ -1493,6 +1550,7 @@ target_link_libraries(slic3r-shared PUBLIC
         slic3r-render
         slic3r-biz-lua
         slic3r-biz-crypto
+        slic3r-biz-mcp
         libvgcode
         libslic3r
         libpgcode
@@ -1636,6 +1694,25 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp
             test/Slic3r/App/Lua/MarketplaceClientTests.cpp
+
+            test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
+            test/Slic3r/App/Mcp/ToolGroupFixture.hpp
+            test/Slic3r/App/Mcp/SceneToolGroupTests.cpp
+            test/Slic3r/App/Mcp/SlicingToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ExportToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ProjectToolGroupTests.cpp
+            test/Slic3r/App/Mcp/PresetToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ConfigToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ObjectConfigToolGroupTests.cpp
+            test/Slic3r/App/Mcp/PaintingToolGroupTests.cpp
+            test/Slic3r/App/Mcp/HeightRangeToolGroupTests.cpp
+            test/Slic3r/App/Mcp/GCodePreviewToolGroupTests.cpp
+            test/Slic3r/App/Mcp/ViewToolGroupTests.cpp
+            test/Slic3r/App/Mcp/GCodeViewToolGroupTests.cpp
+            test/Slic3r/App/Mcp/McpServerControllerTests.cpp
+            test/Slic3r/App/Mcp/McpServerKeyStoreTests.cpp
+            test/Slic3r/App/Mcp/McpServerStatusTextTests.cpp
+            test/Slic3r/App/Mcp/McpClientConfigurationTests.cpp
 
             test/Slic3r/App/Config/CategoryUtilsTests.cpp
             test/Slic3r/App/Config/ConfigItemComboBoxTests.cpp

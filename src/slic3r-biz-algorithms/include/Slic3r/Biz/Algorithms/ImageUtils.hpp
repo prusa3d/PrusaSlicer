@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <vector>
 #include "Slic3r/Domain/Image.hpp"
 #include "Slic3r/Domain/Size.hpp"
 
@@ -37,6 +39,14 @@ Domain::Image compress(const Domain::Image& image);
 void flip_vertical(Domain::Image& image);
 
 void fill(Domain::Image& image, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255);
+
+/**
+ * @brief Encodes an image as the bytes of a PNG file.
+ *
+ * @param image An image in PixelFormat::RGB8 or PixelFormat::RGBA8 with its first row at the top.
+ * @return The bytes of the file, or nothing for an image that is empty or has another format.
+ */
+std::optional<std::vector<uint8_t>> encode_png(const Domain::Image& image);
 
 #define ENABLE_DEBUG_EXPORT_TO_PNG 0
 #if ENABLE_DEBUG_EXPORT_TO_PNG

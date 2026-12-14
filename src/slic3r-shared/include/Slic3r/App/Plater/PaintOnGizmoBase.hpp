@@ -104,6 +104,12 @@ public:
 
     void on_model_reloaded(Domain::SelectionId project_id) override;
 
+    void on_volume_facets_annotations_changed(
+        Domain::SelectionId project_id,
+        Domain::FacetsAnnotationKind kind,
+        const Domain::ElementRefs& volumes
+    ) override;
+
     void on_scene_selection_changed(
         Domain::SelectionId project_id,
         const Biz::Scene::ObjectSelection& selection
@@ -184,12 +190,12 @@ protected:
     /**
      * @brief Writes the painting into the model, one undo snapshot is taken when a volume changed.
      */
-    void apply_painting_to_model() const;
+    void apply_painting_to_model();
 
     /**
      * @brief Same as apply_painting_to_model(), but records the given undo snapshot type.
      */
-    void apply_painting_to_model(Biz::UndoSnapshotType snapshot_type) const;
+    void apply_painting_to_model(Biz::UndoSnapshotType snapshot_type);
 
     virtual Domain::ColorRGBA
     create_default_painting_color(const Domain::ModelVolume& model_volume) const;
@@ -266,6 +272,9 @@ private:
     int m_seed_fill_last_mesh_id = -1;
 
     mutable RaycastCache m_raycast_cache;
+
+    /// Whether the gizmo is writing its own painting to the model right now.
+    bool m_is_applying_painting_to_model = false;
 
     void release_gizmo_scene_state();
 
