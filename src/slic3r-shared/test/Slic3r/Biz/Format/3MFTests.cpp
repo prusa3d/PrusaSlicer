@@ -11,6 +11,7 @@
 #include "Slic3r/Biz/Emboss/Emboss.hpp"
 #include "Slic3r/Domain/EmbossShape.hpp"
 #include "Slic3r/Utils.hpp"
+#include "Slic3r/Biz/Config/ConfigSerialize.hpp"
 
 #include <boost/filesystem.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -19,6 +20,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cerrno>
 #include <system_error>
+#include <nlohmann/json.hpp>
 
 #include <optional>
 #include <sstream>
@@ -731,4 +733,49 @@ TEST_CASE("3MF store does not read the local path of an embossed SVG", "[3mf]")
         // The local path is kept, so that the user can reload the file.
         CHECK(fs::path(es->svg_file->path) == secret_path);
     }
+}
+
+TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][KeepInside]")
+{
+    using Domain::ModelVolumeType;
+    Project project;
+    project.model()             = Test::generate_cubes(1, 1);
+    Domain::ModelObject& object = *project.model().objects.front();
+    ModelVolume& mask =
+        *Algorithms::ModelObject::add_volume(&object, object.volumes.front()->mesh());
+    mask.set_type(ModelVolumeType::IntersectionVolume);
+    mask.set_offset(Vec3d{3., 4., 0.});
+    mask.volume_settings.overrides.set("perimeters", 7);
+
+    const fs::path temp_dir =
+        fs::temp_directory_path() / fs::unique_path("slic3r-3mf-test-%%%%-%%%%");
+    fs::create_directories(temp_dir);
+    const fs::path path = temp_dir / "keep_inside.3mf";
+    store_3mf(path.string(), project);
+    const Loaded3MF loaded = load_3mf(path.string());
+
+    Algorithms::ZipArchive archive =
+        Algorithms::ZipArchive::open(path.string(), Algorithms::ZipArchive::Mode::Read);
+    mz_zip_archive_file_stat stat{};
+    REQUIRE(archive.stat_file("Metadata/PrusaSlicer3_project.json", stat));
+    std::string metadata(stat.m_uncomp_size, '\0');
+    REQUIRE(archive.extract_entry_to(stat.m_file_index, metadata.data(), metadata.size()));
+    archive.close();
+    fs::remove_all(temp_dir);
+
+    const nlohmann::json project_metadata = nlohmann::json::parse(metadata);
+    const nlohmann::json& saved_volumes   = project_metadata.at("objects").at(0).at("volumes");
+    CHECK_FALSE(saved_volumes.at(0).contains("keepInside"));
+    const nlohmann::json& saved_mask = saved_volumes.at(1);
+    CHECK(saved_mask.at("type") == "ParameterModifier");
+    CHECK(saved_mask.at("keepInside") == true);
+    CHECK(saved_mask.at("volume_settings").empty());
+    CHECK(saved_mask.at("keepInsideSettings").at("perimeters") == 7);
+
+    REQUIRE(loaded.model.objects.size() == 1);
+    REQUIRE(loaded.model.objects.front()->volumes.size() == 2);
+    const ModelVolume& loaded_mask = *loaded.model.objects.front()->volumes.at(1);
+    CHECK(loaded_mask.type() == ModelVolumeType::IntersectionVolume);
+    CHECK(loaded_mask.get_matrix().matrix().isApprox(mask.get_matrix().matrix()));
+    CHECK(nlohmann::ordered_json(loaded_mask.volume_settings).at("perimeters") == 7);
 }

@@ -339,7 +339,8 @@ ModelObjectsSyncResult sync_model_objects(
             {Domain::ModelVolumeType::MODEL_PART,
              Domain::ModelVolumeType::NEGATIVE_VOLUME,
              Domain::ModelVolumeType::SUPPORT_ENFORCER,
-             Domain::ModelVolumeType::SUPPORT_BLOCKER}
+             Domain::ModelVolumeType::SUPPORT_BLOCKER,
+             Domain::ModelVolumeType::IntersectionVolume}
         )};
 
         const bool sla_trafo_differs = model_object->instances.empty() != model_object_new->instances.empty()
@@ -1154,6 +1155,21 @@ void SLAPrint::process()
 {
     if (m_objects.empty())
         return;
+
+    for (const SLAPrintObject* object : m_objects) {
+        const bool has_keep_volume = std::ranges::any_of(
+            object->model_object()->volumes,
+            [](const Domain::ModelVolume* volume)
+            { return volume->type() == Domain::ModelVolumeType::IntersectionVolume; }
+        );
+        if (has_keep_volume) {
+            throw Biz::Slicing::Exception{Biz::Slicing::Error{
+                Biz::Slicing::ErrorCode::KeepInsideRequiresFilament,
+                {},
+                object->model_object()->id()
+            }};
+        }
+    }
 
     name_tbb_thread_pool_threads_set_locale();
 

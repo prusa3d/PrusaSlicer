@@ -4,6 +4,7 @@
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/Layer.hpp"
+#include "Slic3r/Biz/Algorithms/ExPolygon.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 
 #include "test_data.hpp"
@@ -12,6 +13,134 @@ using namespace Slic3r;
 using namespace Slic3r::Test;
 using namespace Catch;
 using Domain::FloatOrPercentage;
+
+TEST_CASE("Intersection volumes clip printable slices", "[PrintObject][KeepInside]")
+{
+    using Biz::Algorithms::ExPolygon::area;
+    using Biz::Algorithms::ModelObject::add_volume;
+    using Biz::Algorithms::TriangleMesh::make_cube;
+    using Domain::ModelVolumeType;
+
+    Print print;
+    TestConfig config;
+    config.print.items.opt("layer_height").set(0.2);
+    config.print.items.opt("first_layer_height").set(FloatOrPercentage{0.2});
+    config.print.items.opt("elefant_foot_compensation").set(0.0);
+    config.print.items.opt("xy_size_compensation").set(0.0);
+    Domain::Model model;
+    Domain::ModelObject& object = *model.add_object();
+    add_volume(&object, make_cube(20., 20., 20.));
+    object.add_instance();
+    constexpr double area_scale = SCALING_FACTOR * SCALING_FACTOR;
+
+    const auto add_mask =
+        [&](double width, double x, double z, double height = 10.) -> Domain::ModelVolume&
+    {
+        Domain::ModelVolume& volume = *add_volume(
+            &object,
+            make_cube(width, 20., height),
+            ModelVolumeType::IntersectionVolume
+        );
+        volume.set_offset(Vec3d{x, 0., z});
+        return volume;
+    };
+    const auto slice = [&]
+    {
+        init_print(std::initializer_list<Domain::TriangleMesh>{}, print, model, config, 0, true);
+        REQUIRE(print.objects().size() == 1);
+        print.process();
+    };
+
+    SECTION("A partial overlap keeps the selected half and clears the upper layers")
+    {
+        Domain::ModelVolume& mask = add_mask(10., 10., 0.);
+        slice();
+        const auto check_half = [&](double min_x)
+        {
+            const PrintObject& printed = *print.objects().front();
+            REQUIRE(printed.layers().size() == 50);
+            const double x = min_x + printed.trafo_centered().translation().x();
+            for (const Layer* layer : printed.layers()) {
+                const auto bounds = Biz::Algorithms::ExPolygon::get_extents(layer->lslices);
+                CHECK(unscale<double>(bounds.min.x()) == Approx(x).margin(1e-5));
+                CHECK(unscale<double>(bounds.max.x()) == Approx(x + 10.).margin(1e-5));
+            }
+        };
+        check_half(10.);
+        mask.set_offset(Vec3d::Zero());
+        slice();
+        check_half(0.);
+    }
+    SECTION("Overlapping and disjoint masks keep their union")
+    {
+        add_mask(5., 0., 0.);
+        add_mask(5., 3., 0.);
+        add_mask(5., 15., 0.);
+        slice();
+        const auto& polygons = print.objects().front()->layers().front()->lslices;
+        CHECK(polygons.size() == 2);
+        CHECK(area(polygons) * area_scale == Approx(260.));
+    }
+    SECTION("A negative volume retains its hole inside the kept region")
+    {
+        add_mask(10., 10., 0.);
+        Domain::ModelVolume& hole =
+            *add_volume(&object, make_cube(4., 4., 20.), ModelVolumeType::NEGATIVE_VOLUME);
+        hole.set_offset(Vec3d{13., 8., 0.});
+        slice();
+        const auto& polygons = print.objects().front()->layers().front()->lslices;
+        REQUIRE(polygons.size() == 1);
+        CHECK(polygons.front().holes.size() == 1);
+        CHECK(area(polygons) * area_scale == Approx(184.));
+    }
+    SECTION("Clipping retains an ordinary modifier's settings")
+    {
+        config.print.items.opt("perimeters").set(2);
+        add_mask(10., 10., 0.);
+        Domain::ModelVolume& modifier =
+            *add_volume(&object, make_cube(10., 20., 20.), ModelVolumeType::PARAMETER_MODIFIER);
+        modifier.set_offset(Vec3d{5., 0., 0.});
+        modifier.volume_settings.overrides.set("perimeters", 4);
+        slice();
+        const Layer& layer   = *print.objects().front()->layers().front();
+        double base_area     = 0.;
+        double modifier_area = 0.;
+        for (const LayerRegion* region : layer.regions()) {
+            const double region_area = area(to_expolygons(region->slices().surfaces)) * area_scale;
+            const int perimeters =
+                region->region().extruder_config_value<int>("perimeters", FlowRole::frPerimeter);
+            if (perimeters == 4) {
+                modifier_area += region_area;
+            } else if (perimeters == 2) {
+                base_area += region_area;
+            }
+        }
+        CHECK(modifier_area == Approx(100.));
+        CHECK(base_area == Approx(100.));
+    }
+    SECTION("Uncropped geometry stays whole")
+    {
+        SECTION("Without a keep volume") {}
+        SECTION("With a keep volume covering the object")
+        {
+            add_mask(20., 0., 0., 20.);
+        }
+        slice();
+        const auto layers = print.objects().front()->layers();
+        REQUIRE(layers.size() == 100);
+        CHECK(area(layers.front()->lslices) * area_scale == Approx(400.));
+    }
+    SECTION("A mask that misses the object leaves no printable layers")
+    {
+        add_mask(5., 30., 0.);
+        CHECK_THROWS_AS(slice(), Biz::Slicing::Exception);
+    }
+    SECTION("A mask above the bed cannot leave the object floating")
+    {
+        add_mask(10., 10., 5.);
+        CHECK_THROWS_AS(slice(), Biz::Slicing::Exception);
+    }
+}
 
 SCENARIO("PrintObject: object layer heights", "[PrintObject]") {
     GIVEN("20mm cube and default initial config, initial layer height of 2mm") {

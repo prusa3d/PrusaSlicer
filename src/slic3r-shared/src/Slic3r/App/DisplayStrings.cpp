@@ -201,6 +201,8 @@ std::string to_display_string(Biz::Slicing::ErrorCode code)
         return _u8L("Unable to parse custom parameters.");
     case ErrorCode::UnsupportedOutputFormat:
         return _u8L("Unsupported output format.");
+    case ErrorCode::KeepInsideRequiresFilament:
+        return _u8L("Keep inside volumes are supported only for filament printing.");
     }
     return _u8L("Unknown error.");
 }

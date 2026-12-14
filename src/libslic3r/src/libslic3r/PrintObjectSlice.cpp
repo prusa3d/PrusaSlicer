@@ -898,6 +898,27 @@ void PrintObject::slice_volumes()
             this->model_object()->volumes, m_shared_regions->layer_ranges, slice_zs, throw_on_cancel_callback),
         throw_on_cancel_callback);
 
+    constexpr auto keep_volume_type = Domain::ModelVolumeType::IntersectionVolume;
+    const bool has_keep_volume      = std::ranges::any_of(
+        this->model_object()->volumes,
+        [](const Domain::ModelVolume* volume) { return volume->type() == keep_volume_type; }
+    );
+    if (has_keep_volume) {
+        // Apply the crop after ordinary modifiers have assigned settings to each region.
+        const std::vector<Polygons> keep_slices = this->slice_volumes_by_type(keep_volume_type);
+        for (auto& by_layer : region_slices) {
+            for (size_t layer_id = 0; layer_id < by_layer.size(); ++layer_id) {
+                throw_on_cancel_callback();
+                ExPolygons& polygons = by_layer[layer_id];
+                if (layer_id >= keep_slices.size() || keep_slices[layer_id].empty()) {
+                    polygons.clear();
+                } else if (!polygons.empty()) {
+                    polygons = intersection_ex(polygons, keep_slices[layer_id]);
+                }
+            }
+        }
+    }
+
     for (size_t region_id = 0; region_id < region_slices.size(); ++ region_id) {
         std::vector<ExPolygons> &by_layer = region_slices[region_id];
         for (size_t layer_id = 0; layer_id < by_layer.size(); ++ layer_id)
@@ -915,6 +936,14 @@ void PrintObject::slice_volumes()
     }
     if (! m_layers.empty())
         m_layers.back()->upper_layer = nullptr;
+    if (has_keep_volume && (m_layers.empty() || m_layers.front()->empty())) {
+        using Biz::Slicing::ErrorCode;
+        throw Biz::Slicing::Exception{Biz::Slicing::Error{
+            m_layers.empty() ? ErrorCode::NoLayers : ErrorCode::NoExtrusionInFirstLayer,
+            {},
+            this->model_object()->id()
+        }};
+    }
     m_print->throw_if_canceled();
 
     // Is any ModelVolume multi-material painted?
@@ -1052,14 +1081,14 @@ void PrintObject::slice_volumes()
     SPDLOG_DEBUG("Slicing volumes - make_slices in parallel - end");
 }
 
-std::vector<Polygons> PrintObject::slice_support_volumes(const Domain::ModelVolumeType model_volume_type) const
+std::vector<Polygons> PrintObject::slice_volumes_by_type(Domain::ModelVolumeType type) const
 {
     auto it_volume     = this->model_object()->volumes.begin();
     auto it_volume_end = this->model_object()->volumes.end();
-    for (; it_volume != it_volume_end && (*it_volume)->type() != model_volume_type; ++ it_volume) ;
+    for (; it_volume != it_volume_end && (*it_volume)->type() != type; ++it_volume)
+        ;
     std::vector<Polygons> slices;
     if (it_volume != it_volume_end) {
-        // Found at least a single support volume of model_volume_type.
         std::vector<float> zs = zs_from_layers(this->layers());
         std::vector<char>  merge_layers;
         bool               merge = false;
@@ -1068,7 +1097,7 @@ std::vector<Polygons> PrintObject::slice_support_volumes(const Domain::ModelVolu
         MeshSlicingParamsEx params;
         params.trafo = this->trafo_centered();
         for (; it_volume != it_volume_end; ++ it_volume)
-            if ((*it_volume)->type() == model_volume_type) {
+            if ((*it_volume)->type() == type) {
                 std::vector<ExPolygons> slices2 = slice_volume(*(*it_volume), zs, params, throw_on_cancel_callback);
                 if (slices.empty()) {
                     slices.reserve(slices2.size());

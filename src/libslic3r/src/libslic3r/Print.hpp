@@ -399,15 +399,23 @@ public:
     // Called by make_perimeters()
     void slice();
 
-    // Helpers to slice support enforcer / blocker meshes by the support generator.
-    std::vector<Domain::Polygons> slice_support_volumes(const Domain::ModelVolumeType model_volume_type) const;
-    std::vector<Domain::Polygons> slice_support_blockers() const { return this->slice_support_volumes(Domain::ModelVolumeType::SUPPORT_BLOCKER); }
-    std::vector<Domain::Polygons> slice_support_enforcers() const { return this->slice_support_volumes(Domain::ModelVolumeType::SUPPORT_ENFORCER); }
+    std::vector<Domain::Polygons> slice_support_blockers() const
+    {
+        return this->slice_volumes_by_type(Domain::ModelVolumeType::SUPPORT_BLOCKER);
+    }
+
+    std::vector<Domain::Polygons> slice_support_enforcers() const
+    {
+        return this->slice_volumes_by_type(Domain::ModelVolumeType::SUPPORT_ENFORCER);
+    }
 
     // Helpers to project custom facets on slices
     void project_and_append_custom_facets(bool seam, Domain::TriangleSelector::TriangleStateType type, std::vector<Domain::Polygons>& expolys) const;
 
 private:
+    // Slice and combine meshes of the requested volume type.
+    std::vector<Domain::Polygons> slice_volumes_by_type(Domain::ModelVolumeType type) const;
+
     // to be called from Print only.
     friend class Print;
     friend class PrintBaseWithState<FDMPrintStep, psCount>;

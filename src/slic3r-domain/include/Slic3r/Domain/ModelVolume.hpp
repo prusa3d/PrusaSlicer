@@ -50,6 +50,7 @@ enum class ModelVolumeType : int
     PARAMETER_MODIFIER,
     SUPPORT_BLOCKER,
     SUPPORT_ENFORCER,
+    IntersectionVolume,
 };
 
 /**

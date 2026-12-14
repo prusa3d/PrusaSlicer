@@ -1114,6 +1114,8 @@ constexpr std::string_view ID                 = "id";                // Object_i
 constexpr std::string_view VOLUME_UUID        = "object_uuid";       // 3mf Object uuid
 constexpr std::string_view VOLUME_TYPE        = "type";              // Slic3r specification of volume type
 constexpr std::string_view VOLUME_SETTINGS    = "volume_settings";   // volume specific configuration
+constexpr std::string_view KEEP_INSIDE          = "keepInside";
+constexpr std::string_view KEEP_INSIDE_SETTINGS = "keepInsideSettings";
 constexpr std::string_view TEXT_CONFIGURATION = "textConfiguration"; // more in TextConfigurationSerialization
 constexpr std::string_view SHAPE              = "shape";             // more in EmbossShapeSerialization
 constexpr std::string_view SOURCE             = "source";            // more in SourceSerialization
@@ -1122,8 +1124,21 @@ constexpr std::string_view SLA_SUPPORT_POINTS = "slaSupportPoints";  // in mesh 
 constexpr std::string_view SLA_DRAIN_HOLES    = "slaDrainHoles";     // in mesh coordinates, more in SlaDrainHolesSerialization
 constexpr std::string_view MIRROR             = "mirror";            // local axes the user mirrored, subset of "xyz"
 
-NamesType VOLUME_NAMES{{ID, VOLUME_UUID, VOLUME_TYPE, VOLUME_SETTINGS, SOURCE,
-                        TEXT_CONFIGURATION, SHAPE, CUT_INFO, SLA_SUPPORT_POINTS, SLA_DRAIN_HOLES, MIRROR}};
+NamesType VOLUME_NAMES{
+    {ID,
+     VOLUME_UUID,
+     VOLUME_TYPE,
+     VOLUME_SETTINGS,
+     SOURCE,
+     TEXT_CONFIGURATION,
+     SHAPE,
+     CUT_INFO,
+     SLA_SUPPORT_POINTS,
+     SLA_DRAIN_HOLES,
+     MIRROR,
+     KEEP_INSIDE,
+     KEEP_INSIDE_SETTINGS}
+};
 
 constexpr std::string_view MIRROR_AXIS_NAMES = "xyz";
 
@@ -1177,14 +1192,25 @@ json volumes_to_json(const ModelVolumePtrs &volumes, const VolumeToObjectid &v2i
         //    volume_uuid_it != volumes_uuid.cend())
         //    volume_json[VOLUME_UUID] = volume_uuid_it->object_uuid;
 
-        volume_json[VOLUME_TYPE] = to_json(volume.type(), volume_type_to_name);        
+        const bool keep_inside = volume.type() == ModelVolumeType::IntersectionVolume;
+        // Older readers see a parameter modifier with no active overrides.
+        volume_json[VOLUME_TYPE] = to_json(
+            keep_inside ? ModelVolumeType::PARAMETER_MODIFIER : volume.type(),
+            volume_type_to_name
+        );
         if (volume.text_configuration.has_value())
             add(volume_json, TEXT_CONFIGURATION,
                 TextConfigurationSerialization::to_json(*volume.text_configuration));
         if (volume.emboss_shape.has_value())
             add(volume_json, SHAPE, EmbossShapeSerialization::to_json(*volume.emboss_shape));
         add(volume_json, SOURCE, SourceSerialization::to_json(volume.source, volume.mesh().stats()));
-        add(volume_json, VOLUME_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
+        if (keep_inside) {
+            volume_json[KEEP_INSIDE]     = true;
+            volume_json[VOLUME_SETTINGS] = json::object();
+            add(volume_json, KEEP_INSIDE_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
+        } else {
+            add(volume_json, VOLUME_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
+        }
         if (volume.is_cut_connector())
             add(volume_json, CUT_INFO, CutSerialization::cut_to_json(volume.cut_info));
         if (!volume.sla_support_points.empty())
@@ -1216,6 +1242,7 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
     }
 
     ModelVolumePtrs mvs = it->second;
+    bool keep_inside    = false;
     if (auto volume_type_it = volume_json.find(VOLUME_TYPE);
         volume_type_it != volume_json.end()){
         std::string volume_type_str = static_cast<std::string>(*volume_type_it);
@@ -1228,6 +1255,11 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
             collected_issues.add_issue(Read3mfIssue(RT::project_volume_unknown_type, volume_type_str));
         } else {
             ModelVolumeType type = type_it->second;
+            keep_inside          = type == ModelVolumeType::PARAMETER_MODIFIER
+                && volume_json.contains(KEEP_INSIDE)
+                && volume_json[KEEP_INSIDE] == true;
+            if (keep_inside)
+                type = ModelVolumeType::IntersectionVolume;
             for (ModelVolume *mv : mvs)
                 mv->set_type(type);
         }
@@ -1235,7 +1267,10 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
 
     
     // Volume settings without any override are serialized as an empty object, which is not stored.
-    if (const auto settings_it = volume_json.find(VOLUME_SETTINGS);
+    const auto settings_key = keep_inside && volume_json.contains(KEEP_INSIDE_SETTINGS) ?
+        KEEP_INSIDE_SETTINGS :
+        VOLUME_SETTINGS;
+    if (const auto settings_it = volume_json.find(settings_key);
         settings_it != volume_json.end() && settings_it->is_object()) {
         for (ModelVolume* mv : mvs) {
             Domain::VolumeSettings volume_settings;

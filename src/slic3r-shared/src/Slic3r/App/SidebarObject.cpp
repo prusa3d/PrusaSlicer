@@ -35,6 +35,8 @@ static std::string volume_type_name(Domain::ModelVolumeType type)
         return Biz::_u8L("Support blocker");
     case Domain::ModelVolumeType::SUPPORT_ENFORCER:
         return Biz::_u8L("Support modifier");
+    case Domain::ModelVolumeType::IntersectionVolume:
+        return Biz::_u8L("Keep inside");
     default:
         return "";
     }
@@ -404,6 +406,26 @@ void SidebarObject::on_scene_selection_changed(
     update_enable_modifiers();
 }
 
+void SidebarObject::on_preset_selection_changed(
+    SelectionId project_id,
+    SelectionId config_container_id,
+    Biz::Preset::PresetItemType
+)
+{
+    on_config_container_selection_changed(project_id, config_container_id);
+}
+
+void SidebarObject::
+    on_config_container_selection_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    if (m_volume_type_selector
+        && project_id == m_project_interactor.selected_project_id()
+        && config_container_id == m_project_interactor.selected_config_container_id())
+    {
+        update_volume_type_selector();
+    }
+}
+
 void SidebarObject::on_reset()
 {
     // Some of the volumes may have been recreated
@@ -428,6 +450,12 @@ void SidebarObject::visible_updated_internal()
     }
 }
 
+static bool can_use_keep_inside(const Biz::ProjectInteractor& project)
+{
+    return project.selected_config_container_id() != Domain::INVALID_ID
+        && project.selected_config_container().print_technology() == Domain::PrinterTechnology::FFF;
+}
+
 void SidebarObject::add_volume_type_selector()
 {
     m_volume_type_selector =
@@ -440,9 +468,14 @@ void SidebarObject::add_volume_type_selector()
         });
     m_volume_type_selector->callbacks().selection_changed = [this](int index)
     {
-        m_project_interactor.scene_interactor().set_selected_volume_type(
-            static_cast<Domain::ModelVolumeType>(index)
-        );
+        const Domain::ModelVolumeType type = static_cast<Domain::ModelVolumeType>(index);
+        if (type == Domain::ModelVolumeType::IntersectionVolume
+            && !can_use_keep_inside(m_project_interactor))
+        {
+            update_volume_type_selector();
+            return;
+        }
+        m_project_interactor.scene_interactor().set_selected_volume_type(type);
         m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::ChangeVolumeType);
         m_volume_type_selector->set_override_label(std::string());
 
@@ -494,13 +527,32 @@ void SidebarObject::update_volume_type_selector()
         }
         ASSERT(sel_type);
 
-        if (sel_type.value() != Domain::ModelVolumeType::INVALID) {
+        const bool allow_keep_inside = can_use_keep_inside(m_project_interactor);
+        constexpr auto keep_inside_index =
+            static_cast<size_t>(Domain::ModelVolumeType::IntersectionVolume);
+        const bool has_keep_inside_option =
+            m_volume_type_selector->items().size() > keep_inside_index;
+        if (allow_keep_inside != has_keep_inside_option) {
+            std::vector<std::string> items = m_volume_type_selector->items();
+            if (allow_keep_inside) {
+                items.push_back(volume_type_name(Domain::ModelVolumeType::IntersectionVolume));
+            } else {
+                items.pop_back();
+            }
+            m_volume_type_selector->set_items(items);
+        }
+        const bool unsupported_crop =
+            !allow_keep_inside && sel_type.value() == Domain::ModelVolumeType::IntersectionVolume;
+        if (!unsupported_crop && sel_type.value() != Domain::ModelVolumeType::INVALID) {
             m_volume_type_selector->set_current_index(static_cast<int>(sel_type.value()));
         }
-        m_volume_type_selector->set_override_label(
-            sel_type.value() == Domain::ModelVolumeType::INVALID ? Biz::_u8L("Mixed") :
-                                                                   std::string()
-        );
+        std::string override_label;
+        if (unsupported_crop) {
+            override_label = Biz::_u8L("Keep inside (filament only)");
+        } else if (sel_type.value() == Domain::ModelVolumeType::INVALID) {
+            override_label = Biz::_u8L("Mixed");
+        }
+        m_volume_type_selector->set_override_label(override_label);
     }
 
     m_volume_type_selector->set_visible(m_selection.mode == Biz::Scene::SelectionMode::Volume);
