@@ -58,7 +58,7 @@ endif()
 # version, and mixing two versions in one binary violates the ODR.
 # CGAL::CGAL must come first: include directories follow link order, and its
 # directories have to precede the deps prefix include directory.
-find_package(CGAL REQUIRED)
+find_package(CGAL 6.1 REQUIRED)
 target_link_libraries(${_TEST_NAME}_tests CGAL::CGAL test_common libslic3r slic3r-shared)
 set_property(TARGET ${_TEST_NAME}_tests PROPERTY FOLDER "tests")
 
