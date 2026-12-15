@@ -75,3 +75,89 @@ TEST_CASE("HwPrinterConfig json roundtrip", "[HwPrinterConfigRoundtrip]")
     INFO((result.has_value() ? "" : result.error()));
     CHECK(result.has_value());
 }
+
+namespace {
+
+/** A valid printer config with two tools ("0", "1"), a feeder ("1.2") and a material ("1.0"). */
+ordered_json valid_config_json()
+{
+    const HwPrinterConfig config{
+        .id         = "id",
+        .printer_id = "printer",
+        .vendor_id  = "vendor",
+        .name       = "name",
+        .technology = PrinterTechnology::FFF,
+        .model      = {"model0", "base_model0"},
+        .tool_count = 2,
+        .tools      = {HwToolConfig{.id = "tool1id"}, HwToolConfig{.id = "tool2id"}},
+        .feeders =
+            {{{1, 2},
+              HwFeederConfig{
+                  .id         = {"feeder1id"},
+                  .type       = FeederType::MMU,
+                  .model      = {"model1", "base_model1"},
+                  .slot_count = 3,
+              }}},
+        .materials = {{{1, 0}, MaterialConfig{.id = "Generic PLA", .type = "PLA"}}},
+    };
+    return config;
+}
+
+} // namespace
+
+TEST_CASE("HwPrinterConfig json keeps the short name", "[config]")
+{
+    const auto loaded{load_hw_config(valid_config_json())};
+    REQUIRE(loaded.has_value());
+    HwPrinterConfig config = loaded.value();
+    REQUIRE(config.name == "name");
+
+    SECTION("Short name is set")
+    {
+        config.short_name = "short";
+        const auto result{load_hw_config(ordered_json(config))};
+        REQUIRE(result.has_value());
+        CHECK(result->name == "name");
+        CHECK(result->short_name == "short");
+    }
+
+    SECTION("Without a short name, the name is used")
+    {
+        config.short_name.clear();
+        const auto result{load_hw_config(ordered_json(config))};
+        REQUIRE(result.has_value());
+        CHECK(result->short_name == "name");
+    }
+}
+
+TEST_CASE("HwPrinterConfig json with invalid tools is rejected", "[config]")
+{
+    ordered_json json = valid_config_json();
+    ordered_json& tools = json["tools"];
+    REQUIRE(load_hw_config(json).has_value());
+
+    SECTION("Tool address out of range")
+    {
+        tools["7"] = tools["1"];
+        tools.erase("1");
+    }
+
+    SECTION("Tools counted from 1")
+    {
+        tools["2"] = tools["0"];
+        tools.erase("0");
+    }
+
+    SECTION("Feeder of an unknown type")
+    {
+        tools["1.2"]["feeder"]["type"] = "unknown";
+    }
+
+    SECTION("Tool without an id")
+    {
+        tools["0"].erase("id");
+    }
+
+    const auto result{load_hw_config(json)};
+    CHECK_FALSE(result.has_value());
+}

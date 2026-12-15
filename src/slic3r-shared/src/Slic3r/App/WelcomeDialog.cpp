@@ -1520,8 +1520,8 @@ void WelcomeDialog::finalize(const std::vector<PrinterToAdd>& printers)
         }
     }
 
-    m_project_interactor.preset_interactor().select_printer_preset(printer_configs.front().id,
-                                                                   printer_preset_item_ids.front());
+    m_project_interactor.preset_interactor()
+        .select_printer_preset(printer_configs.front().id, printer_preset_item_ids.front(), true);
     physical_printer_interactor.select_default();
 
     auto& app_config_interactor{AppServices::instance().app_config_interactor()};

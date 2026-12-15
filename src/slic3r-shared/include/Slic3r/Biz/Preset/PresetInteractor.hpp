@@ -11,6 +11,7 @@
 #include "Slic3r/Biz/ISelectedConfigContainerChangedListener.hpp"
 #include "Slic3r/Biz/Platform/WithListeners.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractorProjectContext.hpp"
+#include "Slic3r/Biz/Preset/IO/PresetSelectionState.hpp"
 #include "Slic3r/Biz/Preset/PresetDiffOperation.hpp"
 #include "Slic3r/Biz/Preset/PreferredMaterialTypes.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionConfig.hpp"
@@ -165,8 +166,26 @@ public:
 
     PresetInteractor(PresetInteractor&&) = default;
 
+    /**
+     * @brief Loads the preset bundle, replacing the one loaded before.
+     *
+     * The last selection is the printer configuration and the presets, as a whole, selected
+     * after the latest of these: a select_...() call with its `user` argument set, a saved
+     * user preset, a removed user preset. Other changes of the selection do not count. New
+     * projects get the last selection; without any, the default printer configuration and
+     * presets.
+     *
+     * With IO::BundlePaths::persist_last_selection set, the last selection is loaded from
+     * IO::BundlePaths::last_selection_path by the first call and stored there whenever it
+     * changes; a selection, which was only loaded, is not written back.
+     *
+     * The loaded printer configuration is matched with the preset bundle; the loaded selection
+     * is dropped when its configuration is not usable with the bundle. The loaded printer,
+     * print, tool and material presets are used, each one when the preset bundle has it.
+     */
     void load_preset_bundle(const IO::BundlePaths& paths);
     bool can_save_user_preset() const;
+
     void save_user_preset(
         Domain::Preset::PresetKind kind,
         size_t slot_index
@@ -359,7 +378,7 @@ public:
     void select_printer_config(
         const std::string& printer_hw_config_id,
         const PreferredMaterialTypes& material_types = {},
-        bool user                                    = false
+        bool user = false
     );
     /**
      * @brief Returns id of the printer preset which select_printer_config() selects
@@ -373,7 +392,8 @@ public:
 
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     void select_printer_preset(
         const std::string& printer_hw_config_id,
@@ -382,27 +402,32 @@ public:
     );
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     void select_print_preset(const std::string& id, bool user = false);
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     void select_tool_print_preset(size_t tool_index, const std::string& id, bool user = false);
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     void select_material_preset(size_t material_index, const std::string& id, bool user = false, const std::optional<std::string>& matdb_uuid = std::nullopt);
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     bool select_printer_tool_item(size_t tool_index, const std::string& id, bool user = false);
     /**
      * @param user - set this to true if action came from user (e.g. clicking a button)
-     * so this would invalidate Project in a BackupStore
+     * so this would invalidate Project in a BackupStore and make the selection the last
+     * selected one, see load_preset_bundle()
      */
     bool select_printer_sheet(const std::string& id, bool user = false);
 
@@ -456,11 +481,14 @@ public:
      * @brief Find or create appropriate full hw config for given external one and select it
      * @param printer External hw config
      * @param material_types  Material types preferred when material presets are selected.
+     * @param user  Set this to true if the action came from the user: the selection becomes
+     * the last selected one, see load_preset_bundle().
      * @return void or error message why full hw config creation failed.
      */
     tl::expected<void, std::string> select_external_printer_config(
         const Domain::Preset::HwPrinterConfig& printer,
-        const PreferredMaterialTypes& material_types = {}
+        const PreferredMaterialTypes& material_types = {},
+        bool user = false
     );
     /**
      * @brief Returns id of an existing hw config which select_external_printer_config() selects
@@ -1129,6 +1157,17 @@ private:
         ListenerInvokeLaterBag& bag
     );
     /**
+     * @brief Makes the printer configuration of the last selection a configuration of the
+     * preset bundle: an equal one of the bundle replaces it, otherwise it is added to the bundle.
+     * The last selection is dropped when its configuration is not usable with the bundle.
+     */
+    void restore_last_selection_hw_config();
+    /**
+     * @brief Makes @p selected_preset the last selection, as a whole, and stores it when the
+     * last selection is persistent.
+     */
+    void set_last_selection(const Domain::Preset::SelectedPreset& selected_preset);
+    /**
      * @brief Common implementation of the public get_preset_ids_after_selection() overloads:
      * presets of @p hw_config are taken from @p evaluated_presets and @p runtime.
      */
@@ -1213,12 +1252,17 @@ private:
      */
     void refresh_original_config_boxes(Domain::Preset::SelectedPreset& selected_preset);
 
+    /**
+     * @param preferred  Print, tool and material presets to select instead of the default ones,
+     * each one when it is available for the printer preset. Not used with @p printer_only.
+     */
     void fill_config_container_with_selected_preset(
         Domain::ConfigContainer& cc,
         const std::string& printer_hw_config_id,
         const std::string& printer_preset_id,
         bool printer_only,
-        ListenerInvokeLaterBag& bag
+        ListenerInvokeLaterBag& bag,
+        const IO::PresetSelectionState* preferred = nullptr
     );
 
     void select_printer_config_internal(
@@ -1393,6 +1437,7 @@ private:
     ObjectSettingsInteractor m_object_settings_interactor;
 
     ProjectContexts m_project_contexts;
+    std::optional<IO::PresetSelectionState> m_last_selection;
 
     ConfigBoxInteractor::SetAccessor m_printer_cbi_accessor;
     ConfigBoxInteractor m_printer_cbi;

@@ -308,6 +308,7 @@ void PresetInteractor::update_vendor_presets(std::mutex& mut, Domain::Preset::Bu
 
 void PresetInteractor::load_preset_bundle(const IO::BundlePaths& bundle_paths)
 {
+    const bool first_load = !m_workbench.has_preset_bundle();
     std::optional<Domain::Preset::Bundle> preset_bundle_opt;
 #if !defined(NDEBUG) && !DEBUG_CONDITION_EVAL && SLIC3R_DEBUG_PRESET_CACHE
     namespace fs = boost::filesystem;
@@ -382,6 +383,17 @@ void PresetInteractor::load_preset_bundle(const IO::BundlePaths& bundle_paths)
     // IO::save_bundle_configs(preset_bundle, config_path);
 
     m_workbench.set_preset_bundle(std::move(*preset_bundle_opt));
+    if (first_load) {
+        if (m_bundle_paths.persist_last_selection) {
+            if (auto res = IO::load_last_selection_state(m_bundle_paths); res.has_value()) {
+                m_last_selection = std::move(res.value());
+            } else {
+                SPDLOG_ERROR("Loading last selection state failed: {}", res.error());
+            }
+        }
+        // A reloaded bundle takes the printer configurations over from the previous one.
+        restore_last_selection_hw_config();
+    }
     if (m_selected_project_id != Domain::INVALID_ID) {
         ListenerInvokeLaterBag bag;
         if (!fill_printer_configs(false, bag)) {
@@ -405,6 +417,64 @@ void PresetInteractor::load_preset_bundle(const IO::BundlePaths& bundle_paths)
             }
         );
     }
+}
+
+void PresetInteractor::restore_last_selection_hw_config()
+{
+    if (!m_last_selection.has_value()) {
+        return;
+    }
+
+    Domain::Preset::HwPrinterConfig hw_config = m_last_selection->hw_config;
+    if (const auto migrated = migrate_hw_config(hw_config); !migrated.has_value()) {
+        SPDLOG_WARN(
+            "Last selected printer configuration '{}' is not used: {}",
+            hw_config.name,
+            migrated.error()
+        );
+        m_last_selection.reset();
+        return;
+    }
+
+    auto& preset_bundle = m_workbench.preset_bundle();
+
+    // The names are not taken over: they follow the printer, tools and feeders as the vendor
+    // names them now. The migration has checked that the vendor knows all of them.
+    const auto& vendor_data = preset_bundle.vendor_bundles.at(hw_config.vendor_id).vendor_data;
+    hw_config.name       = Domain::Preset::suggest_name(hw_config, vendor_data, false);
+    hw_config.short_name = Domain::Preset::suggest_name(hw_config, vendor_data, true);
+
+    // The repository version changes with every update of the presets, so it does not make the
+    // last selected configuration a different one.
+    Domain::Preset::HwPrinterConfig probe = hw_config;
+    for (const auto& bundle_config : preset_bundle.printer_configs | std::views::values) {
+        probe.repo_version = bundle_config.repo_version;
+        if (bundle_config.has_same_values(probe)) {
+            m_last_selection->hw_config = bundle_config;
+            return;
+        }
+    }
+
+    if (preset_bundle.printer_configs.contains(hw_config.id)) {
+        hw_config.id = generate_uuid();
+    }
+
+    auto new_presets = evaluate_new_hw_config(hw_config);
+    if (!new_presets.has_value()) {
+        SPDLOG_WARN(
+            "Last selected printer configuration '{}' is not used: "
+            "no system printer preset is available for it",
+            hw_config.name
+        );
+        m_last_selection.reset();
+        return;
+    }
+
+    preset_bundle.evaluated_presets[hw_config.id] =
+        std::move(new_presets->evaluated_presets.at(hw_config.id));
+    preset_bundle.printer_configs[hw_config.id] = hw_config;
+    preset_bundle.vendor_bundles.at(hw_config.vendor_id).printer_configs.push_back(hw_config);
+    m_last_selection->hw_config = std::move(hw_config);
 }
 
 namespace {
@@ -818,6 +888,8 @@ void PresetInteractor::save_user_preset(
         bag,
         unsaved_changes_reverted_by_save(kind, saved_slots)
     );
+    // The saved preset is a new one, selected instead of the one it was saved from.
+    bag.add([this] { set_last_selection(selected_printer_preset()); });
 }
 
 void PresetInteractor::save_user_tool_print_presets()
@@ -895,6 +967,11 @@ void PresetInteractor::save_user_tool_print_presets()
             bag,
             std::move(unsaved_changes)
         );
+    }
+
+    if (save_print || !saved_tool_slots.empty()) {
+        // The saved presets are new ones, selected instead of the ones they were saved from.
+        bag.add([this] { set_last_selection(selected_printer_preset()); });
     }
 }
 
@@ -1423,6 +1500,8 @@ bool PresetInteractor::remove_user_preset(const UserPresetRemovalPlan& plan)
         },
         "remove_user_preset"
     );
+    // Another preset is selected instead of the removed one.
+    bag.add([this] { set_last_selection(selected_printer_preset()); });
     bag.add([this] { invoke_slicing_input_changed(); });
 
     m_backup_store.invalidate_backup(m_selected_project_id);
@@ -1519,10 +1598,49 @@ void PresetInteractor::initialize_config_container_with_default(Domain::ConfigCo
     };
     auto filtered_range = items | std::views::filter(filter_pred);
     auto it = std::ranges::min_element(filtered_range, {}, sort_key);
-    const PresetItem p  = it == std::ranges::end(filtered_range) ? items.front() : *it;
+
+    // The last selected printer configuration takes precedence, when it is known to the bundle.
+    // Its last selected printer preset is used when the bundle has it, otherwise a system one.
+    std::optional<PresetItem> last_item;
+    if (m_last_selection.has_value()) {
+        const auto& last = *m_last_selection;
+        auto of_last_config = [&hw_config_id = last.hw_config.id](const PresetItem& p)
+        {
+            return p.hw_printer_config_id == hw_config_id;
+        };
+        auto last_range = items | std::views::filter(of_last_config);
+        const auto last_printer_it =
+            std::ranges::find(last_range, last.printer_id, &PresetItem::id);
+        if (last_printer_it != std::ranges::end(last_range)) {
+            last_item = *last_printer_it;
+        } else {
+            auto system_range = last_range
+                | std::views::filter(
+                    [](const PresetItem& p)
+                    {
+                        return p.origin == Domain::Preset::PresetOrigin::System;
+                    }
+                );
+            auto system_it = std::ranges::min_element(system_range, {}, sort_key);
+            if (system_it != std::ranges::end(system_range)) {
+                last_item = *system_it;
+            }
+        }
+    }
+
+    const PresetItem p = last_item.has_value() ? *last_item
+        : it == std::ranges::end(filtered_range) ? items.front()
+        : *it;
 
     InvokeLaterBag bag;
-    fill_config_container_with_selected_preset(cc, p.hw_printer_config_id, p.id, false, bag);
+    fill_config_container_with_selected_preset(
+        cc,
+        p.hw_printer_config_id,
+        p.id,
+        false,
+        bag,
+        last_item.has_value() ? &*m_last_selection : nullptr
+    );
 }
 
 void PresetInteractor::initialize_config_container_with_selected(Domain::ConfigContainer& cc)
@@ -1654,7 +1772,8 @@ std::optional<std::string> PresetInteractor::find_external_printer_config(
 
 tl::expected<void, std::string> PresetInteractor::select_external_printer_config(
     const Domain::Preset::HwPrinterConfig& printer,
-    const PreferredMaterialTypes& material_types
+    const PreferredMaterialTypes& material_types,
+    bool user
 )
 {
     InvokeLaterBag bag;
@@ -1683,6 +1802,9 @@ tl::expected<void, std::string> PresetInteractor::select_external_printer_config
             };
         }
         select_printer_config_internal(hw_config.id, false, bag, material_types);
+    }
+    if (user) {
+        set_last_selection(selected_printer_preset());
     }
 
     bag.add([this] { invoke_slicing_input_changed(); });
@@ -2208,6 +2330,29 @@ auto get_named_or_first_from_range(R&& range, const std::string& name)
     return get_first_from_range(range);
 }
 
+/**
+ * @brief Returns the preset with @p id; without it the one get_named_or_first_from_range() does.
+ */
+template <typename R>
+auto
+get_by_id_or_named_or_first_from_range(R&& range, const std::string* id, const std::string& name)
+{
+    if (id != nullptr && !id->empty()) {
+        for (auto it : range) {
+            if (it.first.get().id == *id) {
+                return it;
+            }
+        }
+    }
+    return get_named_or_first_from_range(range, name);
+}
+
+/** @brief Returns the item of @p ids at @p index, nullptr when there is none. */
+const std::string* id_at(const std::vector<std::string>* ids, size_t index)
+{
+    return ids != nullptr && index < ids->size() ? &(*ids)[index] : nullptr;
+}
+
 template <typename T>
 void resize_tool_dependant_presets(
     const Domain::Preset::HwPrinterConfig& hw_config,
@@ -2234,7 +2379,8 @@ void PresetInteractor::fill_config_container_with_selected_preset(
     const std::string& printer_hw_config_id,
     const std::string& printer_preset_id,
     bool printer_only,
-    ListenerInvokeLaterBag& bag
+    ListenerInvokeLaterBag& bag,
+    const IO::PresetSelectionState* preferred
 )
 {
     const auto& hw_config      = get_printer_config(printer_hw_config_id).first.get();
@@ -2274,8 +2420,13 @@ void PresetInteractor::fill_config_container_with_selected_preset(
         coverage{preset_bundle.evaluated_presets, p.runtime_presets, hw_config, printer_preset_id};
     const std::vector<bool> only_first_extruder;
     auto covered_prints = coverage.items(only_first_extruder);
-    auto print =
-        get_named_or_first_from_range(covered_prints, get_string(printer, "default_print")).first;
+    auto print = get_by_id_or_named_or_first_from_range(
+        covered_prints,
+        preferred != nullptr ? &preferred->print_id : nullptr,
+        get_string(printer, "default_print")
+    ).first;
+    const auto* preferred_tool_ids     = preferred != nullptr ? &preferred->tool_ids : nullptr;
+    const auto* preferred_material_ids = preferred != nullptr ? &preferred->material_ids : nullptr;
 
     std::vector<Domain::Preset::EvaluatedToolPrintPreset::Preset> tools;
 
@@ -2294,7 +2445,13 @@ void PresetInteractor::fill_config_container_with_selected_preset(
                 tools.emplace_back(PresetEvaluator::tool_print_placeholder(print.get(), hw_config));
                 continue;
             }
-            tools.emplace_back(get_named_or_first_from_range(tool_view.items(), get_string(print.get(), "default_tool_print")).first.get());
+            tools.emplace_back(
+                get_by_id_or_named_or_first_from_range(
+                    tool_view.items(),
+                    id_at(preferred_tool_ids, tool_idx),
+                    get_string(print.get(), "default_tool_print")
+                ).first.get()
+            );
         }
     }
 
@@ -2310,8 +2467,9 @@ void PresetInteractor::fill_config_container_with_selected_preset(
             slot_idx
         );
         materials.emplace_back(
-            get_named_or_first_from_range(
+            get_by_id_or_named_or_first_from_range(
                material_view.items(),
+               id_at(preferred_material_ids, slot_idx),
                get_string(print.get(), "default_material")
             ).first.get()
         );
@@ -3136,6 +3294,21 @@ void PresetInteractor::fill_selected_material_cbis(
     m_material_accessors.insert(accessors.begin(), accessors.end());
 }
 
+void PresetInteractor::set_last_selection(const Domain::Preset::SelectedPreset& selected_preset)
+{
+    SelectedPresetIds ids = from_selected_preset(selected_preset);
+    m_last_selection = IO::PresetSelectionState{
+        .hw_config    = selected_preset.hw_config,
+        .printer_id   = std::move(ids.printer_id),
+        .print_id     = std::move(ids.print_id),
+        .tool_ids     = std::move(ids.tool_ids),
+        .material_ids = std::move(ids.material_ids),
+    };
+    if (m_bundle_paths.persist_last_selection) {
+        IO::save_last_selection_state(m_bundle_paths, *m_last_selection);
+    }
+}
+
 void PresetInteractor::select_printer_config_internal(
     const std::string& printer_hw_config_id,
     bool no_data_update,
@@ -3280,6 +3453,7 @@ void PresetInteractor::select_printer_config(
 
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
+        set_last_selection(selected_printer_preset());
     }
 }
 
@@ -3295,6 +3469,7 @@ void PresetInteractor::select_printer_preset(
 
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
+        set_last_selection(selected_printer_preset());
     }
 }
 
@@ -3354,6 +3529,7 @@ void PresetInteractor::select_print_preset(const std::string& id, bool user)
     bag.add([this]{ invoke_slicing_input_changed(); });
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
+        set_last_selection(selected_printer_preset());
     }
 }
 
@@ -3413,6 +3589,7 @@ void PresetInteractor::select_tool_print_preset(size_t tool_index, const std::st
 
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
+        set_last_selection(selected_printer_preset());
     }
 }
 
@@ -3491,6 +3668,7 @@ void PresetInteractor::select_material_preset(size_t material_index, const std::
 
     if (user) {
         m_backup_store.invalidate_backup(m_selected_project_id);
+        set_last_selection(selected_printer_preset());
     }
 }
 
@@ -3567,6 +3745,7 @@ bool PresetInteractor::select_printer_tool_item(size_t tool_index, const std::st
 
         if (user) {
             m_backup_store.invalidate_backup(m_selected_project_id);
+            set_last_selection(selected_printer_preset());
         }
 
         invoke_slicing_input_changed();
@@ -3605,6 +3784,7 @@ bool PresetInteractor::select_printer_sheet(const std::string& id, bool user)
 
         if (user) {
             m_backup_store.invalidate_backup(m_selected_project_id);
+            set_last_selection(selected_printer_preset());
         }
     }
 
