@@ -646,7 +646,7 @@ void MainFrame::init_printers_page(Biz::ProjectInteractor& project_interactor)
                 const AppServices& services = AppServices::instance();
                 return App::Browser::make_web_notification_style(
                     services.theme(),
-                    services.app_config().get<int>("font_size")
+                    services.app_config_interactor().get<int>("font_size")
                 );
             }
         ),
