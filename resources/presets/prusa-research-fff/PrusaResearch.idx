@@ -1,4 +1,4 @@
-min_slic3r_version = 3.0.0-alpha14
+min_slic3r_version = 3.0.0-beta1
 1.0.22 Introduced deprecated IDs
 max_slic3r_version = 3.0.0-alpha13
 min_slic3r_version = 3.0.0-alpha13
