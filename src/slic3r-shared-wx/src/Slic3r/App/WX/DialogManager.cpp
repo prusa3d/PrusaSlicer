@@ -21,6 +21,7 @@
 
 #include <wx/msgdlg.h>
 #include <wx/filedlg.h>
+#include <wx/filename.h>
 #include <wx/string.h>
 #include <wx/textdlg.h>
 #include <wx/tokenzr.h>
@@ -98,7 +99,36 @@ protected:
 #endif // __WXMSW__
 };
 
+wxString filter_extension(const std::string& wildcards, int filter_index)
+{
+    wxStringTokenizer tokenizer(from_u8(wildcards), L"|");
+    wxString pattern_token;
+    for (int i = 0; i <= filter_index * 2 + 1; ++i) {
+        pattern_token = tokenizer.GetNextToken();
+    }
+    return pattern_token.AfterFirst('*').BeforeFirst(';');
+}
+
 #ifdef __WXGTK__
+/**
+ * @brief Appends the extension of the first filter to a file name without one.
+ *
+ * wxGTK does this itself in the wxFileDialog constructor, but it takes the
+ * filter pattern literally, and the pattern it receives has been rewritten by
+ * make_patterns_case_insensitive.
+ */
+std::string with_default_extension(const std::string& file_name, const std::string& wildcards)
+{
+    if (file_name.empty() || wxFileName(from_u8(file_name)).HasExt()) {
+        return file_name;
+    }
+    const wxString extension = filter_extension(wildcards, 0);
+    if (!extension.StartsWith(".") || extension.find_first_of("?*") != wxString::npos) {
+        return file_name;
+    }
+    return file_name + into_u8(extension);
+}
+
 std::string make_patterns_case_insensitive(const std::string& wildcards)
 {
     std::string result;
@@ -165,10 +195,12 @@ DialogManager::show_file_dialog(FileDialogType dialog_type, const std::string& d
     }
 #ifdef __WXGTK__
     const std::string dialog_wildcards = make_patterns_case_insensitive(wildcards);
+    const std::string dialog_file_name = with_default_extension(default_file_name, wildcards);
 #else
     const std::string& dialog_wildcards = wildcards;
+    const std::string& dialog_file_name = default_file_name;
 #endif
-    wxFileDialog dlg(nullptr, from_u8(dialog_title), from_u8(dir.string()), from_u8(default_file_name), from_u8(dialog_wildcards), flags);
+    wxFileDialog dlg(nullptr, from_u8(dialog_title), from_u8(dir.string()), from_u8(dialog_file_name), from_u8(dialog_wildcards), flags);
     dlg.SetName(from_u8(file_dialog_name(dialog_type)));
     if (dlg.ShowModal() != wxID_OK) {
         callback(false, {});
@@ -191,19 +223,7 @@ DialogManager::show_file_dialog(FileDialogType dialog_type, const std::string& d
     if (dialog_type == FileDialogType::Save) {
         auto& path = out_paths.back();
         if (!path.has_extension()) {
-            // Selected filter in dialog
-            int filter_index = dlg.GetFilterIndex();
-            // Split wildcard to tokens
-            wxStringTokenizer tokenizer(from_u8(wildcards), L"|");
-            wxString ext_token;
-            // Find the extension string corresponding to the filter index
-            // The extensions are at odd positions (1, 3, 5...)
-            for (int i = 0; i <= filter_index * 2 + 1; ++i) {
-                ext_token = tokenizer.GetNextToken();
-            }
-            // Take only first extension
-            wxString ext = wxString(ext_token).AfterFirst('*').BeforeFirst(';');
-            path.replace_extension(into_u8(ext));
+            path.replace_extension(into_u8(filter_extension(wildcards, dlg.GetFilterIndex())));
         }
         
         // Store last used extension
