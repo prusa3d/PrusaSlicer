@@ -34,8 +34,8 @@ struct YogaConfiguration
  * When sizing elements keep in mind Pixel values are not physical pixels but
  * logical, Yoga::Item are expected to be scaled by outside layer (e.g. WxRenderCanvas)
  * and the scale is then passed into Yoga tree using Yoga::SizeInfo.
- * Moreover we allow user to set Root Font Size and therefore using rem units
- * for margins/paddings and gaps would be much more suited than px.
+ * Moreover we allow user to set Root Font Size, therefore sizes are given in
+ * relative units, preferably Figma pixels (fpx), rather than px.
  */
 class Item : public Object
 {
