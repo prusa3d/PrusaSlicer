@@ -51,7 +51,15 @@ if (TARGET OpenVDB::openvdb)
     target_sources(${_TEST_NAME}_tests PRIVATE test_hollowing.cpp)
 endif()
     
-target_link_libraries(${_TEST_NAME}_tests test_common libslic3r slic3r-shared)
+# Some tests (e.g. test_emboss.cpp) include CGAL headers directly. Link CGAL
+# explicitly so they are compiled against the same CGAL as
+# slic3r-biz-cgal-algorithms (which links it PRIVATE). Otherwise the headers
+# are silently picked up from the deps prefix, which may hold a different CGAL
+# version, and mixing two versions in one binary violates the ODR.
+# CGAL::CGAL must come first: include directories follow link order, and its
+# directories have to precede the deps prefix include directory.
+find_package(CGAL REQUIRED)
+target_link_libraries(${_TEST_NAME}_tests CGAL::CGAL test_common libslic3r slic3r-shared)
 set_property(TARGET ${_TEST_NAME}_tests PROPERTY FOLDER "tests")
 
 if (WIN32)
