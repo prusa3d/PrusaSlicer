@@ -157,6 +157,7 @@ if(SLIC3R_BUILD_TESTS)
         test/Slic3r/Biz/Algorithms/MirrorAxesTests.cpp
         test/Slic3r/Biz/Algorithms/FacetPaintingTests.cpp
         test/Slic3r/Biz/Algorithms/LayerConfigRangesTests.cpp
+        test/Slic3r/Biz/Algorithms/ExportFilenameTests.cpp
 
     )
     target_include_directories(slic3r-biz-algorithms-tests PRIVATE test)

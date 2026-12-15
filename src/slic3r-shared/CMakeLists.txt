@@ -773,6 +773,8 @@ set(SLIC3R_SHARED_FILES
         include/Slic3r/Biz/Utils/CopyFile.hpp
         src/Slic3r/Biz/Utils/PathComponent.cpp
         include/Slic3r/Biz/Utils/PathComponent.hpp
+        src/Slic3r/Biz/Utils/LocalPath.cpp
+        include/Slic3r/Biz/Utils/LocalPath.hpp
         include/Slic3r/Biz/ObjectSettingsInteractor.hpp
         src/Slic3r/Biz/ObjectSettingsInteractor.cpp
         include/Slic3r/Biz/ObjectSettingsObservableList.hpp
@@ -1832,8 +1834,10 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/ProjectSettingsInteractorTests.cpp
             test/Slic3r/Biz/ExtruderInteractorTests.cpp
             test/Slic3r/Biz/VolumeReloadLogicTests.cpp
+            test/Slic3r/Biz/FileLoadingLogicTests.cpp
 
             test/Slic3r/Biz/Utils/PathComponentTests.cpp
+            test/Slic3r/Biz/Utils/LocalPathTests.cpp
 
             test/Slic3r/Biz/PresetUpdater/PresetUpdaterStageTests.cpp
             test/Slic3r/Biz/PresetUpdater/PresetUpdaterActionTests.cpp

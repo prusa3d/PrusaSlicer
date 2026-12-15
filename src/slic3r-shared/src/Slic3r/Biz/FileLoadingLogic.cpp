@@ -21,8 +21,11 @@
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Biz/Scene/BedFactory.hpp"
 
+#include "Slic3r/Biz/Utils/LocalPath.hpp"
 #include "Slic3r/Biz/Utils/Transformation.hpp"
 #include "Slic3r/Directories.hpp"
+#include "Slic3r/Domain/Preset/Bundle.hpp"
+#include "Slic3r/Log.hpp"
 
 #include "tl/expected.hpp"
 
@@ -34,6 +37,7 @@
 #include "Slic3r/Biz/Config/ConfigLegacy.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <fmt/format.h>
 
 using Slic3r::Biz::Algorithms::ModelObject::add_volume;
@@ -1140,6 +1144,51 @@ static Project convert_to_project(Loaded3MF&& loaded_3mf, IMessageDialogProvider
     return project;
 }
 
+void clear_remote_bed_files(Domain::ConfigPack& config_pack, const Domain::Preset::Bundle& bundle)
+{
+    ConfigBox* printer = nullptr;
+    if (auto* fdm = std::get_if<Domain::ConfigPackFDM>(&config_pack)) {
+        printer = &fdm->printer;
+    } else if (auto* sla = std::get_if<Domain::ConfigPackSLA>(&config_pack)) {
+        printer = &sla->sla_printer_settings;
+    }
+    if (printer == nullptr) {
+        return;
+    }
+
+    const auto installed = [&bundle](const std::string& key, const std::string& value)
+    {
+        for (const auto& printer_presets : bundle.evaluated_presets | std::views::values) {
+            for (const Domain::Preset::EvaluatedPrinterPreset& printer_preset : printer_presets) {
+                if (printer_preset.preset.origin == Domain::Preset::PresetOrigin::Runtime) {
+                    continue;
+                }
+                const ConstFindResult found = printer_preset.preset.config_box().find(key);
+                if (found.item != nullptr && found.item->holds_alternative<std::string>()
+                    && found.item->get<std::string>() == value)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    for (const std::string key : {"bed_custom_texture", "bed_custom_model"}) {
+        for (ConfigItem* item : {printer->items.find(key), printer->overrides.find(key)}) {
+            if (item == nullptr || !item->holds_alternative<std::string>()) {
+                continue;
+            }
+            const std::string value = item->get<std::string>();
+            if (Utils::is_local_path(value) || installed(key, value)) {
+                continue;
+            }
+            SPDLOG_WARN("Ignoring {} \"{}\" of a project, it is not a local path.", key, value);
+            item->set(std::string{});
+        }
+    }
+}
+
 ProjectLoadData load_file_as_project(
     const boost::filesystem::path& project_file_path,
     const Domain::Preset::Bundle& bundle,
@@ -1160,6 +1209,9 @@ ProjectLoadData load_file_as_project(
 
     report_stage(FileOpen::FileLoadStage::Reading);
     Loaded3MF loaded_3mf = load_from_project(project_file_path, bundle);
+    for (Loaded3MF::ConfigContainerData& cc_data : loaded_3mf.config_containers_data) {
+        clear_remote_bed_files(cc_data.config_pack, bundle);
+    }
 
     report_stage(FileOpen::FileLoadStage::Converting);
     if (!loaded_3mf.model.objects.empty()) {

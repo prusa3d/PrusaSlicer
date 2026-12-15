@@ -500,7 +500,8 @@ Mesh emboss_svg(Biz::Lua::LuaEngine& lua, const std::string& file_path, double d
     shape.svg_file = {.path=lua.resolve_file(file_path)};
 
     if (!shape.svg_file->path.empty()) {
-        auto read_result = Biz::Emboss::read_shape_from_file(shape, {}, {});
+        // The path was given by the script, read it here (PD-31239).
+        auto read_result = Biz::Emboss::read_shape_from_disk(shape, {}, {});
         if (read_result != Biz::Emboss::ReadShapeResult::success) {
             return {};
         }
