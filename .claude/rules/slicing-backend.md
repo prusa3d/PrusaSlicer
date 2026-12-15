@@ -9,7 +9,7 @@ paths:
 
 `src/libslic3r` turns the `Slic3r::Domain` model into G-code. It is actively developed and it is
 the oldest, most battle-tested code in the tree, so changes are made with extra care.
-Read `doc/Architecture.md` §7 first.
+Read `doc/Architecture.md` §3.2 first.
 
 The public headers of libslic3r are its public contract: whatever they expose is what
 the rest of the code can depend on. The goal is to keep that surface minimal, with as

@@ -8,7 +8,7 @@ automatically when you touch matching files.
 
 | Document | When |
 |---|---|
-| `doc/Architecture.md` | **Before any change under `src/slic3r-*` or `src/libslic3r`.** Libraries, layers (Domain → Biz → App), the slicing backend, namespaces, patterns. |
+| `doc/Architecture.md` | **Before any change under `src/slic3r-*` or `src/libslic3r`.** Layers (Domain → Biz → App), the slicing backend, cross-platform runtime, dependency inversion and rules, subsystems and naming. |
 | `doc/CoreInteractors.md` | Before touching `ProjectInteractor`, `PresetInteractor`, `SceneInteractor`, `App::Scene::Scene` or anything that depends on them. |
 | `doc/CodeStyle.md` | Always. C++20 subset, naming, directory layout, Doxygen. |
 | `doc/Build.md` | Building deps and the app. |
@@ -70,6 +70,18 @@ This repository is developed under tight review. For anything beyond a one-line 
 5. **Report.** What changed per layer, what was deliberately left out and why, and every place
    a rule was bent (with the reason).
 
+### What review checks
+
+For any PR touching `src/slic3r-*` or `src/libslic3r`:
+
+- every new file is in the right layer and subsystem directory (`doc/Architecture.md` §3, §7);
+- no new upward include, no new library cycle (`tools/check_layers.py` passes);
+- dependencies are inverted through providers or listeners, not back-references (§5);
+- new public API has a Doxygen `@brief`;
+- tests sit next to the subsystem and were run, with the summary line in the PR;
+- core classes are untouched, or the change was approved (`doc/CoreInteractors.md`);
+- `// TRN` comments sit directly above every new translated format string.
+
 ## Build and test
 
 Dependencies are prebuilt in `deps/build/destdir/usr/local` (see `doc/Build.md` if not).
@@ -105,7 +117,8 @@ Debug builds exclude `[timeout]`-tagged tests by default.
 | A use case: stateful operation, orchestration, listeners | `Slic3r::Biz::<Subsystem>` | `slic3r-shared` |
 | Slicing, toolpath generation, G-code export | `Slic3r` (backend) | `libslic3r` |
 | An abstraction of something the OS/runtime provides | `Slic3r::Biz::Platform` / `Slic3r::App::Platform` | `slic3r-platform` |
-| Presentation logic, imgui UI, scene nodes, dialogs (toolkit-free) | `Slic3r::App::<Subsystem>` | `slic3r-shared` |
+| Presentation logic, scene nodes, dialogs (toolkit-free) | `Slic3r::App::<Subsystem>` | `slic3r-shared` |
+| A reusable imgui widget | `Slic3r::App::Yoga` | `slic3r-app-yoga` |
 | wxWidgets windows, native dialogs, OS integration | `Slic3r::App::WX` / `Slic3r::App::Desktop` | `slic3r-shared-wx` / `slic3r-app-desktop` |
 | CLI commands | `Slic3r::App::CLI` | `slic3r-app-cli` |
 | Logging, assertions, time, paths, tiny utilities with no deps | `Slic3r` (top level) | `slic3r-base` |

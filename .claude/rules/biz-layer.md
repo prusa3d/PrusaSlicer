@@ -6,7 +6,7 @@ paths:
 
 # Slic3r::Biz — use-case layer
 
-Cross-platform business logic. Read `doc/Architecture.md` §2, §4, §5 first.
+Cross-platform business logic. Read `doc/Architecture.md` §3.2, §5 and §7 first.
 
 - Allowed includes: `Slic3r/Domain/**`, `Slic3r/Biz/**`, top-level `Slic3r/*.hpp`,
   `libslic3r/**` (the slicing backend, see below), and cross-platform third-party APIs such as
@@ -24,7 +24,7 @@ Cross-platform business logic. Read `doc/Architecture.md` §2, §4, §5 first.
 - `libslic3r/` is the slicing backend and Biz is its client. Include it where the use case
   needs it, preferably from `.cpp` files or the owning subsystem's headers, so App never has to.
 - Result/progress/view types that only travel between Biz and App are defined here next to the
-  interactor, not in `Slic3r::Domain` (see `doc/Architecture.md` §2).
+  interactor, not in `Slic3r::Domain` (see `doc/Architecture.md` §3.1).
 - State keyed by `Domain::SelectionId` goes into a `…Context` struct owned by the interactor.
 - Tests live in `<lib>/test/Slic3r/Biz/<Subsystem>/<Subject>Tests.cpp`, tagged
   `"[<subsystem>]"`. Interactor changes without tests are incomplete.

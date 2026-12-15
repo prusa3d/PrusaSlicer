@@ -6,7 +6,7 @@ paths:
 
 # Slic3r::Domain — the domain data model
 
-You are editing the lowest application layer. Read `doc/Architecture.md` §2 first.
+You are editing the lowest application layer. Read `doc/Architecture.md` §3.1 and §6 first.
 
 - Membership test: is this entity stored in 3MF or presets, edited by interactors, or consumed
   by the slicing backend? If not, it is a helper data type and belongs to the Biz subsystem
@@ -25,7 +25,7 @@ You are editing the lowest application layer. Read `doc/Architecture.md` §2 fir
 - Being used by several subsystems does not make a type Domain; passing the membership test
   above does. The backend consumes Domain, never the reverse: a new slicing input is added
   here and read by `libslic3r`, not imported from it.
-- Changing a persisted shape (3MF, preset JSON, app config, undo snapshot, cereal archive)
+- Changing a persisted shape (3MF, preset YAML, app config, undo snapshot, cereal archive)
   requires a migration plan and explicit approval before editing.
 - Keep classes `final` unless designed for inheritance; prefer value semantics; mark queries
   `const`.
