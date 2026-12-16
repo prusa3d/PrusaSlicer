@@ -352,7 +352,7 @@ static ItemPtr create_changelog_screen(const Platform::AbstractTheme& theme, std
         red,
         std::initializer_list<std::initializer_list<ColoredText>>{
             {
-                {Biz::_u8L("This is a genuine alpha.")},
+                {Biz::_u8L("This is a genuine beta.")},
                 {
                     Biz::_u8L("Expect instability and unfinished features."),
                     secondary_color,
@@ -367,7 +367,7 @@ static ItemPtr create_changelog_screen(const Platform::AbstractTheme& theme, std
             },
             {{Biz::_u8L("Standalone G-code viewer is not available in this release.")}},
             {
-                {Biz::_u8L("Third-party printer profiles are not included in this alpha.")},
+                {Biz::_u8L("Third-party printer profiles are not included in this beta.")},
                 {
                     Biz::_u8L("They will be added later."),
                     secondary_color,
