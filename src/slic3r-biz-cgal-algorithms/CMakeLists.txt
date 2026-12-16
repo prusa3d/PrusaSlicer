@@ -61,7 +61,7 @@ set(CGAL_DO_NOT_WARN_ABOUT_CMAKE_BUILD_TYPE ON CACHE BOOL "" FORCE)
 
 cmake_policy(PUSH)
 cmake_policy(SET CMP0011 NEW)
-find_package(CGAL REQUIRED)
+find_package(CGAL 6.1 REQUIRED)
 cmake_policy(POP)
 
 # Reset compile options of slic3r-biz-cgal-algorithms. Despite it being linked privately, CGAL options

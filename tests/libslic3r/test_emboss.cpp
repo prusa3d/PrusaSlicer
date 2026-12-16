@@ -929,7 +929,7 @@ TEST_CASE("Emboss extrude cut", "[Emboss-Cut]")
     // identify glyph for intersected vertex
     std::string vert_shape_map_name = "v:glyph_id";
     MyMesh cgal_object              = MeshBoolean::cgal2::to_cgal(cube, face_map_name);
-    auto face_map = cgal_object.property_map<MyMesh::Face_index, int32_t>(face_map_name).first;
+    auto face_map = cgal_object.property_map<MyMesh::Face_index, int32_t>(face_map_name).value();
     auto vert_shape_map = cgal_object
                               .add_property_map<MyMesh::Vertex_index, IntersectingElemnt>(
                                   vert_shape_map_name
@@ -951,10 +951,10 @@ TEST_CASE("Emboss extrude cut", "[Emboss-Cut]")
 
     auto edge_shape_map = cgal_shape
                               .property_map<MyMesh::Edge_index, IntersectingElemnt>(edge_shape_map_name)
-                              .first;
+                              .value();
     auto face_shape_map = cgal_shape
                               .property_map<MyMesh::Face_index, IntersectingElemnt>(face_shape_map_name)
-                              .first;
+                              .value();
 
     // bool map for affected edge
     using d_prop_bool = ::CGAL::dynamic_edge_property_t<bool>;
@@ -1082,8 +1082,11 @@ TEST_CASE("Emboss extrude cut", "[Emboss-Cut]")
         }
     } visitor{cgal_object, cgal_shape, edge_shape_map, face_shape_map, face_map, vert_shape_map};
 
+    // Since CGAL 6.3, corefine() reports the intersection edges in the map given as
+    // edge_is_marked_map, no longer in edge_is_constrained_map.
     const auto& p = ::CGAL::Polygon_mesh_processing::parameters::throw_on_self_intersection(false)
                         .visitor(visitor)
+                        .edge_is_marked_map(ecm)
                         .edge_is_constrained_map(ecm);
     const auto& q = ::CGAL::Polygon_mesh_processing::parameters::do_not_modify(true);
     // CGAL::Polygon_mesh_processing::corefine(cgal_object, cgalcube2, p, p);
@@ -1186,18 +1189,18 @@ TEST_CASE("Emboss extrude cut", "[Emboss-Cut]")
     }
 
     // debug output
-    auto face_colors = cgal_object.add_property_map<MyMesh::Face_index, ::CGAL::Color>("f:color").first;
+    auto face_colors = cgal_object.add_property_map<MyMesh::Face_index, ::CGAL::IO::Color>("f:color").first;
     for (auto fi : cgal_object.faces()) {
         auto& color = face_colors[fi];
         switch (side_type_map[fi]) {
         case SideType::inside:
-            color = ::CGAL::Color{255, 0, 0};
+            color = ::CGAL::IO::Color{255, 0, 0};
             break;
         case SideType::outside:
-            color = ::CGAL::Color{255, 0, 255};
+            color = ::CGAL::IO::Color{255, 0, 255};
             break;
         case SideType::not_constrained:
-            color = ::CGAL::Color{0, 255, 0};
+            color = ::CGAL::IO::Color{0, 255, 0};
             break;
         }
     }
@@ -1253,13 +1256,13 @@ TEST_CASE("Emboss extrude cut", "[Emboss-Cut]")
         auto& color = face_colors[fi];
         switch (side_type_map[fi]) {
         case SideType::inside:
-            color = ::CGAL::Color{255, 0, 0};
+            color = ::CGAL::IO::Color{255, 0, 0};
             break;
         case SideType::outside:
-            color = ::CGAL::Color{255, 0, 255};
+            color = ::CGAL::IO::Color{255, 0, 255};
             break;
         case SideType::not_constrained:
-            color = ::CGAL::Color{0, 255, 0};
+            color = ::CGAL::IO::Color{0, 255, 0};
             break;
         }
     }
