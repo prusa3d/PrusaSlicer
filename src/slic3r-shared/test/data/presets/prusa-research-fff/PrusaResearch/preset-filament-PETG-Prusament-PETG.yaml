@@ -1,0 +1,12 @@
+# Test-only stand-in for a PETG material, PLA values apart from the type.
+kind: filament
+id: Prusament PETG
+name: Prusament PETG
+inherits:
+- '*PLA*'
+features:
+  $.type: PETG
+  $.brand.slug: prusament
+values:
+  filament_type: PETG
+  filament_vendor: Prusa Polymers

@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 uniform mat4 model_matrix;
 uniform mat4 view_model_matrix;
@@ -9,15 +9,15 @@ uniform mat4 light_matrix;
 // Color lookup table (MM_PALETTE_SIZE x 1 texels): one RGBA texel per paint state, indexed by v_palette_index.
 uniform sampler2D mm_palette_tex;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
-attribute float v_palette_index;
+in vec3 v_position;
+in vec3 v_normal;
+in float v_palette_index;
 
-varying vec3 eye_normal;
-varying vec3 eye_position;
-varying vec4 light_position;
-varying vec3 world_position;
-varying vec4 vertex_color;
+out vec3 eye_normal;
+out vec3 eye_position;
+out vec4 light_position;
+out vec3 world_position;
+out vec4 vertex_color;
 
 void main()
 {
@@ -25,6 +25,6 @@ void main()
     eye_position = (view_model_matrix * vec4(v_position, 1.0)).xyz;
     light_position = light_matrix * vec4(v_position, 1.0);
     world_position = (model_matrix * vec4(v_position, 1.0)).xyz;
-    vertex_color = texture2DLod(mm_palette_tex, vec2((v_palette_index + 0.5) / float(MM_PALETTE_SIZE), 0.5), 0.0);
+    vertex_color = textureLod(mm_palette_tex, vec2((v_palette_index + 0.5) / float(MM_PALETTE_SIZE), 0.5), 0.0);
     gl_Position = projection_matrix * vec4(eye_position, 1.0);
 }

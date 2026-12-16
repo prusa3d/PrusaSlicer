@@ -23,7 +23,8 @@ public:
 
     void download_files_prusaslicer_url(const std::vector<std::string>& files_url, const FileDownloaderTagPtr& tag);
 
-    void init_multi_job(FileDownloaderMultiTicket ticket);
+    /** @brief Starts the downloads of the ticket. Returns the name of their job in the job manager. */
+    std::string init_multi_job(FileDownloaderMultiTicket ticket);
 
    
 

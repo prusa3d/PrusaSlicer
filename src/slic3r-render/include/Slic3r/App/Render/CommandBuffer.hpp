@@ -71,6 +71,11 @@ public:
     void draw(const DrawCommands::const_iterator first, const DrawCommands::const_iterator last);
     void draw(const DrawCommands& cmds) { draw(cmds.begin(), cmds.end()); }
 
+    /**
+     * @brief Draws indexed primitives whose indices are relative to the base vertex, as ImGui needs for draw lists over 65535 vertices.
+     */
+    void draw_base_vertex(PrimitiveType primitive, size_t offset, size_t count, size_t base_vertex);
+
     void draw_instanced(PrimitiveType primitive, size_t offset, size_t count, size_t instances_count);
     void draw_instanced(const DrawCommand& cmd, size_t instances_count);
     void draw_instanced(const DrawCommands::const_iterator first, const DrawCommands::const_iterator last, size_t instances_count);

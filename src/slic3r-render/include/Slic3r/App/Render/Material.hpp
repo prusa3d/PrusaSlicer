@@ -2,6 +2,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <optional>
 
 #include "Slic3r/App/Render/Shader.hpp"
 #include "Slic3r/App/Render/UniformValue.hpp"

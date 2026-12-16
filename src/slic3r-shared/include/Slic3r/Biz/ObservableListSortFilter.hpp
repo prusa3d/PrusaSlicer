@@ -17,7 +17,7 @@ class ObservableListSortFilter : public Biz::IListObserver<Data>, public Biz::IO
 {
 public:
     // Returns true if item should be included
-    using FilterFn = std::function<bool(const Data& item)>;
+    using FilterFn = std::function<bool(const Data& item, size_t source_index)>;
     // Returns lhs < rhs operation
     using SortFn = std::function<int(const Data& lhs, const Data& rhs)>;
     // Returns true if item is groupped and should NOT be included
@@ -62,6 +62,19 @@ public:
         return m_mapped_indexes.size();
     }
 
+    /// @brief Index in the source model of the item at @p index.
+    size_t map_to_source(size_t index) const
+    {
+        return m_mapped_indexes.at(index);
+    }
+
+    /// @brief Index of the source item @p source_index, nullopt when it is filtered out.
+    std::optional<size_t> map_from_source(size_t source_index) const
+    {
+        const IndexMap::const_iterator it = m_index_map.find(source_index);
+        return it == m_index_map.cend() ? std::nullopt : std::optional<size_t>{it->second};
+    }
+
     void on_inserted(const Data& data, size_t index) override
     {
         invalidate();
@@ -79,9 +92,22 @@ public:
         }
     }
 
+    void on_will_be_reset(std::optional<size_t> = std::nullopt) override
+    {
+        m_source_resetting = true;
+        this->template invoke_listeners<IListObserver<Data>>(
+            [](auto* l) { l->on_will_be_reset(); }
+        );
+    }
+
     void on_reset() override
     {
-        if (!invalidate() && size()) {
+        if (m_source_resetting) {
+            m_source_resetting = false;
+            m_mapped_indexes   = map_indexes();
+            rebuild_index_map();
+            this->template invoke_listeners<IListObserver<Data>>([](auto* l) { l->on_reset(); });
+        } else if (!invalidate() && size()) {
             update_range({0, m_source_model->size() - 1});
         }
     }
@@ -149,6 +175,31 @@ public:
             return true;
         }
 
+        const std::vector<size_t> mapped_indexes = map_indexes();
+
+        if (m_mapped_indexes == mapped_indexes) {
+            // Nothing has changed, do not reset
+
+            return false;
+        } else {
+            // At least 1 index change, reset everything :((
+
+            this->template invoke_listeners<IListObserver<Data>>(
+                [&](auto* l) { l->on_will_be_reset(); }
+            );
+
+            m_mapped_indexes = mapped_indexes;
+            rebuild_index_map();
+
+            this->template invoke_listeners<IListObserver<Data>>([&](auto* l) { l->on_reset(); });
+
+            return true;
+        }
+    }
+
+private:
+    std::vector<size_t> map_indexes() const
+    {
         std::vector<size_t> mapped_indexes;
         mapped_indexes.reserve(m_source_model->size());
         {
@@ -156,7 +207,7 @@ public:
             for (size_t i = 0; i < m_source_model->size(); ++i) {
                 const Data& source_item = m_source_model->at(i);
 
-                if (m_filter_fn && !m_filter_fn(source_item)) {
+                if (m_filter_fn && !m_filter_fn(source_item, i)) {
                     continue; // Skip filtered items
                 }
 
@@ -182,27 +233,9 @@ public:
             }
         }
 
-        if (m_mapped_indexes == mapped_indexes) {
-            // Nothing has changed, do not reset
-
-            return false;
-        } else {
-            // At least 1 index change, reset everything :((
-
-            this->template invoke_listeners<IListObserver<Data>>(
-                [&](auto* l) { l->on_will_be_reset(); }
-            );
-
-            m_mapped_indexes = mapped_indexes;
-            rebuild_index_map();
-
-            this->template invoke_listeners<IListObserver<Data>>([&](auto* l) { l->on_reset(); });
-
-            return true;
-        }
+        return mapped_indexes;
     }
 
-private:
     void update_range(const IndexRange& range)
     {
         for (size_t index = range.from; index <= range.to; ++index) {
@@ -221,6 +254,7 @@ private:
     WeakerPointer<IObservableList<Data>> m_source_model{nullptr};
     std::vector<size_t> m_mapped_indexes;
     IndexMap m_index_map; // <source_index, mapped_index>
+    bool m_source_resetting{false};
 
     FilterFn m_filter_fn;
     SortFn m_sort_fn;

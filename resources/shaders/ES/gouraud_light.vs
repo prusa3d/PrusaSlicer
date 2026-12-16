@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 #define MAX_LIGHTS 4
 
@@ -20,12 +20,12 @@ uniform mat3 view_normal_matrix;
 uniform int num_lights;
 uniform Light lights[MAX_LIGHTS];
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
+in vec3 v_position;
+in vec3 v_normal;
 
 // x = tainted, y = specular;
-varying vec2 intensity;
-varying vec3 world_position;
+out vec2 intensity;
+out vec3 world_position;
 
 vec3 light_direction(Light light)
 {
@@ -45,7 +45,7 @@ void main()
             break;
         vec3 dir = light_direction(lights[i]);
         intensity.x += lights[i].ambient + max(dot(eye_normal, dir), 0.0) * lights[i].diffuse;
-        intensity.y += lights[i].specular * pow(max(dot(v, reflect(-dir, eye_normal)), 0.0), lights[i].shininess);    
+        intensity.y += lights[i].specular * pow(max(dot(v, reflect(-dir, eye_normal)), 0.0), lights[i].shininess);
     }
     world_position = (model_matrix * vec4(v_position, 1.0)).xyz;
     gl_Position = projection_matrix * eye_position;

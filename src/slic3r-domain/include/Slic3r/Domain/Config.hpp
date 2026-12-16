@@ -79,6 +79,9 @@ private:
     const ConfigItemDef* m_def;
 };
 
+/** @brief Items of the gui_only definitions of @p location, no ConfigBox contains them. */
+const std::vector<ConfigItem>& gui_only_items(const ConfigLocation& location);
+
 class ConfigItems
 {
 public:

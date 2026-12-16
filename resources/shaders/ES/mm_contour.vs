@@ -1,10 +1,10 @@
-#version 100
+#version 300 es
 
 uniform mat4 view_model_matrix;
 uniform mat4 projection_matrix;
 uniform float offset;
 
-attribute vec3 v_position;
+in vec3 v_position;
 
 void main()
 {

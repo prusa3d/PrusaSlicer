@@ -91,8 +91,9 @@ void main()
     bool is_vertical_view = abs(dot(camera_view_dir, line_up_dir)) / abs(dot(diagonal_dir_border, line_up_dir)) >
         abs(dot(camera_view_dir, line_right_dir)) / abs(dot(diagonal_dir_border, line_right_dir));
     vec2 signs = HORIZONTAL_VERTICAL_VIEW_SIGNS_ARRAY[local_vertex_index + 8 * int(is_vertical_view)];
-    float view_right_sign = sign(dot(-camera_view_dir, line_right_dir));
-    float view_top_sign = sign(dot(-camera_view_dir, line_up_dir));
+    // sign() returns 0 for a view exactly in the plane of the segment, which would collapse its box.
+    float view_right_sign = (dot(-camera_view_dir, line_right_dir) >= 0.0) ? 1.0 : -1.0;
+    float view_top_sign = (dot(-camera_view_dir, line_up_dir) >= 0.0) ? 1.0 : -1.0;
     float half_height = 0.5 * height_width_angle.x;
     float half_width = 0.5 * height_width_angle.y;
     vec3 horizontal_dir = half_width * line_right_dir;

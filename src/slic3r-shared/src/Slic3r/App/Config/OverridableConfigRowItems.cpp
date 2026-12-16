@@ -98,7 +98,7 @@ void OverridableConfigRowItems::on_data_update()
                 m_row_group = row_group;
 
                 m_row_items_filter->set_filter_fn(
-                    [this](const Biz::OverrideItem& item) -> bool
+                    [this](const Biz::OverrideItem& item, size_t) -> bool
                     {
                         return item.config_item->def().option_group == m_option_group
                             && item.config_item->def().category == m_category

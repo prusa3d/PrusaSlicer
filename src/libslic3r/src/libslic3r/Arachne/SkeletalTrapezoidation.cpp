@@ -936,65 +936,120 @@ void SkeletalTrapezoidation::filterTransitionMids()
     }
 }
 
-std::list<SkeletalTrapezoidation::TransitionMidRef> SkeletalTrapezoidation::dissolveNearbyTransitions(edge_t* edge_to_start, TransitionMiddle& origin_transition, coord_t traveled_dist, coord_t max_dist, bool going_up)
+std::list<SkeletalTrapezoidation::TransitionMidRef>
+SkeletalTrapezoidation::dissolveNearbyTransitions(
+    edge_t* edge_to_start,
+    TransitionMiddle& origin_transition,
+    coord_t traveled_dist,
+    coord_t max_dist,
+    bool going_up
+)
 {
+    EdgeSet visited_edges{edge_to_start->isUpward() ? edge_to_start : edge_to_start->twin};
+    return dissolveNearbyTransitions(
+        edge_to_start,
+        origin_transition,
+        traveled_dist,
+        max_dist,
+        going_up,
+        visited_edges
+    );
+}
+
+std::list<SkeletalTrapezoidation::TransitionMidRef>
+SkeletalTrapezoidation::dissolveNearbyTransitions(
+    edge_t* edge_to_start,
+    TransitionMiddle& origin_transition,
+    coord_t traveled_dist,
+    coord_t max_dist,
+    bool going_up,
+    EdgeSet& visited_edges
+)
+{
+    // All edges in the loop start at this node, so the line width deviation is checked only once.
+    const coord_t node_radius = edge_to_start->to->data.distance_to_boundary;
+    // Times two because the deviation happens at both sides of the significant edge.
+    const coord_t width_deviation = std::abs(origin_transition.feature_radius - node_radius) * 2;
+    // Assume the deviation is split over 1 or 2 lines, i.e. assume wall_distribution_count = 1.
+    const bool dissolve_result_is_odd = (origin_transition.lower_bead_count % 2 != 0) == going_up;
+    const coord_t lines_sharing_deviation = dissolve_result_is_odd ? 1 : 2;
+    const coord_t line_width_deviation    = width_deviation / lines_sharing_deviation;
+    if (traveled_dist > max_dist || line_width_deviation > allowed_filter_deviation) {
+        return {};
+    }
+
     std::list<TransitionMidRef> to_be_dissolved;
-    if (traveled_dist > max_dist)
-        return to_be_dissolved;
-
-    bool should_dissolve = true;
-    for (edge_t* edge = edge_to_start->next; edge && edge != edge_to_start->twin; edge = edge->twin->next){
-        if (!edge->data.isCentral())
+    const edge_t* back_edge = edge_to_start->twin;
+    for (edge_t* edge = edge_to_start->next; edge && edge != back_edge; edge = edge->twin->next) {
+        if (!edge->data.isCentral()) {
             continue;
+        }
 
-        Point a = edge->from->p;
-        Point b = edge->to->p;
-        Point ab = b - a;
-        coord_t ab_size = ab.cast<int64_t>().norm();
-        bool is_aligned = edge->isUpward();
-        edge_t* aligned_edge = is_aligned? edge : edge->twin;
-        bool seen_transition_on_this_edge = false;
+        const bool is_aligned = edge->isUpward();
+        edge_t* aligned_edge  = is_aligned ? edge : edge->twin;
+        if (!visited_edges.insert(aligned_edge).second) {
+            // The search went around a cycle (e.g. around a hole), so the region is not bounded
+            // by nearby transitions and cannot be dissolved.
+            return {};
+        }
 
-        const coord_t origin_radius          = origin_transition.feature_radius;
-        const coord_t radius_here            = edge->from->data.distance_to_boundary;
-        const bool    dissolve_result_is_odd = bool(origin_transition.lower_bead_count % 2) == going_up;
-        const coord_t width_deviation        = std::abs(origin_radius - radius_here) * 2; // times by two because the deviation happens at both sides of the significant edge
-        const coord_t line_width_deviation = dissolve_result_is_odd ? width_deviation : width_deviation / 2; // assume the deviation will be split over either 1 or 2 lines, i.e. assume wall_distribution_count = 1
-        if (line_width_deviation > allowed_filter_deviation)
-            should_dissolve = false;
+        const coord_t edge_length = (edge->to->p - edge->from->p).cast<int64_t>().norm();
 
-        if (should_dissolve && aligned_edge->data.hasTransitions()) {
-            auto& transitions = *aligned_edge->data.getTransitions();
-            for (auto transition_it = transitions.begin(); transition_it != transitions.end(); ++ transition_it) { // Note: this is not necessarily iterating in the traveling direction!
-                // Check whether we should dissolve
-                coord_t pos = is_aligned? transition_it->pos : ab_size - transition_it->pos;
-                if (traveled_dist + pos < max_dist && transition_it->lower_bead_count == origin_transition.lower_bead_count) { // Only dissolve local optima
-                    if (traveled_dist + pos < beading_strategy.getTransitioningLength(transition_it->lower_bead_count)) {
-                        // Consecutive transitions both in/decreasing in bead count should never be closer together than the transition distance
-                        assert(going_up != is_aligned || transition_it->lower_bead_count == 0); 
-                    }
-                    to_be_dissolved.emplace_back(aligned_edge, transition_it);
-                    seen_transition_on_this_edge = true;
+        bool found_matching_transition = false;
+        if (aligned_edge->data.hasTransitions()) {
+            std::list<TransitionMiddle>& transitions = *aligned_edge->data.getTransitions();
+            // Note: this is not necessarily iterating in the traveling direction!
+            for (auto transition_it = transitions.begin(); transition_it != transitions.end();
+                 ++transition_it)
+            {
+                // Only dissolve local optima.
+                if (transition_it->lower_bead_count != origin_transition.lower_bead_count) {
+                    continue;
                 }
+
+                const coord_t dist_on_edge =
+                    is_aligned ? transition_it->pos : edge_length - transition_it->pos;
+                const coord_t transition_dist = traveled_dist + dist_on_edge;
+                if (transition_dist >= max_dist) {
+                    continue;
+                }
+
+                // Consecutive transitions both in/decreasing in bead count should never be closer
+                // together than the transition distance.
+                assert(
+                    transition_dist
+                        >= beading_strategy.getTransitioningLength(transition_it->lower_bead_count)
+                    || going_up != is_aligned
+                    || transition_it->lower_bead_count == 0
+                );
+
+                to_be_dissolved.emplace_back(aligned_edge, transition_it);
+                found_matching_transition = true;
             }
         }
-        if (should_dissolve && !seen_transition_on_this_edge) {
-            std::list<SkeletalTrapezoidation::TransitionMidRef> to_be_dissolved_here = dissolveNearbyTransitions(edge, origin_transition, traveled_dist + ab_size, max_dist, going_up);
-            if (to_be_dissolved_here.empty()) { // The region is too long to be dissolved in this direction, so it cannot be dissolved in any direction.
-                to_be_dissolved.clear();
-                return to_be_dissolved;
+
+        if (!found_matching_transition) {
+            // No matching transition on this edge, so the region continues behind it.
+            std::list<TransitionMidRef> to_be_dissolved_behind = dissolveNearbyTransitions(
+                edge,
+                origin_transition,
+                traveled_dist + edge_length,
+                max_dist,
+                going_up,
+                visited_edges
+            );
+            if (to_be_dissolved_behind.empty()) {
+                // The region is too long to be dissolved in this direction, so it cannot be
+                // dissolved in any direction.
+                return {};
             }
-            to_be_dissolved.splice(to_be_dissolved.end(), to_be_dissolved_here); // Transfer to_be_dissolved_here into to_be_dissolved
-            should_dissolve = should_dissolve && !to_be_dissolved.empty();
+
+            to_be_dissolved.splice(to_be_dissolved.end(), to_be_dissolved_behind);
         }
     }
 
-    if (!should_dissolve)
-        to_be_dissolved.clear();
-
     return to_be_dissolved;
 }
-
 
 void SkeletalTrapezoidation::dissolveBeadCountRegion(edge_t* edge_to_start, coord_t from_bead_count, coord_t to_bead_count)
 {
@@ -1936,8 +1991,6 @@ void SkeletalTrapezoidation::addToolpathSegment(const ExtrusionJunction& from, c
 
 void SkeletalTrapezoidation::connectJunctions(ptr_vector_t<LineJunctions>& edge_junctions)
 {
-    using EdgeSet = ankerl::unordered_dense::set<edge_t*>;
-
     EdgeSet unprocessed_quad_starts(graph.edges.size() * 5 / 2);
     for (edge_t& edge : graph.edges)
     {

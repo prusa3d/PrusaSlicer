@@ -64,6 +64,17 @@ void OverridableConfigBoxObservableList::set_config_box(
         );
     }
 
+    for (const Domain::ConfigItem& config_item : Domain::gui_only_items(config_box->location)) {
+        m_items.emplace_back(
+            config_item.name(),
+            false,
+            std::nullopt,
+            &config_item,
+            std::nullopt,
+            &config_item
+        );
+    }
+
     invoke_listeners<IListObserver<OverrideItem>>([&](IListObserver<OverrideItem>* l)
                                                   { l->on_reset(); });
 }

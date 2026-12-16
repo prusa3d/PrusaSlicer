@@ -79,7 +79,15 @@ Framebuffer::Framebuffer(Device& device, const FramebufferCreationData& data)
     }
 
     if (data.color_attachments.empty()) {
+#if SLIC3R_OPENGL_ES
+        const GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+#else
         glDrawBuffer(GL_NONE);
+#endif
+        glCheck();
+        // Before OpenGL 4.1 a framebuffer without color attachments is incomplete unless its read buffer is none.
+        glReadBuffer(GL_NONE);
         glCheck();
     }
     else {
@@ -97,21 +105,45 @@ Framebuffer::Framebuffer(Device& device, const FramebufferCreationData& data)
             Renderbuffer& rb = *m_renderbuffers.back();
             GLuint id = rb.get_internal_as<GL::GLRenderbufferInternal>().m_id;
             dvc.bind_renderbuffer(rb);
+#if SLIC3R_OPENGL_ES
+            // Use DEPTH24_STENCIL8 on ES to match the default framebuffer format,
+            // which is required for glBlitFramebuffer depth blits to succeed.
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, self.num_samples, GL_DEPTH24_STENCIL8, data.width, data.height);
+            glCheck();
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, id);
+#else
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, self.num_samples,  GL_DEPTH_COMPONENT24, data.width, data.height);
             glCheck();
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, id);
+#endif
             glCheck();
             dvc.unbind_renderbuffer(rb);
-        } 
+        }
         else {
             m_textures.back()->set_data(PixelFormat::DepthComponent, 0, data.width, data.height, nullptr, 0);
+#if SLIC3R_OPENGL_ES
+            // GL_DEPTH24_STENCIL8 is a packed integer format; bilinear interpolation
+            // of the packed value produces incorrect depth results on some WebGL2
+            // implementations. Use nearest filtering for correct shadow map reads.
+            m_textures.back()->set_filtering(TextureMinFilter::Nearest, TextureMagFilter::Nearest);
+#else
             m_textures.back()->set_filtering(TextureMinFilter::Linear, TextureMagFilter::Linear);
+#endif
+#if SLIC3R_OPENGL_ES
+            m_textures.back()->set_wrap_s(TextureWrap::ClampToEdge);
+            m_textures.back()->set_wrap_t(TextureWrap::ClampToEdge);
+#else
             std::array<float, 4> border_color = { 1.0f, 1.0f, 1.0f, 1.0f };
             m_textures.back()->set_border_color(border_color);
             m_textures.back()->set_wrap_s(TextureWrap::ClampToBorder);
             m_textures.back()->set_wrap_t(TextureWrap::ClampToBorder);
+#endif
             const auto& tex = m_textures.back()->get_internal_as<GL::GLTextureInternal>();
+#if SLIC3R_OPENGL_ES
+            glFramebufferTexture2D(self.m_target, GL_DEPTH_STENCIL_ATTACHMENT, tex.m_target, tex.m_id, 0);
+#else
             glFramebufferTexture2D(self.m_target, GL_DEPTH_ATTACHMENT, tex.m_target, tex.m_id, 0);
+#endif
             glCheck();
         }
     }

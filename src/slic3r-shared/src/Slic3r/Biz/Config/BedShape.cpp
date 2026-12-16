@@ -1,5 +1,5 @@
 #include "Slic3r/Biz/Config/BedShape.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/Biz/Algorithms/Bed.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"

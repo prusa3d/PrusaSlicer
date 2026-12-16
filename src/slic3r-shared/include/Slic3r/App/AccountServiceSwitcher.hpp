@@ -80,11 +80,7 @@ public:
         std::function<bool()> confirm_sign_out;
     };
 
-    AccountServiceSwitcher(
-        AppConfig& app_config,
-        AppConfigInteractor& app_config_interactor,
-        Backend backend
-    );
+    AccountServiceSwitcher(AppConfigInteractor& app_config_interactor, Backend backend);
     ~AccountServiceSwitcher() override;
 
     AccountServiceSwitcher(const AccountServiceSwitcher&)            = delete;
@@ -136,7 +132,6 @@ private:
         }
     }
 
-    AppConfig& m_app_config;
     AppConfigInteractor& m_app_config_interactor;
     Backend m_backend;
     Applied m_applied;

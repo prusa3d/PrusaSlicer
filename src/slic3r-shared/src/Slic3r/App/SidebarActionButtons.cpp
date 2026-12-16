@@ -9,7 +9,7 @@
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <imgui/imgui_internal.h>
 
@@ -33,7 +33,7 @@ SidebarActionButtons::SidebarActionButtons(
 
     m_navigator_name = m_type == RMType::Plater ? ">" : "<";
     m_navigator_tooltip =
-        m_type == RMType::Plater ? Biz::_u8L("Show Preview") : Biz::_u8L("Back to Plater");
+        m_type == RMType::Plater ? Biz::_u8L("Show preview") : Biz::_u8L("Back to prepare");
     m_navigate_to_type = m_type == RMType::Plater ? RMType::Preview : RMType::Plater;
 
     set_min_width(220);

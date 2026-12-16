@@ -2,7 +2,7 @@
 
 #include "Slic3r/App/Plater/GizmoWindow.hpp"
 #include "Slic3r/Biz/Arrange/Settings.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App::Yoga {
 class SliderWithInput;

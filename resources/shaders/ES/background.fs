@@ -1,11 +1,13 @@
-#version 100
+#version 300 es
 
 precision highp float;
 
 uniform vec4 top_color;
 uniform vec4 bottom_color;
 
-varying vec2 tex_coord;
+in vec2 tex_coord;
+
+out vec4 out_color;
 
 float interleaved_gradient_noise(vec2 uv)
 {
@@ -16,5 +18,5 @@ float interleaved_gradient_noise(vec2 uv)
 
 void main()
 {
-    gl_FragColor = mix(bottom_color, top_color, tex_coord.y) + (interleaved_gradient_noise(tex_coord.xy) - 0.5) / 255.0;
+    out_color = mix(bottom_color, top_color, tex_coord.y) + (interleaved_gradient_noise(tex_coord.xy) - 0.5) / 255.0;
 }

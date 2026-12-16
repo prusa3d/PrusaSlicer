@@ -2,6 +2,7 @@
 
 #include "Slic3r/App/Render/Geometry.hpp"
 #include "Slic3r/App/Scene/IRenderNodeComponent.hpp"
+#include "Slic3r/Assert.hpp"
 
 namespace Slic3r::App::Scene {
 

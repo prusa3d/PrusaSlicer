@@ -12,6 +12,7 @@
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Domain/Workbench.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractorProjectContext.hpp"
+#include "Slic3r/Biz/IProjectsChangedListener.hpp"
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/ISelectedConfigContainerChangedListener.hpp"
 #include "Slic3r/Biz/IConfigContainerListChangedListener.hpp"
@@ -209,6 +210,18 @@ public:
         const Domain::ElementRefs& volumes
     )
     {}
+
+    /**
+     * @brief Called whenever the height ranges of an object change, or the settings of one of them.
+     *
+     * @param project_id Project the object belongs to
+     * @param object_ref Object whose height ranges changed
+     */
+    virtual void on_layer_config_ranges_changed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRef& object_ref
+    )
+    {}
 };
 
 class ISceneBedInstanceChangedListener
@@ -234,6 +247,7 @@ struct TransformMemento;
 
 class SceneInteractor final :
     public ISelectedProjectChangedListener,
+    public IProjectsChangedListener,
     public ISelectedConfigContainerChangedListener,
     public Preset::IPresetChangedListener,
     public Slicing::IWipeTowerGeometryListener,
@@ -263,19 +277,23 @@ public:
     }
 
     void on_selected_project_changed(size_t index) override;
+    void on_project_removed(Domain::SelectionId project_id) override;
     void on_selected_config_container_changed(Domain::SelectionId project_id, Domain::SelectionId container_id) override;
 
     Domain::ElementRefs add_new_objects(const std::vector<Domain::ModelObject*>& objects);
-    void add_volume_from_mesh(
+    /** @return The reference to the added volume, as the only element. */
+    Domain::ElementRefs add_volume_from_mesh(
         Domain::TriangleMesh&& mesh,
         Domain::ModelVolumeType volume_type,
         const std::string& name = std::string(),
         const Transform& xform  = Domain::SquareMatrix4d::Identity(),
         const std::optional<Domain::ModelVolume::Source>& volume_source = std::nullopt
     );
-    void add_volume_into_selected_object(const Domain::ModelVolume& volume);
+    /** @return The reference to the added volume, as the only element. */
+    Domain::ElementRefs add_volume_into_selected_object(const Domain::ModelVolume& volume);
     using VolumeFactory = std::function<Domain::ModelVolume*(Domain::ModelObject&)>;
-    void add_volume(
+    /** @return The reference to the added volume, as the only element. */
+    Domain::ElementRefs add_volume(
         Domain::SelectionId project_id,
         Domain::SelectionId instance_id,
         const VolumeFactory& factory
@@ -397,6 +415,12 @@ public:
     bool selected_instances_printable() const;
     void extract_selected_instances();
     bool can_extract_selected_instances() const;
+    /**
+     * @return Whether extract_selected_instances() would be possible with @p selection being the
+     * object selection.
+     * @param selection Normalized, see normalized_object_selection().
+     */
+    bool can_extract_instances(const ObjectSelection& selection) const;
 
     bool can_split_selection_to_objects() const;
     void split_selection_to_objects();
@@ -524,6 +548,13 @@ public:
     const ObjectSelection& object_selection(Domain::SelectionId project_id) const;
     void set_object_selection(const ObjectSelection& object_selection);
     void set_object_selection(const ObjectSelection& object_selection, Domain::SelectionId project_id);
+    /**
+     * @return @p object_selection as set_object_selection() would store it, nothing is changed.
+     */
+    ObjectSelection normalized_object_selection(
+        const ObjectSelection& object_selection,
+        Domain::SelectionId project_id
+    ) const;
     /*
     * Return an equivalent selection but for Volume mode from single instance selection
     */
@@ -689,7 +720,10 @@ private:
     );
     void invoke_slicing_input_changed(const Domain::BedRef& bed_instance);
     void update_config_container_bed(Domain::SelectionId project_id, Domain::SelectionId config_container_id);
-    void normalize_object_selection(ObjectSelection& object_selection) const;
+    void normalize_object_selection(
+        ObjectSelection& object_selection,
+        Domain::SelectionId project_id
+    ) const;
 
     /**
      * Update BedInstance::wipe_tower_is_outside for wipe towers in `elements`.

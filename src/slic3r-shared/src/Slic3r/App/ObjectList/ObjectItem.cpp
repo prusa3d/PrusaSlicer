@@ -14,7 +14,7 @@
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "libslic3r/ExtruderCandidates.hpp"
 
@@ -32,7 +32,7 @@ ObjectButton::ObjectButton(CollapsibleArea* collapsible_item, bool is_printable)
     paddings.top = paddings.bottom = 0;
     set_content_padding(paddings);
 
-    add_icon(this, Render::Icon::ObjectIcon);
+    m_icon = add_icon(this, Render::Icon::ObjectIcon);
 
     m_name = emplace_back<Text>(std::string{});
     m_name->set_wrap_mode(Text::WrapMode::WrapElide);
@@ -79,6 +79,12 @@ void ObjectButton::set_name(const std::string& name)
 void ObjectButton::set_printable(bool printable)
 {
     m_printable_button->set_checked(printable);
+}
+
+void ObjectButton::set_has_remaining_mesh_errors(bool has_remaining_mesh_errors)
+{
+    m_icon->set_tint(mesh_errors_tint(*m_theme, has_remaining_mesh_errors));
+    m_name->set_text_color(mesh_errors_text_color(*m_theme, has_remaining_mesh_errors));
 }
 
 void ObjectButton::set_callbacks(
@@ -277,6 +283,7 @@ ObjectItem::ObjectItem(
     );
 
     m_object_button->set_selection_state(state.selection_state);
+    m_object_button->set_has_remaining_mesh_errors(state.has_remaining_mesh_errors);
     m_connectors_button->set_selected(state.connectors_selected);
 }
 
@@ -301,6 +308,7 @@ void ObjectItem::on_data_update()
     m_object_button->set_name(state()->name);
     m_object_button->set_printable(state()->printable);
     m_object_button->set_selection_state(state()->selection_state);
+    m_object_button->set_has_remaining_mesh_errors(state()->has_remaining_mesh_errors);
 
     m_connectors_button->set_visible(state()->has_connectors);
     m_connectors_button->set_selected(state()->connectors_selected);

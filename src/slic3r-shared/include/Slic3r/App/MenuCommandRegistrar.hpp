@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Slic3r/Domain/Axis.hpp"
 #include "Slic3r/Domain/ModelVolume.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 
@@ -103,6 +104,12 @@ private:
     void replace_selected_volume_with_stl();
 
     void reload_selection_from_disk();
+
+    /**
+     * @brief Mirror the selection along @p axis, as the mirror buttons of the scale widget do:
+     * a selection that stood on the bed is put back on it, and an undo snapshot is taken.
+     */
+    void mirror_selection(Domain::Axis axis);
 
     Platform::AbstractRenderModule& m_render_module;
     MenuManager& m_menu_manager;

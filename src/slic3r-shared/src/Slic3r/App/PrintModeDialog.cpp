@@ -1,6 +1,6 @@
 #include "Slic3r/App/PrintModeDialog.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
@@ -339,7 +339,7 @@ std::string mode_info(const Biz::PrintMode& mode)
 } // namespace
 
 PrintModeDialog::PrintModeDialog(Biz::ProjectInteractor& project_interactor, Navigator& navigator) :
-    Dialog({Biz::_u8L("Print Goals")}, "PrintGoalsDialog"),
+    Dialog({Biz::_u8L("Print goals")}, "PrintGoalsDialog"),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
     m_print_mode_listener_scope(project_interactor.print_mode_interactor(), *this),

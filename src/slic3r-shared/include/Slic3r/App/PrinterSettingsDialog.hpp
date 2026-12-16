@@ -8,7 +8,6 @@
 #include "Slic3r/App/PhysicalPrinterSettingsButton.hpp"
 
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
-#include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/Platform/ListenerScope.hpp"
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/ObservableListSearcher.hpp"
@@ -30,12 +29,10 @@ class StackLayout;
 namespace Slic3r::App {
 class PrinterAddDialog;
 class Navigator;
-class WarningPanel;
 class PhysicalPrinterForm;
 
 class PrinterSettingsDialog :
     public Yoga::Dialog,
-    public Biz::Preset::IPresetChangedListener,
     public Biz::ISelectedProjectChangedListener
 {
 public:
@@ -56,16 +53,8 @@ private:
     void on_about_to_show() override;
     void update_settings_data(const Biz::PhysicalPrinter::PhysicalPrinterConfig& printer);
 
-    void on_config_container_selection_changed(
-        Domain::SelectionId project_id,
-        Domain::SelectionId config_container_id
-    ) override;
-    void on_preset_bundles_reloaded() override;
-
 protected:
     void close_action() override;
-
-    void update_warning();
 
 private:
     /// Order matches the filter buttons, value is stored in AppConfig
@@ -85,12 +74,6 @@ private:
         Biz::PhysicalPrinter::PhysicalPrinterConfig,
         PrinterListViewFactory,
         Yoga::ScrollArea>;
-
-    Biz::ListenerScope<
-        Biz::Preset::IPresetChangedListener,
-        Biz::Preset::PresetInteractor,
-        PrinterSettingsDialog>
-        m_preset_changed_listener_scope;
 
     Biz::ListenerScope<
         Biz::ISelectedProjectChangedListener,
@@ -122,7 +105,6 @@ private:
     Yoga::Text* m_text_printer_name{nullptr};
     Yoga::Icon* m_printer_icon{nullptr};
     PhysicalPrinterForm* m_physical_printer_form{nullptr};
-    WarningPanel* m_warning{nullptr};
     PrinterAddDialog* m_printer_add_dialog{nullptr};
 };
 

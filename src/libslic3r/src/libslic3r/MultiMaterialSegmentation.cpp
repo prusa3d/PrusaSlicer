@@ -863,6 +863,42 @@ static inline ExPolygons trim_by_top_or_bottom_layer(ExPolygons expolygons_to_tr
     return expolygons_to_trim;
 }
 
+/**
+ * @brief Simplifies polygons of every extruder and layer in place using Douglas-Peucker.
+ *
+ * Fine painting creates projections with thousands of points within a few micrometers,
+ * which makes opening_ex() extremely slow.
+ */
+static void simplify_polygons_by_extruder(
+    std::vector<std::vector<Polygons>>& polygons_by_extruder,
+    const double tolerance,
+    const std::function<void()>& throw_on_cancel_callback
+)
+{
+    for (std::vector<Polygons>& polygons_by_layer : polygons_by_extruder) {
+        tbb::parallel_for(
+            tbb::blocked_range<size_t>(0, polygons_by_layer.size()),
+            [&polygons_by_layer,
+             tolerance,
+             &throw_on_cancel_callback](const tbb::blocked_range<size_t>& range)
+            {
+                for (size_t layer_idx = range.begin(); layer_idx < range.end(); ++layer_idx) {
+                    throw_on_cancel_callback();
+
+                    Polygons& layer_polygons = polygons_by_layer[layer_idx];
+                    if (layer_polygons.empty()) {
+                        continue;
+                    }
+
+                    layer_polygons = Algorithms::ExPolygon::to_polygons(
+                        Algorithms::ExPolygon::simplify(union_ex(layer_polygons), tolerance)
+                    );
+                }
+            }
+        );
+    }
+}
+
 // Returns segmentation of top and bottom layers based on painting in segmentation gizmos.
 static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_layers(const PrintObject                                                       &print_object,
                                                                                       const std::vector<ExPolygons>                                           &input_expolygons,
@@ -983,6 +1019,17 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
             }
         }
     }
+
+    simplify_polygons_by_extruder(
+        top_raw,
+        INPUT_POLYGONS_FILTER_TOLERANCE_SCALED,
+        throw_on_cancel_callback
+    );
+    simplify_polygons_by_extruder(
+        bottom_raw,
+        INPUT_POLYGONS_FILTER_TOLERANCE_SCALED,
+        throw_on_cancel_callback
+    );
 
     if constexpr (MM_SEGMENTATION_DEBUG_TOP_BOTTOM) {
         const std::vector<std::string> colors = {"aqua", "black", "blue", "fuchsia", "gray", "green", "lime", "maroon", "navy", "olive", "purple", "red", "silver", "teal", "yellow"};

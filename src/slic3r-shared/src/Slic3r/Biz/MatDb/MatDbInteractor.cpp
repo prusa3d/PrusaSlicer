@@ -1,6 +1,6 @@
 #include "Slic3r/Biz/MatDb/MatDbInteractor.hpp"
 #include "Slic3r/Log.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
@@ -27,6 +27,7 @@ struct QueryState
     MatDbClient::Query query;
     size_t slot_index;
     bool only_favorites;
+    std::optional<std::string> loaded_uuid;
 };
 
 struct MatDbInteractorProjectContext
@@ -50,22 +51,30 @@ MatDbInteractor::MatDbInteractor(
     m_projects(std::make_unique<MatDbInteractorProjectContexts>(project_interactor))
 {
     m_preset_interactor.add_listener<IPresetChangedListener>(this);
+    m_preset_interactor.set_matdb_link_checker(this);
 }
 
 MatDbInteractor::~MatDbInteractor()
 {
+    m_preset_interactor.set_matdb_link_checker(nullptr);
     m_preset_interactor.remove_listener<IPresetChangedListener>(this);
 }
 
-void MatDbInteractor::init_client()
+bool MatDbInteractor::init_client()
 {
     namespace fs = boost::filesystem;
     for (const auto& parent_dir : {data_dir(), resources_dir()}) {
         auto p = fs::path{parent_dir} / "matdb" / "matdb.zip";
-        if (m_client.open(p.string())) {
-            break;
+        if (init_client(p.string())) {
+            return true;
         }
     }
+    return false;
+}
+
+bool MatDbInteractor::init_client(const std::string& matdb_path)
+{
+    return m_client.open(matdb_path);
 }
 
 const std::set<std::string>& MatDbInteractor::types() const
@@ -77,14 +86,15 @@ void MatDbInteractor::query(
     size_t material_index,
     const std::string& q,
     const std::optional<std::string>& type,
-    bool only_favorites
+    bool only_favorites,
+    const std::optional<std::string>& loaded_uuid
 )
 {
     MatDbClient::Query query = {q};
     if (type.has_value()) {
         query.types.push_back(type.value());
     }
-    m_projects->selected().query_state = {query, material_index, only_favorites};
+    m_projects->selected().query_state = {query, material_index, only_favorites, loaded_uuid};
     run_query(m_projects->selected_project_id());
 }
 
@@ -202,53 +212,6 @@ bool MatDbInteractor::is_favorite(const Domain::MatDb::Material& mat) const
     return m_project_interactor.connect_favorite_material_service().is_favorite(mat.uuid);
 }
 
-PresetMatches MatDbInteractor::resolve_preset_matches(
-    Domain::SelectionId project_id,
-    size_t material_index,
-    const Domain::MatDb::Material& mat
-) const
-{
-    const auto& sp = selected_preset();
-    auto mpv       = m_preset_interactor.get_material_presets_view(
-        project_id,
-        sp.hw_config.id,
-        sp.printer.id,
-        sp.print.id,
-        material_index
-    );
-    MATDB_PRESET_MATCH_LOG("=================================================");
-    MATDB_PRESET_MATCH_LOG("Resolve presets for MatDB Item {}", mat.slug);
-    PresetMatches ret;
-    for (const auto& [preset, mr] : mpv.match_rules()) {
-        if (auto rank = mr.match(mat); rank > 0) {
-            MATDB_PRESET_MATCH_LOG(
-                "Match ranked {} with {} ({}:{}:{})",
-                rank,
-                preset.short_name(),
-                preset.last_node_location.file,
-                preset.last_node_location.line,
-                preset.last_node_location.column
-            );
-            MATDB_PRESET_MATCH_LOG("Rule: {}", to_string(mr));
-            ret.emplace_back(
-                preset.id,
-                std::string{preset.short_name()},
-                rank,
-                Domain::Preset::get_feature<bool>(preset.features, "generic").value_or(false)
-            );
-        }
-    }
-    MATDB_PRESET_MATCH_LOG("----Sorted results-------------------------------");
-    std::ranges::stable_sort(ret, std::ranges::greater(), [](const auto& v) { return v.rank; });
-#if MATDB_PRESET_MATCH_DEBUG
-    for (const auto& r : ret) {
-        MATDB_PRESET_MATCH_LOG("{}: {}", r.rank, r.preset_name);
-    }
-#endif
-    MATDB_PRESET_MATCH_LOG("=================================================");
-    return ret;
-}
-
 bool MatDbInteractor::select_material_by_uuid(
     size_t material_index,
     const std::string& uuid,
@@ -268,7 +231,12 @@ bool MatDbInteractor::select_material_by_uuid(
         return false;
     }
     const PresetMatches matches =
-        resolve_preset_matches(m_projects->selected_project_id(), material_index, *mat);
+        resolve_preset_matches(
+            m_projects->selected_project_id(),
+            selected_preset(),
+            material_index,
+            *mat
+        );
     if (!matches.empty() && !matches.front().is_generic) {
         const bool selected = select_material_preset(material_index, *mat, matches.front().preset_id);
         SPDLOG_INFO(
@@ -325,8 +293,9 @@ void MatDbInteractor::run_query(Domain::SelectionId project_id)
         query.uuids.reset();
     }
     auto result = m_client.query(query, 64, 0);
+    const auto& sp    = selected_preset();
     bool has_selected = false;
-    if (const std::string selected_uuid{selected_preset().material_matdb_uuid(material_index)};
+    if (const std::string selected_uuid{sp.material_matdb_uuid(material_index)};
         !selected_uuid.empty())
     {
         std::erase_if(result, [&selected_uuid](const auto& mat) { return mat.uuid == selected_uuid; });
@@ -335,12 +304,29 @@ void MatDbInteractor::run_query(Domain::SelectionId project_id)
             has_selected = true;
         }
     }
+    const std::optional<std::string>& loaded_uuid = project_query->loaded_uuid;
+    if (loaded_uuid.has_value()
+        && *loaded_uuid != selected_preset().material_matdb_uuid(material_index))
+    {
+        std::erase_if(result, [&loaded_uuid](const auto& mat) { return mat.uuid == loaded_uuid; });
+        if (auto loaded = m_client.get_by_uuid(*loaded_uuid)) {
+            result.insert(result.begin() + (has_selected ? 1 : 0), std::move(*loaded));
+        }
+    }
     std::vector<MatDbItem> items;
     std::ranges::copy(
         result
             | std::views::transform(
-                [this, project_id, material_index](const Domain::MatDb::Material& mat)
-                { return MatDbItem{mat, resolve_preset_matches(project_id, material_index, mat), is_favorite(mat)}; }
+                [&](const Domain::MatDb::Material& mat)
+                {
+                    return MatDbItem{
+                        mat,
+                        resolve_preset_matches(project_id, sp, material_index, mat),
+                        is_favorite(mat),
+                        false,
+                        mat.uuid == loaded_uuid
+                    };
+                }
             ),
         std::back_inserter(items)
     );
@@ -349,6 +335,81 @@ void MatDbInteractor::run_query(Domain::SelectionId project_id)
     }
     m_result.reset(std::move(items));
 
+}
+
+PresetMatches MatDbInteractor::resolve_preset_matches(
+    Domain::SelectionId project_id,
+    const Domain::Preset::SelectedPreset& selected_preset,
+    size_t material_index,
+    const Domain::MatDb::Material& mat
+) const
+{
+    auto mpv = m_preset_interactor.get_material_presets_view(
+        project_id,
+        selected_preset.hw_config.id,
+        selected_preset.printer.id,
+        selected_preset.print.id,
+        material_index
+    );
+    MATDB_PRESET_MATCH_LOG("=================================================");
+    MATDB_PRESET_MATCH_LOG("Resolve presets for MatDB Item {}", mat.slug);
+    PresetMatches ret;
+    for (const auto& [preset, mr] : mpv.match_rules()) {
+        if (auto rank = mr.match(mat); rank > 0) {
+            MATDB_PRESET_MATCH_LOG(
+                "Match ranked {} with {} ({}:{}:{})",
+                rank,
+                preset.short_name(),
+                preset.last_node_location.file,
+                preset.last_node_location.line,
+                preset.last_node_location.column
+            );
+            MATDB_PRESET_MATCH_LOG("Rule: {}", to_string(mr));
+            ret.emplace_back(
+                preset.id,
+                std::string{preset.short_name()},
+                rank,
+                Domain::Preset::get_feature<bool>(preset.features, "generic").value_or(false)
+            );
+        }
+    }
+    MATDB_PRESET_MATCH_LOG("----Sorted results-------------------------------");
+    std::ranges::stable_sort(ret, std::ranges::greater(), [](const auto& v) { return v.rank; });
+#if MATDB_PRESET_MATCH_DEBUG
+    for (const auto& r : ret) {
+        MATDB_PRESET_MATCH_LOG("{}: {}", r.rank, r.preset_name);
+    }
+#endif
+    MATDB_PRESET_MATCH_LOG("=================================================");
+    return ret;
+}
+
+std::vector<size_t> MatDbInteractor::unmatched_matdb_link_slots(
+    Domain::SelectionId project_id,
+    const Domain::Preset::SelectedPreset& selected_preset
+) const
+{
+    std::vector<size_t> unmatched_slots;
+    for (size_t slot = 0; slot < selected_preset.materials.size(); ++slot) {
+        const std::string uuid{selected_preset.material_matdb_uuid(slot)};
+        if (uuid.empty()) {
+            continue;
+        }
+        // Unknown material (e.g. MatDB isn't available) can't prove the link is wrong.
+        const auto mat = m_client.get_by_uuid(uuid);
+        if (!mat.has_value()) {
+            continue;
+        }
+        const std::string_view short_name = selected_preset.materials[slot].short_name();
+        if (std::ranges::none_of(
+                resolve_preset_matches(project_id, selected_preset, slot, *mat),
+                [short_name](const PresetMatch& match) { return match.preset_name == short_name; }
+            ))
+        {
+            unmatched_slots.push_back(slot);
+        }
+    }
+    return unmatched_slots;
 }
 
 } // namespace Slic3r::Biz::MatDb

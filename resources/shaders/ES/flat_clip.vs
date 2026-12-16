@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 uniform mat4 projection_view_model_matrix;
 uniform mat4 model_matrix;
@@ -8,9 +8,9 @@ uniform vec2 z_range;
 // Clipping plane - general orientation. Used by the SLA gizmo.
 uniform vec4 clipping_plane;
 
-attribute vec3 v_position;
+in vec3 v_position;
 
-varying vec3 clipping_planes_dots;
+out vec3 clipping_planes_dots;
 
 void main()
 {

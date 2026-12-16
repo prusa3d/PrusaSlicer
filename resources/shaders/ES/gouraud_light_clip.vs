@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 #define MAX_LIGHTS 4
 
@@ -23,12 +23,12 @@ uniform Light lights[MAX_LIGHTS];
 // Clipping plane - general orientation. Used by the SLA gizmo.
 uniform vec4 clipping_plane;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
+in vec3 v_position;
+in vec3 v_normal;
 
 // x = tainted, y = specular;
-varying vec2 intensity;
-varying float clipping_planes_dot;
+out vec2 intensity;
+out float clipping_planes_dot;
 
 vec3 light_direction(Light light)
 {

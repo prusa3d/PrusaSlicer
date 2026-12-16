@@ -11,7 +11,7 @@
 #include "Slic3r/App/Scene/ClipperPresenter.hpp"
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleSelectorPainter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/StatusCache.hpp"
 #include "Slic3r/Domain/ModelVolume.hpp"

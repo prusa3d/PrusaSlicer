@@ -1,7 +1,7 @@
 
 #include "Slic3r/Biz/Preset/NameValidator.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <map>
 #include <fmt/format.h>
@@ -156,7 +156,7 @@ NameValidator::ValidationResult NameValidator::validate(const std::string& prese
 
     if (valid_type == ValidationType::Valid && existing) {
         if (preset_name == m_init_name) {
-            info_line  = _u8L("Save preset modifications to existing user profile");
+            info_line  = _u8L("Save preset modifications to existing user profile.");
             valid_type = ValidationType::Valid;
         } else {
             // if (existing->is_compatible)
@@ -178,8 +178,8 @@ NameValidator::ValidationResult NameValidator::validate(const std::string& prese
             // );
             info_line += "\n"
                 + (m_used_for_renaming ?
-                       _u8L("Note: This preset will be replaced after renaming") :
-                       _u8L("Note: Preset modifications will be saved exactly into this preset"));
+                       _u8L("Note: This preset will be replaced after renaming.") :
+                       _u8L("Note: Preset modifications will be saved exactly into this preset."));
             valid_type = ValidationType::Warning;
         }
     }

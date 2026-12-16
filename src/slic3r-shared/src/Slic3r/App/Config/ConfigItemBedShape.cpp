@@ -11,12 +11,13 @@
 
 #include <Slic3r/App/AppServices.hpp>
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 
 #include "Slic3r/Biz/Format/STL.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Config/BedShape.hpp"
 #include "Slic3r/Biz/Algorithms/ClipperUtils.hpp"
 #include "Slic3r/Biz/Algorithms/Scaling.hpp"
@@ -169,7 +170,7 @@ ConfigItemBedShape::ConfigItemBedShape(
         App::AppServices::instance().dialog_manager().show_file_dialog(
             FileDialogType::Open,
             Biz::_u8L("Choose an STL file to import bed shape from:"),
-            AppServices::instance().app_config().get<std::string>("last_used_directory"),
+            AppServices::instance().app_config_interactor().get<std::string>("last_used_directory"),
             "",
             Wildcards::generate_wildcards(Wildcards::TypeFlag::Stl),
             callback

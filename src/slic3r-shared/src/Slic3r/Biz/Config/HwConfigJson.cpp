@@ -37,20 +37,6 @@ using PartiallyParsedMaterialConfigs = std::map<std::string, MaterialConfig>;
 using Slic3r::Domain::Preset::Address;
 using Slic3r::Domain::Preset::to_address;
 
-uint8_t address_from_legacy_public(uint8_t address)
-{
-    ASSERT(address > 0);
-    return address - 1;
-}
-
-Address address_from_legacy_public(const Address& address)
-{
-    Address ret;
-    for (const auto component : address)
-        ret.push_back(address_from_legacy_public(component));
-    return ret;
-}
-
 std::string to_string(const Address& v)
 {
     return fmt::to_string(
@@ -231,7 +217,6 @@ void tools_to_json(
 {
     for (size_t i = 0, n = tools.size(); i < n; ++i) {
         ordered_json ji = tools[i];
-        // shift by +1
         j[std::to_string(i)] = ji;
     }
 
@@ -248,7 +233,6 @@ void tools_to_json(
         MaterialConfig mat = v;
 
         Biz::Config::remove_structurize_features(mat.features);
-        // shift by +1
         std::string key = to_string(k);
         if (!j.contains(key)) {
             j[key] = ordered_json{};
@@ -331,7 +315,7 @@ void to_json(ordered_json& j, const HwPrinterConfig& v)
         {"repo_id", v.repo_id},
         {"repo_version", v.repo_version},
         {"config_name", v.name},
-        {"config_short_name", v.name},
+        {"config_short_name", v.short_name.empty() ? v.name : v.short_name},
         {"technology", enum_to_json(v.technology)},
         {"model", v.model.model},
         {"base_model", v.model.base_model},
@@ -655,7 +639,13 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
     }
     result.features = features.value();
 
-    auto tools_result = Domain::Preset::parse_tools(json.at("tools"));
+    tl::expected<Domain::Preset::ToolsNodeLoadedResult, std::string> tools_result;
+    try {
+        tools_result = Domain::Preset::parse_tools(json.at("tools"));
+    } catch (const std::exception& e) {
+        // the conversion of a tool, feeder or material item throws on an invalid content
+        return tl::unexpected{std::string{"Invalid tools: "} + e.what()};
+    }
     if (!tools_result) {
         return tl::unexpected{"Invalid tools: " + tools_result.error()};
     }
@@ -671,9 +661,6 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
     HwToolConfigs& tools = result.tools;
     tools.resize(*tool_count);
 
-    const bool legacy_public_address_used =
-        tools_result->tools.contains("1") && !tools_result->tools.contains("0");
-
     for (const auto& [key, value] : tools_result->tools) {
         const auto address{to_address(key)};
         if (!address) {
@@ -688,10 +675,13 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
                 address->size()
             )};
         }
-        auto slicer_address = address->at(0);
-        if (legacy_public_address_used) {
-            // shift address by -1
-            slicer_address = address_from_legacy_public(slicer_address);
+        const auto slicer_address = address->at(0);
+        if (slicer_address >= tools.size()) {
+            return tl::unexpected{fmt::format(
+                "Invalid address \"{}\" for tools, there are only {} tools",
+                key,
+                tools.size()
+            )};
         }
         tools[slicer_address] = value;
     }
@@ -715,12 +705,7 @@ tl::expected<HwPrinterConfig, std::string> load_hw_config(const ordered_json& js
                 "Address could not be parsed from '" + key + "': " + address.error()
             };
         }
-        auto slicer_address = *address;
-        if (legacy_public_address_used) {
-            // shift address by -1
-            slicer_address = address_from_legacy_public(slicer_address);
-        }
-        materials.insert({slicer_address, value});
+        materials.insert({*address, value});
     }
 
     const auto sheet{parse<HwSheetConfig>(json.at("sheet"))};

@@ -2,10 +2,11 @@
 
 #include "Slic3r/Biz/Algorithms/ModelVolume.hpp"
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/IMessageDialogProvider.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 #include "Slic3r/Biz/Scene/SelectionExtents.hpp"
+#include "Slic3r/Biz/Utils/LocalPath.hpp"
 #include "Slic3r/Domain/ElementRef.hpp"
 #include "Slic3r/Domain/Model.hpp"
 #include "Slic3r/Domain/ModelVolume.hpp"
@@ -122,7 +123,10 @@ ReloadableVolumes resolve_reloadable_volumes(const ElementRefs& volume_refs, con
             .original_source_path = boost::filesystem::path(volume->source.input_file)
         };
 
-        if (boost::filesystem::exists(reloadable_volume.original_source_path)) {
+        // The source path may come from a project file, do not touch it when its access may connect to a remote
+        // server. Such a file is searched next to the object or the user is asked to select it (PD-31239).
+        if (Utils::is_local_path(volume->source.input_file) &&
+            boost::filesystem::exists(reloadable_volume.original_source_path)) {
             reloadable_volume.resolved_path = reloadable_volume.original_source_path;
         } else {
             const ModelObject* object = project.find_object_by_id(element.object_id);
@@ -288,8 +292,11 @@ std::string proposed_replace_file_name(const SceneInteractor& scene_interactor)
         volume_element.object_id,
         volume_element.volume_id
     );
+    // The source path may come from a project file, do not touch it when its access may connect to a remote
+    // server (PD-31239).
     if (volume == nullptr
         || volume->source.input_file.empty()
+        || !Utils::is_local_path(volume->source.input_file)
         || !boost::filesystem::exists(volume->source.input_file))
     {
         return {};

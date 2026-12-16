@@ -6,6 +6,7 @@
 #include "PresetUpdaterFileHash.hpp"
 #include "PresetUpdaterUtils.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterStaging.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigLoader.hpp"
 #include "Slic3r/Directories.hpp"
 
@@ -33,26 +34,6 @@ namespace Slic3r::Biz::PresetUpdater {
 constexpr size_t BATCH_DOWNLOAD_TRESHOLD = 20;
 
 namespace {
-
-fs::path update_sync_root()
-{
-    return fs::path(data_dir()) / "update_sync";
-}
-
-fs::path update_sync_repo_path(const std::string& repo_id)
-{
-    return update_sync_root() / repo_id;
-}
-
-fs::path update_sync_index_path(const std::string& repo_id, const std::string& vendor_id)
-{
-    return update_sync_repo_path(repo_id) / (vendor_id + ".idx");
-}
-
-fs::path resources_repo_path(const std::string& repo_id)
-{
-    return fs::path(Slic3r::resources_dir()) / "presets" / repo_id;
-}
 
 fs::path create_temp_dir()
 {
@@ -355,7 +336,7 @@ bool download_vendor_files(
 
     // Whole version zip is possible only for online repo.
     bool download_whole = files_to_download.size() > BATCH_DOWNLOAD_TRESHOLD;
-    download_whole &= repo->descriptor().unzipped_data_path.empty();
+    download_whole &= repo->is_online();
 
     if (download_whole) {
         // Available at URL /v2/repos/<repo_id>/<repo_id>-<vendor_id>-<vendor_version>.zip.
@@ -511,6 +492,17 @@ bool vendor_data_declares_version(
             fmt::format(
                 "Failed to read the vendor data of {} at {}: {}. Nothing was installed.",
                 vendor_id, vendor_yaml.string(), e.what()
+            )
+        , PresetUpdaterReason::DataInconsistent);
+        return false;
+    }
+
+    if (info.id != vendor_id) {
+        process_status->set_warning(
+            fmt::format(
+                "Vendor data of {} failed its sanity check: {} declares the id \"{}\". Nothing"
+                " was installed.",
+                vendor_id, vendor_yaml.string(), info.id
             )
         , PresetUpdaterReason::DataInconsistent);
         return false;
@@ -868,10 +860,21 @@ bool PresetUpdaterRepositorySync::install_vendor(
         return false;
     }
 
-    process_status->set_step(PresetUpdaterStep::Downloading, vendor_id, target_version.to_string());
+    const std::string version_name = target_version.to_string();
+    if (!Utils::is_safe_path_component(version_name)) {
+        process_status->set_warning(
+            fmt::format(
+                "The index of {} offers the version \"{}\", which cannot name a directory. Nothing"
+                " was installed.",
+                vendor_id, version_name
+            )
+        , PresetUpdaterReason::IndexUnreadable);
+        return false;
+    }
 
-    const fs::path staging_dir =
-        staging.vendor_path(repo->descriptor().id, vendor_id, target_version.to_string());
+    process_status->set_step(PresetUpdaterStep::Downloading, vendor_id, version_name);
+
+    const fs::path staging_dir = staging.vendor_path(repo->descriptor().id, vendor_id, version_name);
     const bool installed =
         download_and_install(repo, vendor_id, target_version, staging_dir, process_status);
     discard_staging_leftover(staging_dir.parent_path(), __FUNCTION__);

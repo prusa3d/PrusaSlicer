@@ -3,7 +3,7 @@
 #include "Slic3r/App/ColorDropdown.hpp"
 #include "Slic3r/App/Plater/ScaleDialog.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
@@ -47,13 +47,13 @@ static void add_separator(Item* item, const Unit& padding)
 }
 
 class ExtruderDropdown :
-    public Yoga::ColorDropdown,
+    public ColorDropdown,
     public Biz::Scene::ISceneSelectionChangedListener,
     public Biz::ISelectedProjectChangedListener
 {
 public:
     ExtruderDropdown(Biz::ProjectInteractor& project_interactor) :
-        Yoga::ColorDropdown{project_interactor, true, true},
+        ColorDropdown{project_interactor, true, true},
         m_project_interactor{project_interactor}
     {
         m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(
@@ -181,6 +181,16 @@ public:
         }
     }
 
+    void
+    on_virtual_extruders_changed(SelectionId project_id, SelectionId config_container_id) override
+    {
+        ColorDropdown::on_virtual_extruders_changed(project_id, config_container_id);
+
+        if (project_id == m_project_interactor.selected_project_id()) {
+            this->reload(project_id);
+        }
+    }
+
     void reload(std::size_t project_id)
     {
         const Domain::Project& project{m_project_interactor.workbench().project(project_id)};
@@ -276,7 +286,7 @@ SidebarObject::SidebarObject(Biz::ProjectInteractor& project_interactor) :
 
     m_config_item_filter = std::make_shared<ConfigItemFilter>();
     m_config_item_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         {
             return !item.is_override()
                 && (m_project_interactor.preset_interactor()
@@ -341,7 +351,7 @@ SidebarObject::SidebarObject(Biz::ProjectInteractor& project_interactor) :
     m_add_settings_button->set_content_padding({1.25_rem, 0.25_rem});
 
     m_no_overrides_label =
-        m_scroll_area->emplace_back<Text>(Biz::_u8L("No settings can be added for this selection"));
+        m_scroll_area->emplace_back<Text>(Biz::_u8L("No settings can be added for this selection."));
     m_no_overrides_label->set_wrap_mode(Text::WrapMode::Wrap);
 
     m_override_group_filter = std::make_shared<ObservableOverrideCategorizer>();

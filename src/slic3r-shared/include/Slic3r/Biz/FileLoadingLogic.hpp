@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Slic3r/Domain/ConfigPack.hpp"
 #include "Slic3r/Domain/ElementRef.hpp"
 #include "Slic3r/Domain/Project.hpp"
 #include "Slic3r/Domain/Model.hpp"
+#include "Slic3r/Domain/Preset/Bundle.hpp"
 #include "Slic3r/Domain/TriangleMesh.hpp"
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 
@@ -24,6 +26,24 @@ struct Bundle;
 
 namespace Slic3r::Biz::FileLoadingLogic {
 
+struct ProjectLoadData
+{
+    Domain::Project project;
+    Domain::Preset::VendorBundles vendor_bundles;
+};
+
+/**
+ * @brief Drops a bed texture and a bed model that are not on a local path from the printer
+ * settings of a loaded project, unless a system or user printer preset of @p bundle refers to the
+ * same file.
+ *
+ * The bed opens these files as soon as it is shown, which on Windows authenticates to the server
+ * named by an UNC path. Opening a project shall not connect anywhere.
+ *
+ * @see Utils::is_local_path()
+ */
+void clear_remote_bed_files(Domain::ConfigPack& config_pack, const Domain::Preset::Bundle& bundle);
+
 /**
  * Loading project from file.
  *
@@ -33,7 +53,7 @@ namespace Slic3r::Biz::FileLoadingLogic {
  * @param on_progress Optional, called when a loading stage starts. It may throw
  *                    FileOpen::FileLoadCancelled to stop the loading.
  */
-Domain::Project load_file_as_project(
+ProjectLoadData load_file_as_project(
     const boost::filesystem::path& project_file_path,
     const Domain::Preset::Bundle& bundle,
     IMessageDialogProvider* dialog_provider,
@@ -66,6 +86,12 @@ struct ImportToSceneResult {
 
 struct ImportOptions {
     bool temporary_sources = false; ///< Imported objects keep no source path, reload from disk is disabled.
+    /// The answer to the question whether a model that seems to be in meters or in inches
+    /// is recalculated to millimeters. Without a value the dialog provider is asked.
+    std::optional<bool> convert_units;
+    /// The answer to the question whether several files loaded for a printer with more materials
+    /// become one object with several parts. Without a value the dialog provider is asked.
+    std::optional<bool> merge_into_one_object;
 };
 
 /**
@@ -101,13 +127,16 @@ void store_step_import_settings(const StepImportSettings& settings);
  *                      Updated when the user changes them in the STEP import dialog.
  * @param on_progress Optional, called before each file is read. It may throw
  *                    FileOpen::FileLoadCancelled to stop the reading.
+ * @param options Its answers to the questions about the units and the object with several parts
+ *                are used, a question without an answer is asked through the dialog provider.
  */
 std::vector<ImportedFileData> read_files_for_import(
     const std::vector<boost::filesystem::path>& input_file_paths,
     int tool_count,
     IMessageDialogProvider* dialog_provider,
     StepImportSettings* step_settings,
-    const FileOpen::FileLoadProgressFn& on_progress = {}
+    const FileOpen::FileLoadProgressFn& on_progress = {},
+    const ImportOptions& options                    = {}
 );
 
 /**
@@ -122,8 +151,9 @@ ImportToSceneResult add_imported_files_to_scene(
 
 /**
  * @brief Adds the files read by read_files_for_import() into the selected object as volumes.
+ * @return The added volumes.
  */
-void add_imported_volumes_to_selected_object(
+Domain::ElementRefs add_imported_volumes_to_selected_object(
     std::vector<ImportedFileData> data,
     const Domain::ModelVolumeType& type,
     Scene::SceneInteractor& scene_interactor

@@ -51,6 +51,8 @@ private:
 
     void on_index_update() override;
 
+    void replace_footer();
+
 private:
     Biz::ConfigBoxInteractor& m_cbi;
     Biz::IConfigBoxSetter& m_cbi_container;
@@ -59,6 +61,8 @@ private:
     ConfigRowListView* m_rows_list_view{nullptr};
     Biz::UnsharedPointer<Biz::ObservableListSortFilter<Biz::ConfigItemContext>> m_rows_filter_list;
     Yoga::Text* m_label{nullptr};
+    /// Shown below the rows by some option groups.
+    Yoga::Item* m_footer{nullptr};
     Domain::ConfigItemDef::OptionGroup m_option_group{Domain::ConfigItemDef::OptionGroup::Unknown};
     Domain::ConfigItemDef::Category m_category{Domain::ConfigItemDef::Category::Unknown};
 };

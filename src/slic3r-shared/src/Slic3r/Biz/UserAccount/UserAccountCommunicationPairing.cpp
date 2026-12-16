@@ -45,6 +45,7 @@ constexpr long REVOKE_TOTAL_TIMEOUT_SECONDS   = 5;
 constexpr std::chrono::minutes PAGE_SESSION_REUSE{10};
 
 constexpr unsigned HTTP_UNAUTHORIZED = 401;
+constexpr unsigned HTTP_NOT_FOUND    = 404;
 
 /**
  * @brief A POST to a Connect Local endpoint: JSON, without retries (the owner decides what next).
@@ -228,10 +229,17 @@ UserAccountCommunicationPairing::on_verification_failed(const std::string& token
         on_credential_unusable(token);
         return;
     }
-    SPDLOG_WARN("Connect Local: the credential could not be checked (HTTP {}).", status);
-    if (m_awaiting_first_login && !m_account_unavailable_reported) {
-        m_account_unavailable_reported = true;
-        notify_pairing_failed(PairingFailure::AccountUnavailable);
+    const bool no_connector = status == HTTP_NOT_FOUND;
+    if (no_connector) {
+        SPDLOG_WARN("Connect Local: the server does not have the PrusaSlicer connector installed.");
+    } else {
+        SPDLOG_WARN("Connect Local: the credential could not be checked (HTTP {}).", status);
+    }
+    const PairingFailure failure = no_connector ? PairingFailure::ConnectorMissing :
+                                                  PairingFailure::AccountUnavailable;
+    if (m_awaiting_first_login && m_reported_first_login_failure != failure) {
+        m_reported_first_login_failure = failure;
+        notify_pairing_failed(failure);
     }
     retry_verification(token);
 }
@@ -302,7 +310,7 @@ void UserAccountCommunicationPairing::
     m_session.set_has_username(!username.empty());
     if (!username.empty()) {
         m_awaiting_first_login         = false;
-        m_account_unavailable_reported = false;
+        m_reported_first_login_failure = std::nullopt;
         check_expiration();
     }
 }
@@ -479,7 +487,7 @@ void UserAccountCommunicationPairing::
     cancel_timer(m_verification_retry_timer);
     m_verification_in_flight       = false;
     m_verification_retry_delay     = VERIFICATION_RETRY_MIN;
-    m_account_unavailable_reported = false;
+    m_reported_first_login_failure = std::nullopt;
     m_credential                   = {};
     m_expiration_warned            = false;
     m_page_session.reset();
@@ -506,7 +514,7 @@ void UserAccountCommunicationPairing::start_pairing()
     if (!m_session.get_access_token().empty()) {
         SPDLOG_INFO("Connect Local: checking the held credential before pairing again.");
         m_awaiting_first_login         = true;
-        m_account_unavailable_reported = false;
+        m_reported_first_login_failure = std::nullopt;
         enqueue_verification();
         return;
     }
@@ -678,7 +686,7 @@ void UserAccountCommunicationPairing::on_credential(const Pairing::Credential& c
     };
     TokenStore::save_connect_local_credential(connect_local);
     m_awaiting_first_login         = true;
-    m_account_unavailable_reported = false;
+    m_reported_first_login_failure = std::nullopt;
     adopt(connect_local);
 }
 

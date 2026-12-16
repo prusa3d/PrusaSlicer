@@ -8,7 +8,7 @@
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/Biz/ConnectLocal/ConnectLocalDiscovery.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/JsonForScript.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
@@ -195,7 +195,7 @@ std::string ConnectLocalSetupLogic::setup_page_init_script() const
 {
     std::string url = Biz::Network::ServiceConfig::instance().connect_local_server_url();
     if (url.empty()) {
-        url = AppServices::instance().app_config().connect_local_url();
+        url = AppServices::instance().app_config_interactor().connect_local_url();
     }
     nlohmann::json texts = {
         {"title", Biz::_u8L("Prusa Connect server")},
@@ -225,7 +225,7 @@ std::string ConnectLocalSetupLogic::setup_page_init_script() const
         {"certTitle", Biz::_u8L("The server certificate is not trusted")},
         {"certIntro",
          Biz::_u8L(
-             "This system does not trust the certificate of the server, which is common for a server with a self-signed certificate. Compare the fingerprint with the one of your local Prusa Connect server before you trust it, or load the certificate of the authority that issued it."
+             "This system does not trust the certificate of the server, which is common for a server with a self-signed certificate. Compare the fingerprint with that of your local Prusa Connect server before you trust it, or load the certificate of the authority that issued it."
          )},
         {"fingerprint", Biz::_u8L("SHA-256 fingerprint")},
         {"subject", Biz::_u8L("Issued to")},
@@ -430,7 +430,9 @@ ConnectLocalSetupLogic::on_load_certificate(const std::string& message_data)
                     FileDialogType::Open,
                     // TRN Title of the file dialog that picks the certificate of a Connect Local server.
                     Biz::_u8L("Load the server or CA certificate"),
-                    AppServices::instance().app_config().get<std::string>("last_used_directory"),
+                    AppServices::instance().app_config_interactor().get<std::string>(
+                        "last_used_directory"
+                    ),
                     std::string{},
                     Wildcards::generate_wildcards(
                         Wildcards::TypeFlag::Certificate | Wildcards::TypeFlag::AllFiles
@@ -456,7 +458,7 @@ ConnectLocalSetupLogic::use_server(const std::string& normalized_url)
     m_certificate_setup = false;
     stop_discovery();
 
-    const AppConfig& app_config = AppServices::instance().app_config();
+    const AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
     const bool unchanged = app_config.account_service() == AccountService::ConnectLocal
         && app_config.connect_local_server() == normalized_url;
 

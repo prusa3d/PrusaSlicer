@@ -1,4 +1,7 @@
-#version 100
+#version 300 es
+
+precision highp float;
+precision highp sampler2D;
 
 #define MAX_LIGHTS 4
 
@@ -24,10 +27,12 @@ uniform mat4 view_matrix;
 uniform sampler2D in_texture;
 uniform sampler2D shadowsmap;
 
-varying vec2 tex_coord;
-varying vec3 eye_position;
-varying vec3 eye_normal;
-varying vec4 light_position;
+in vec2 tex_coord;
+in vec3 eye_position;
+in vec3 eye_normal;
+in vec4 light_position;
+
+out vec4 out_color;
 
 vec3 light_direction(Light light)
 {
@@ -62,11 +67,11 @@ float shadow_pcf(vec4 position, float NdotL)
 
     // PCF
     float shadow = 0.0;
-    vec2 texel_size = 1.0 / textureSize(shadowsmap, 0);
+    vec2 texel_size = 1.0 / vec2(textureSize(shadowsmap, 0));
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
-            float pcf_depth = texture(shadowsmap, proj_coords.xy + vec2(x, y) * texel_size).r;
-            // Unified test: 
+            float pcf_depth = texture(shadowsmap, clamp(proj_coords.xy + vec2(float(x), float(y)) * texel_size, 0.0, 1.0)).r;
+            // Unified test:
             // If z > 1, use the shadowsmap as a silhouette
             // If z <= 1, use the standard biased depth test
             float compare_val = (proj_coords.z > 1.0) ? 1.0 : proj_coords.z - bias;
@@ -104,5 +109,5 @@ void main()
 {
     float shadow = lights[light_shadows_id].shadows ?
         shadow_pcf(light_position, max(dot(eye_normal, light_direction(lights[light_shadows_id])), 0.0)) : 1.0;
-    gl_FragColor = lighting_phong(shadow);
+    out_color = lighting_phong(shadow);
 }

@@ -14,7 +14,7 @@
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "libslic3r/ExtruderCandidates.hpp"
 
@@ -188,6 +188,8 @@ void VolumeButton::on_data_update()
 {
     const Biz::ObjectList::Volume& volume = *state();
     m_icon->set_icon(icon(volume.type, volume.is_text, volume.is_svg));
+    m_icon->set_tint(mesh_errors_tint(*m_theme, volume.has_remaining_mesh_errors));
+    m_name->set_text_color(mesh_errors_text_color(*m_theme, volume.has_remaining_mesh_errors));
     m_name->set_text(volume.name.empty() ? Biz::_u8L("Volume") : volume.name);
     m_extruder_marker_reactor.set_config_container(state()->config_container_id);
     set_checked(volume.selected);

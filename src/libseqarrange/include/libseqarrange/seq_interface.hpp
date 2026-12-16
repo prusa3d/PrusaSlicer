@@ -15,7 +15,6 @@
 
 /*----------------------------------------------------------------*/
 
-#include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
 
@@ -87,7 +86,12 @@ struct SolverConfiguration
     int temporal_spread;
 
     DecimationPrecision decimation_precision;   
-    std::string optimization_timeout;    
+    std::string optimization_timeout;
+
+    bool allow_object_rotations;  /* if true, then all objects are rotated around Z axis to occupy smallest possible area w.r.t sequential printing */
+    bool semi_sequential_wipe_tower;  /* if true, then wipe tower is scheduled sequentially as the last object */
+    int number_of_threads;  /* number of threads to be used by the sequential solver, each thread is used for a unique optimization tactic
+                               (20 tactics implemented) */
 };
 
     
@@ -107,9 +111,23 @@ struct ScheduledObject {
 	: id(_id)
 	, x(_x)
 	, y(_y) { /* */ }
+
+    ScheduledObject(int _id, coord_t _x, coord_t _y, double _yaw)
+	: id(_id)
+	, x(_x)
+	, y(_y)
+	, yaw(_yaw) { /* */ }
     
-    int id = 0;
+    int id = 0; /* >= 0 standard object, < 0 wipe tower,
+                   works in combination with SolverConfiguration::semi_sequential_wipe_tower:
+		   * if SolverConfiguration::semi_sequential_wipe_tower == true and there is one object denoted with id < 0, then
+                     the object with id < 0 is scheduled as a wipe tower (as the last one) while all other objects are scheduled for standard (parallel) printing
+		   * if SolverConfiguration::semi_sequential_wipe_tower == false and there is one object denoted with id < 0, then
+                     the object with id < 0 is scheduled as a wipe tower (as the last one) while all other objects are scheduled for sequential printing, this
+		     option can be used for printing objects by different colors while the number of color changes corresponds to the number of objects,
+		   * otherwise all objects are scheduled for sequential printing */
     coord_t x, y;
+    double yaw = 0.0;
 };
 
 
@@ -176,19 +194,53 @@ std::vector<ScheduledPlate> schedule_ObjectsForSequentialPrint(const SolverConfi
 							       const PrinterGeometry            &printer_geometry,
 							       const std::vector<ObjectToPrint> &objects_to_print,
 							       std::function<void(int)>          progress_callback = [](int progress){});
+
+/* This is a parallel version of sequential scheduling/arranging that
+   runs multiple optimization tactics in parallel and returns a schedule
+   from the most successful tactic (ranked by the number of plates used).
+   At most the specified number of threads is used
+   (solver_configuration.number_of_threads).
+*/    
+std::vector<ScheduledPlate> schedule_ObjectsForSequentialPrint_viaTacticPortfolio(const SolverConfiguration        &solver_configuration,
+										  const PrinterGeometry            &printer_geometry,
+										  const std::vector<ObjectToPrint> &objects_to_print,
+										  std::function<void(int)>          progress_callback = [](int progress){});
+
+/* This is a parallel version of sequential scheduling/arranging that
+   runs sequential scheduling in parallel for various input orderings
+   of objects. At most the specified number of threads is used
+   (solver_configuration.number_of_threads).
+
+*/        
+std::vector<ScheduledPlate> schedule_ObjectsForSequentialPrint_viaOrderingPortfolio(const SolverConfiguration        &solver_configuration,
+										    const PrinterGeometry            &printer_geometry,
+										    const std::vector<ObjectToPrint> &objects_to_print,
+										    std::function<void(int)>          progress_callback = [](int progress){});
+
+/* This is a parallel version of sequential scheduling/arranging that
+   runs in parallel multiple optimization tactics and various input
+   orderings of objects. At most the specified number of threads is used
+   (solver_configuration.number_of_threads).
+*/            
+std::vector<ScheduledPlate> schedule_ObjectsForSequentialPrint_viaCombinedPortfolio(const SolverConfiguration        &solver_configuration,
+										    const PrinterGeometry            &printer_geometry,
+										    const std::vector<ObjectToPrint> &objects_to_print,
+										    std::function<void(int)>          progress_callback = [](int progress){});
     
+        
+    
+/*----------------------------------------------------------------*/
+/*
+  The following interface is for more internal use.
+ */
+
+
 void schedule_ObjectsForSequentialPrint(const SolverConfiguration        &solver_configuration,
 					const PrinterGeometry            &printer_geometry,
 					const std::vector<ObjectToPrint> &objects_to_print,
 					std::vector<ScheduledPlate>      &scheduled_plates,
 					std::function<void(int)>          progress_callback = [](int progress){});
     
-    
-/*----------------------------------------------------------------*/
-/*
-  The following interface is for more internal use.
- */
-           
 int schedule_ObjectsForSequentialPrint(const SolverConfiguration        &solver_configuration,
 				       const std::vector<ObjectToPrint> &objects_to_print,
 				       std::vector<ScheduledPlate>      &scheduled_plates,

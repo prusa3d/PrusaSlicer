@@ -1,6 +1,8 @@
 #include "Slic3r/Biz/Config/ConfigLoad.hpp"
+#include <fmt/format.h>
 #include <nlohmann/json.hpp>
 #include <tl/expected.hpp>
+#include <type_traits>
 #include "Slic3r/Biz/Config/ConfigJson.hpp" // IWYU pragma: keep
 #include "Slic3r/Biz/Config/SelectedPresetJson.hpp"
 #include "Slic3r/Biz/Format/ProjectFileConstants.hpp"
@@ -228,6 +230,74 @@ BoxIssues load_box(const ordered_json& json, Domain::ConfigBox& result)
     return issues;
 }
 
+std::optional<std::string>
+find_value_range_error(const Domain::ConfigItemDef& definition, const Domain::ConfigValue& value)
+{
+    const auto find_number_error =
+        [&definition](const auto& held_number) -> std::optional<std::string>
+    {
+        using NumberType = std::remove_cvref_t<decltype(held_number)>;
+        std::optional<double> number;
+        if constexpr (std::is_same_v<NumberType, int> || std::is_same_v<NumberType, double>) {
+            number = held_number;
+        } else if constexpr (std::is_same_v<NumberType, std::optional<int>>) {
+            if (held_number.has_value()) {
+                number = *held_number;
+            }
+        } else if constexpr (std::is_same_v<NumberType, Domain::Percentage>) {
+            number = held_number.value;
+        } else if constexpr (std::is_same_v<NumberType, Domain::FloatOrPercentage>) {
+            // The limits are the same for a length and for a percentage, as in the settings fields.
+            number = held_number.is_percentage() ?
+                held_number.percentage().value :
+                held_number.float_value();
+        }
+
+        if (!number.has_value()) {
+            return std::nullopt;
+        }
+
+        if (definition.min.has_value() && *number < *definition.min) {
+            return fmt::format(
+                "The value {} of the option {} is below its minimum {}.",
+                *number,
+                definition.name,
+                *definition.min
+            );
+        }
+
+        if (definition.max.has_value() && *number > *definition.max) {
+            return fmt::format(
+                "The value {} of the option {} is above its maximum {}.",
+                *number,
+                definition.name,
+                *definition.max
+            );
+        }
+
+        return std::nullopt;
+    };
+
+    return value.visit(
+        [&find_number_error](const auto& held_value) -> std::optional<std::string>
+        {
+            using ValueType = std::remove_cvref_t<decltype(held_value)>;
+            if constexpr (Domain::is_std_vector_v<ValueType>) {
+                using ItemType = ValueType::value_type;
+                for (const ItemType& item : held_value) {
+                    if (std::optional<std::string> item_error = find_number_error(item)) {
+                        return item_error;
+                    }
+                }
+
+                return std::nullopt;
+            } else {
+                return find_number_error(held_value);
+            }
+        }
+    );
+}
+
 tl::expected<LoadResult, GlobalParsingIssue>
 load_fdm(const ordered_json& json, const Domain::Preset::HwPrinterConfig& hw_config)
 {
@@ -269,7 +339,11 @@ load_fdm(const ordered_json& json, const Domain::Preset::HwPrinterConfig& hw_con
             && tool_load_result.settings.front().overrides.overridden_items().empty())
         {
             tool_load_result.settings.resize(hw_config.tool_count);
-        } else {
+        } else if (
+            tool_load_result.settings.size() != hw_config.tool_count
+            || filament_load_result.settings.size() != hw_config.material_slot_count()
+        )
+        {
             return tl::unexpected{GlobalParsingIssue::FilamentsAndToolsCountIsNotEqual};
         }
     }

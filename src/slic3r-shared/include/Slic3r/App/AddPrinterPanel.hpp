@@ -34,7 +34,6 @@ public:
     struct PrinterEntry
     {
         Domain::Preset::HwPrinterConfig printer_config;
-        std::string preset_name;
     };
 
     struct PrinterFamily

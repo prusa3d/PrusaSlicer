@@ -46,6 +46,7 @@ protected:
 
     void hide_gizmos();
     void hide_selection_aabb();
+    void hide_mesh_errors();
     void hide_non_part_volumes();
     void hide_non_selected_bed_instances(const Domain::BedRef& selected_bed_instance);
     void hide_volumes_outside_selected_bed_instances(const Domain::BedInstance& bed_instance);

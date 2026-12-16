@@ -1,9 +1,10 @@
 #include "Slic3r/App/Config/ConfigItemSpinBox.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Validator.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 
 using namespace Slic3r::App::Yoga;

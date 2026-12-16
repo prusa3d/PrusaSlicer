@@ -404,17 +404,19 @@ void ObjectObservableList::update_data()
                     object_selection_state,
                     connectors_selected,
                     m_config_container_id,
-                    m_bed_id
+                    m_bed_id,
+                    vit->second->has_remaining_mesh_errors()
                 );
                 this->invoke_listeners<IListObserver<Object>>(
                     [this, new_obj](auto* l) { l->on_inserted(new_obj, m_items.size() - 1); }
                 );
             } else {
-                obj_it->name                = object->name;
-                obj_it->printable           = is_printable;
-                obj_it->connectors_selected = connectors_selected;
-                obj_it->has_connectors      = has_connectors;
-                obj_it->selection_state     = object_selection_state;
+                obj_it->name                      = object->name;
+                obj_it->printable                 = is_printable;
+                obj_it->connectors_selected       = connectors_selected;
+                obj_it->has_connectors            = has_connectors;
+                obj_it->selection_state           = object_selection_state;
+                obj_it->has_remaining_mesh_errors = vit->second->has_remaining_mesh_errors();
 
                 this->invoke_listeners<IListObserver<Object>>(
                     [index_range](auto* l) { l->on_updated(index_range); }
@@ -466,7 +468,9 @@ void ObjectObservableList::update_volumes(Domain::SelectionId project_id, size_t
         return;
     }
 
-    m_volumes_lists.at(object_id)->update_data();
+    const Biz::UnsharedPointer<VolumeObservableList>& volumes_list = m_volumes_lists.at(object_id);
+    volumes_list->update_data();
+    obj_it->has_remaining_mesh_errors = volumes_list->has_remaining_mesh_errors();
 
     const IndexRange index_range(std::distance(m_items.begin(), obj_it));
     this->invoke_listeners<IListObserver<Object>>(

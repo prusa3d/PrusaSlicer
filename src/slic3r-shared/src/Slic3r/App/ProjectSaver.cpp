@@ -1,11 +1,12 @@
 #include "Slic3r/App/ProjectSaver.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/App/ThumbnailStore.hpp"
 
@@ -28,8 +29,7 @@ bool ProjectSaver::save_project(Domain::SelectionId project_id)
     if (!boost::filesystem::exists(path)) {
         return save_project_as(project_id);
     } else {
-        save_project_internal(project_id, path);
-        return true;
+        return save_project_internal(project_id, path);
     }
 }
 
@@ -54,8 +54,8 @@ bool ProjectSaver::save_unsaved_projects()
                 if (!success) {
                     return false;
                 }
-            } else {
-                save_project_internal(id, path);
+            } else if (!save_project_internal(id, path)) {
+                return false;
             }
         }
     }
@@ -63,7 +63,7 @@ bool ProjectSaver::save_unsaved_projects()
     return true;
 }
 
-void ProjectSaver::save_project_internal(
+bool ProjectSaver::save_project_internal(
     Domain::SelectionId project_id,
     const boost::filesystem::path& path
 )
@@ -71,7 +71,19 @@ void ProjectSaver::save_project_internal(
     Store3mfParam params{
         .thumbnail = m_thumbnail_store.projects.project(project_id).thumbnail_3mf.get()
     };
-    m_project_interactor.save_project(project_id, path, params);
+    return m_project_interactor.save_project(project_id, path, params).has_value();
+}
+
+tl::expected<void, std::string> ProjectSaver::save_project_to(
+    Domain::SelectionId project_id,
+    const boost::filesystem::path& path,
+    Biz::IMessageDialogProvider* dialog_provider
+)
+{
+    Store3mfParam params{
+        .thumbnail = m_thumbnail_store.projects.project(project_id).thumbnail_3mf.get()
+    };
+    return m_project_interactor.save_project(project_id, path, params, dialog_provider);
 }
 
 bool ProjectSaver::save_project_as(Domain::SelectionId project_id)
@@ -85,8 +97,7 @@ bool ProjectSaver::save_project_as(Domain::SelectionId project_id)
         [&](bool success, const std::vector<boost::filesystem::path>& file_paths)
     {
         if (success) {
-            save_project_internal(project_id, file_paths.front());
-            project_saved = true;
+            project_saved = save_project_internal(project_id, file_paths.front());
         }
     };
     auto& dlg_manager = AppServices::instance().dialog_manager();
@@ -95,7 +106,7 @@ bool ProjectSaver::save_project_as(Domain::SelectionId project_id)
         Biz::_u8L("Save project") + " " + project_name,
         m_project_interactor.project_dir(
             project_id,
-            AppServices::instance().app_config().get<std::string>("last_used_directory")
+            AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
         ),
         project_name,
         Wildcards::generate_wildcards(Wildcards::TypeFlag::Project3mf),

@@ -37,7 +37,7 @@ PrintToolSubcategoryListView::PrintToolSubcategoryListView(
     set_min_height(100);
 
     m_category_filter->set_filter_fn(
-        [this](const Biz::PrintToolItem& tool_print_item)
+        [this](const Biz::PrintToolItem& tool_print_item, size_t)
         { return tool_print_item.print_item->def().category == m_category; }
     );
     m_category_filter->set_group_by_fn(

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Slic3r/App/Yoga/AbstractSettingsDialog.hpp"
+#include "Slic3r/App/AbstractSettingsDialog.hpp"
 #include "Slic3r/App/Config/ObservableCategorizer.hpp"
 #include "Slic3r/App/Config/CategoryPageTransformer.hpp"
 #include "Slic3r/App/IConfigNavigable.hpp"
@@ -17,7 +17,7 @@ namespace Slic3r::App {
 class ConfigSubcategoryListView;
 class Navigator;
 
-class ConfigSettingsDialog : public Yoga::AbstractSettingsDialog, public IConfigNavigable
+class ConfigSettingsDialog : public AbstractSettingsDialog, public IConfigNavigable
 {
 public:
     ConfigSettingsDialog(

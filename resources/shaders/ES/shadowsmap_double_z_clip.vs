@@ -1,11 +1,11 @@
-#version 100
+#version 300 es
 
 uniform mat4 projection_view_model_matrix;
 uniform mat4 model_matrix;
 
-varying float world_z;
+out float world_z;
 
-attribute vec3 v_position;
+in vec3 v_position;
 
 void main()
 {

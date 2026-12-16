@@ -287,7 +287,12 @@ void ImguiRender::render(CommandBuffer& buffer, const ImDrawData* draw_data)
                         buffer.bind_texture(0, *texture);
                         last_bound_texture = texture;
                     }
-                    buffer.draw(PrimitiveType::Triangles, pcmd->IdxOffset, pcmd->ElemCount);
+                    buffer.draw_base_vertex(
+                        PrimitiveType::Triangles,
+                        pcmd->IdxOffset,
+                        pcmd->ElemCount,
+                        pcmd->VtxOffset
+                    );
                     // glBindTexture(GL_TEXTURE_2D, (GLuint)(intptr_t)pcmd->GetTexID());
                     // glDrawElements(GL_TRIANGLES, (GLsizei)pcmd->ElemCount, sizeof(ImDrawIdx) == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (void*)(intptr_t)(pcmd->IdxOffset * sizeof(ImDrawIdx)));
                 }

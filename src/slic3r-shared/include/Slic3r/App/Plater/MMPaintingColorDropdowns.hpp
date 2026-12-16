@@ -5,7 +5,7 @@
 #include "Slic3r/App/ColorDropdown.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Plater/MMPaintingUtils.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/Domain/Color.hpp"
 
@@ -60,11 +60,9 @@ public:
             16_fpx, 16_fpx,
             mouse_left_color
         );
-        m_primary_dropdown = primary_dropdown_row->emplace_back<Yoga::ColorDropdown>(
-            project_interactor,
-            false,
-            false
-        );
+        m_primary_dropdown =
+            primary_dropdown_row->emplace_back<ColorDropdown>(project_interactor, false, false);
+        m_primary_dropdown->set_flex_grow(1);
         m_primary_dropdown->on_color_selected = [this](std::size_t index)
         { on_color_selected(SelectedColor::Primary, index); };
 
@@ -77,11 +75,9 @@ public:
             16_fpx, 16_fpx,
             mouse_right_color
         );
-        m_secondary_dropdown = secondary_dropdown_row->emplace_back<Yoga::ColorDropdown>(
-            project_interactor,
-            false,
-            false
-        );
+        m_secondary_dropdown =
+            secondary_dropdown_row->emplace_back<ColorDropdown>(project_interactor, false, false);
+        m_secondary_dropdown->set_flex_grow(1);
         m_secondary_dropdown->on_color_selected = [this](std::size_t index)
         { on_color_selected(SelectedColor::Secondary, index); };
 
@@ -134,8 +130,8 @@ public:
     };
 
 private:
-    Yoga::ColorDropdown* m_primary_dropdown{nullptr};
-    Yoga::ColorDropdown* m_secondary_dropdown{nullptr};
+    ColorDropdown* m_primary_dropdown{nullptr};
+    ColorDropdown* m_secondary_dropdown{nullptr};
 };
 
 } // namespace Slic3r::App::Plater

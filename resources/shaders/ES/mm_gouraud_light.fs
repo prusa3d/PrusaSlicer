@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 precision highp float;
 
@@ -35,9 +35,11 @@ uniform bool use_uniform_color;
 uniform PrintVolumeDetection print_volume;
 
 // x = tainted, y = specular;
-varying vec2 intensity;
-varying vec3 world_position;
-varying vec4 vertex_color;
+in vec2 intensity;
+in vec3 world_position;
+in vec4 vertex_color;
+
+out vec4 out_color;
 
 vec4 select_color(vec3 world_position, vec4 color)
 {
@@ -71,5 +73,5 @@ vec4 select_color(vec3 world_position, vec4 color)
 void main()
 {
     vec4 color = select_color(world_position, use_uniform_color ? uniform_color : vertex_color);
-    gl_FragColor = vec4(vec3(intensity.y) + color.rgb * intensity.x, color.a);
+    out_color = vec4(vec3(intensity.y) + color.rgb * intensity.x, color.a);
 }

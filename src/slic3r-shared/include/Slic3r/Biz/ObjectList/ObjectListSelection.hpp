@@ -4,6 +4,9 @@
 #include "Slic3r/Domain/ElementRef.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
 
+#include "Slic3r/Biz/Scene/Selection.hpp"
+
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -81,6 +84,33 @@ public:
      */
     void select(const ListRow& row, ClickModifier modifier, std::optional<ListRow>& anchor);
 
+    /**
+     * @return The object selection select() would pass to SceneInteractor::set_object_selection(),
+     * nullopt if it would leave the object selection as it is. Nothing is applied.
+     */
+    std::optional<Scene::ObjectSelection> object_selection_after(
+        const ListRow& row,
+        ClickModifier modifier,
+        const std::optional<ListRow>& anchor
+    ) const;
+
+    /**
+     * @brief Decides how @p row gets selected before an action applied to the whole @p selection:
+     * a checked row whose selection mode matches the selection keeps it (so the action applies
+     * to a whole multi-selection), otherwise the row is to be selected as by a click.
+     * @param row_checked Whether the row is shown as selected, highlighted or bordered (which is
+     * also the case when only a part of the row is selected, e.g. a volume of the object).
+     * @param modifier Applied only to a selection the row can be combined with, any other one is
+     * replaced by just this row.
+     * @return The modifier of the click selecting the row, nullopt if the selection is kept.
+     */
+    static std::optional<ClickModifier> modifier_to_select(
+        const Scene::ObjectSelection& selection,
+        const ListRow& row,
+        bool row_checked,
+        ClickModifier modifier
+    );
+
 private:
     /** @brief A row of the list order a Shift+click range is taken from. */
     struct Slot
@@ -90,13 +120,28 @@ private:
         const Object* object{nullptr};
     };
 
-    void select_one(const ListRow& row);
-    /** @return False if the row can't be combined with the current selection. */
-    bool toggle(const ListRow& row);
-    void select_range(const ListRow& anchor, const ListRow& row);
-    void select_volume_range(const ListRow& anchor, const ListRow& row);
+    /** @brief What a click changes, collected before any of it is applied. */
+    struct ClickResult
+    {
+        /// Unset if the object selection is left as it is.
+        std::optional<Scene::ObjectSelection> object_selection;
+        /// Unset if the bed selection is left as it is.
+        std::function<void(Scene::BedSelection&)> select_beds;
+        bool sets_anchor{false};
+    };
+
+    ClickResult click_result(
+        const ListRow& row,
+        ClickModifier modifier,
+        const std::optional<ListRow>& anchor
+    ) const;
+    ClickResult plain_click(const ListRow& row) const;
+    /** @return An empty result if the row can't be combined with the current selection. */
+    ClickResult ctrl_click(const ListRow& row) const;
+    ClickResult range_click(const ListRow& anchor, const ListRow& row) const;
+    ClickResult volume_range_click(const ListRow& anchor, const ListRow& row) const;
     /** @brief Selects @p beds (if any, @p last_bed is the last selected one) and @p refs. */
-    void apply_range(
+    static ClickResult range_result(
         Domain::BedRefs beds,
         Domain::ElementRefs refs,
         const std::optional<Domain::BedRef>& last_bed

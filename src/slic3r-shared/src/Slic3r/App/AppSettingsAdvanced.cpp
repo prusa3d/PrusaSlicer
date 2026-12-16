@@ -53,6 +53,9 @@ void AppSettingsAdvanced::toggle_printer_favorite_preset(
     } else {
         printer_favorite_presets.insert(id);
     }
+    if (changed_callback) {
+        changed_callback();
+    }
 }
 
 void AppSettingsAdvanced::toggle_material_favorite_preset(const std::string& id)
@@ -61,6 +64,9 @@ void AppSettingsAdvanced::toggle_material_favorite_preset(const std::string& id)
         material_favorite_presets.erase(id);
     } else {
         material_favorite_presets.insert(id);
+    }
+    if (changed_callback) {
+        changed_callback();
     }
 }
 
@@ -88,6 +94,9 @@ void AppSettingsAdvanced::push_recent_project(const std::string& recent_project)
         recent_projects,
         [](const std::string& filepath) { return !boost::filesystem::exists(filepath); }
     );
+    if (changed_callback) {
+        changed_callback();
+    }
 }
 
 bool AppSettingsAdvanced::contains_printer_favorite_preset(
@@ -118,11 +127,17 @@ void AppSettingsAdvanced::set_dialog_geometry(
 )
 {
     pinned_dialogs[name] = geometry;
+    if (changed_callback) {
+        changed_callback();
+    }
 }
 
 void AppSettingsAdvanced::remove_dialog_geometry(const std::string& name)
 {
     pinned_dialogs.erase(name);
+    if (changed_callback) {
+        changed_callback();
+    }
 }
 
 void to_json(

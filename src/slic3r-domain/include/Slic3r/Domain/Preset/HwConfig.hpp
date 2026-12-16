@@ -7,9 +7,11 @@
 #include <optional>
 #include <iterator>
 #include <cstddef>
+#include <cmath>
 
 #include <tl/expected.hpp>
 
+#include "Slic3r/Domain/Constants.hpp"
 #include "Slic3r/Domain/PrinterTechnology.hpp"
 #include "Slic3r/Domain/Preset/Types.hpp"
 #include "Slic3r/Domain/Preset/SourceLocatedExpr.hpp"
@@ -513,18 +515,19 @@ std::optional<T> get_feature(const Preset::FeatureValueMap& features, const std:
     if (feature_it == features.end()) {
         return std::nullopt;
     }
-    int temp_value{};
-    const T* feature{nullptr};
     if constexpr (std::is_same_v<T, int>) {
-        temp_value = int(*std::get_if<double>(&feature_it->second));
-        feature    = &temp_value;
+        const double* number{std::get_if<double>(&feature_it->second)};
+        if (!number || !is_approx(*number, std::round(*number))) {
+            return std::nullopt;
+        }
+        return int(std::round(*number));
     } else {
-        feature = std::get_if<T>(&feature_it->second);
+        const T* feature{std::get_if<T>(&feature_it->second)};
+        if (!feature) {
+            return std::nullopt;
+        }
+        return *feature;
     }
-    if (!feature) {
-        return std::nullopt;
-    }
-    return *feature;
 }
 
 } // namespace Slic3r::Domain::Preset

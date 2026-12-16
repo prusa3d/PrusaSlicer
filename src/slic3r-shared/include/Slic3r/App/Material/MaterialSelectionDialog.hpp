@@ -15,6 +15,8 @@
 #include "Slic3r/Biz/ProjectScoped.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
+#include "Slic3r/Biz/PhysicalPrinter/IPhysicalPrinterChangedListener.hpp"
+#include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
 #include "Slic3r/Biz/Platform/ListenerScope.hpp"
 
 namespace Slic3r::Biz {
@@ -39,7 +41,8 @@ class MaterialSelectionDialog :
     public Biz::IListObserver<Biz::Preset::PresetItemObservableList>,
     public IAppConfigChangedListener,
     public Biz::Preset::IPresetChangedListener,
-    public Biz::ISelectedConfigContainerChangedListener
+    public Biz::ISelectedConfigContainerChangedListener,
+    public Biz::PhysicalPrinter::IPhysicalPrinterChangedListener
 {
 public:
     struct Callbacks
@@ -74,6 +77,9 @@ public:
         Domain::SelectionId config_container_id
     ) override;
 
+    void on_selected_physical_printer_changed() override;
+    void on_selected_physical_printer_updated() override;
+
 protected:
     void close_action() override;
     void on_about_to_show() override;
@@ -94,6 +100,7 @@ private:
     void update_current_context();
     void update_material_filter();
     void update_materials_tab_enabled();
+    void update_row_status_indicators();
 
 private:
     using SelectionRowListViewFactory = Yoga::ViewFactory<
@@ -104,7 +111,8 @@ private:
         MaterialSelectionRow::FnChecked,
         MaterialSelectionRow::FnClicked,
         size_t&,
-        Biz::Preset::PresetInteractor&>;
+        Biz::Preset::PresetInteractor&,
+        Biz::PhysicalPrinter::PhysicalPrinterInteractor&>;
     using SelectionRowListView = Yoga::ListView<
         MaterialSelectionRow,
         Biz::Preset::PresetItem,
@@ -137,6 +145,12 @@ private:
         Biz::ProjectInteractor,
         MaterialSelectionDialog>
         m_selected_config_container_changed_listener_scope;
+
+    Biz::ListenerScope<
+        Biz::PhysicalPrinter::IPhysicalPrinterChangedListener,
+        Biz::PhysicalPrinter::PhysicalPrinterInteractor,
+        MaterialSelectionDialog>
+        m_physical_printer_changed_listener_scope;
 
     Biz::ProjectInteractor& m_project_interactor;
     Navigator& m_navigator;

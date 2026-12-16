@@ -15,6 +15,7 @@
 #include <Slic3r/Biz/ProjectInteractor.hpp>
 #include <Slic3r/Biz/Preset/IO/BundlePaths.hpp>
 #include <Slic3r/App/LoadingRenderModule.hpp>
+#include <Slic3r/App/Mcp/McpServerController.hpp>
 #include <Slic3r/App/Navigator.hpp>
 #include <Slic3r/App/PrusaLinkStorageListener.hpp>
 #include <Slic3r/App/Plater/ThumbnailImageGenerator.hpp>
@@ -22,6 +23,8 @@
 #include <Slic3r/App/ThumbnailStoreUpdater.hpp>
 #include <Slic3r/App/Undo/Store.hpp>
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
+#include "Slic3r/App/AppVersion/AppVersionNotifier.hpp"
 
 #include "SplashScreen.hpp"
 
@@ -67,7 +70,7 @@ public:
 
 private:
     void init_translations();
-    void handle_previous_crash_recovery(AppConfig& app_config);
+    void handle_previous_crash_recovery(AppConfigInteractor& app_config);
 
     /**
      * @brief Loads the presets and brings up everything built on top of them.
@@ -94,6 +97,8 @@ private:
     std::unique_ptr<Testing::TestMode> m_test_mode;
     std::shared_ptr<Testing::TestDialogs> m_test_dialogs;
     std::unique_ptr<Testing::ModalHook> m_modal_hook;
+    std::unique_ptr<Mcp::McpServerController> m_mcp_server_controller;
+    std::unique_ptr<AppVersionNotifier> m_app_version_notifier;
 
     std::shared_ptr<Plater::ThumbnailImageGenerator> m_thumbnail_image_generator;
     std::shared_ptr<App::ThumbnailStore> m_thumbnail_store;

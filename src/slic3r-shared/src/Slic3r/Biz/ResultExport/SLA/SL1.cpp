@@ -124,7 +124,7 @@ std::string tilt_options_to_json(const Domain::ConfigView& cfg, const ConfMap& i
     root["version"] = "1";
     root["exposure_profile"] = profile_node;
 
-    return root.dump(-1);
+    return root.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 

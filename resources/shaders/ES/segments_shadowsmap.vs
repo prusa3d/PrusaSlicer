@@ -1,6 +1,10 @@
 #version 300 es
 
-precision lowp usampler2D;
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp usampler2D;
+//precision lowp usampler2D;
 
 const vec3 UP = vec3(0.0, 0.0, 1.0);
 
@@ -50,8 +54,6 @@ uniform bool camera_looking_down;
 uniform sampler2D position_tex;
 uniform sampler2D height_width_angle_tex;
 uniform usampler2D segment_index_tex;
-
-in int v_position;
 
 ivec2 tex_coord(sampler2D sampler, int id)
 {
@@ -106,8 +108,9 @@ void main()
     bool is_vertical_view = abs(dot(camera_view_dir, line_up_dir)) / abs(dot(diagonal_dir_border, line_up_dir)) >
         abs(dot(camera_view_dir, line_right_dir)) / abs(dot(diagonal_dir_border, line_right_dir));
     vec2 signs = HORIZONTAL_VERTICAL_VIEW_SIGNS_ARRAY[local_vertex_index + 8 * int(is_vertical_view)];
-    float view_right_sign = sign(dot(-camera_view_dir, line_right_dir));
-    float view_top_sign = sign(dot(-camera_view_dir, line_up_dir));
+    // sign() returns 0 for a view exactly in the plane of the segment, which would collapse its box.
+    float view_right_sign = (dot(-camera_view_dir, line_right_dir) >= 0.0) ? 1.0 : -1.0;
+    float view_top_sign = (dot(-camera_view_dir, line_up_dir) >= 0.0) ? 1.0 : -1.0;
     float half_height = 0.5 * height_width_angle.x;
     float half_width = 0.5 * height_width_angle.y;
     vec3 horizontal_dir = half_width * line_right_dir;
@@ -117,7 +120,7 @@ void main()
     vec3 pos = endpoint_pos + horizontal_sign * horizontal_dir + vertical_sign * vertical_dir;
     if (local_vertex_index == 2 || local_vertex_index == 7) {
         float line_dir_sign = (local_vertex_index == 2) ? -1.0 : 1.0;
-        if (height_width_angle.z == 0) {
+        if (height_width_angle.z == 0.0) {
             // There I add a cap to lines that do not have a following line
             // (or they have one, but perfectly aligned, so the cap is hidden inside the next line).
             pos += line_dir_sign * line_dir * half_width;

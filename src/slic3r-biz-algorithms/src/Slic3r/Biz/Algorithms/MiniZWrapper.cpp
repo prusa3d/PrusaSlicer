@@ -33,19 +33,11 @@ bool open_zip(mz_zip_archive *zip, const char *fname, bool isread)
         return false;
     }
 
-    bool res = false;
-    if (isread)
-    {
-        res = mz_zip_reader_init_cfile(zip, f, 0, 0);
-        if (!res)
-            // if we get here it means we tried to open a non-zip file
-            // we need to close the file here because the call to mz_zip_get_cfile() made into close_zip() returns a null pointer
-            // see: https://github.com/prusa3d/PrusaSlicer/issues/3536
-            fclose(f);
+    // close_zip() cannot reach the file once init failed, see https://github.com/prusa3d/PrusaSlicer/issues/3536
+    const bool res = isread ? mz_zip_reader_init_cfile(zip, f, 0, 0) : mz_zip_writer_init_cfile(zip, f, 0);
+    if (!res) {
+        fclose(f);
     }
-    else
-        res = mz_zip_writer_init_cfile(zip, f, 0);
-
     return res;
 }
 
@@ -56,7 +48,9 @@ bool close_zip(mz_zip_archive *zip, bool isread)
         FILE *f = mz_zip_get_cfile(zip);
         ret     = bool(isread ? mz_zip_reader_end(zip)
                           : mz_zip_writer_end(zip));
-        if (f) fclose(f);
+        if (f && fclose(f) != 0) {
+            ret = false;
+        }
     }
     return ret;
 }

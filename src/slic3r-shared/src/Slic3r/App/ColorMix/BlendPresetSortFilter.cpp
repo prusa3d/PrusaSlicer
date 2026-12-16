@@ -43,7 +43,7 @@ BlendPresetSortFilter::BlendPresetSortFilter(FnExtruderEnabled is_extruder_enabl
     m_is_extruder_enabled(std::move(is_extruder_enabled))
 {
     this->set_filter_fn(
-        [this](const BlendTileData& tile) -> bool
+        [this](const BlendTileData& tile, size_t) -> bool
         { return std::ranges::all_of(tile.preset.extruder_ids_1based, m_is_extruder_enabled); }
     );
     this->set_group_by_fn(

@@ -1,6 +1,7 @@
 #include "Slic3r/App/Lua/PluginBundle.hpp"
 #include "Slic3r/Biz/Crypto//Checksum.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 
 #include <Slic3r/Assert.hpp>
 #include <Slic3r/Log.hpp>
@@ -134,7 +135,7 @@ return tl::unexpected{err.value()}; \
 #define SAFE_GET_OPT(field) SAFE_GET_(field, false)
 
         SAFE_GET(id)
-        if (!is_safe_path_component(meta.id)) {
+        if (!Biz::Utils::is_safe_path_component(meta.id)) {
             return tl::unexpected{fmt::format("Field 'id' is not a valid bundle id: \"{}\"", meta.id)};
         }
         SAFE_GET(name)

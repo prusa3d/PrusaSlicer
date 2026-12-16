@@ -9,7 +9,7 @@
 
 #include "Slic3r/App/Render/ImguiIconHelper.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App {
 
@@ -191,6 +191,22 @@ std::string MenuBuilder::item_name_translated(UniversalMenuItemName menu_item_na
                     return Biz::_u8L("To objects");
                 case MenuItemName::SplitObjectToVolumes:
                     return Biz::_u8L("To parts");
+                case MenuItemName::MirrorObject:
+                case MenuItemName::MirrorMultiObjects:
+                case MenuItemName::MirrorVolume:
+                    return Biz::_u8L("Mirror");
+                case MenuItemName::MirrorObjectX:
+                case MenuItemName::MirrorMultiObjectsX:
+                case MenuItemName::MirrorVolumeX:
+                    return Biz::_u8L("Along X axis");
+                case MenuItemName::MirrorObjectY:
+                case MenuItemName::MirrorMultiObjectsY:
+                case MenuItemName::MirrorVolumeY:
+                    return Biz::_u8L("Along Y axis");
+                case MenuItemName::MirrorObjectZ:
+                case MenuItemName::MirrorMultiObjectsZ:
+                case MenuItemName::MirrorVolumeZ:
+                    return Biz::_u8L("Along Z axis");
                 case MenuItemName::ScaleToPrintVolume:
                     return Biz::_u8L("Scale to print volume");
                 case MenuItemName::FixMultiObjectWithRepairAlgorithm:
@@ -322,6 +338,18 @@ Render::Icon MenuBuilder::item_icon(UniversalMenuItemName menu_item_name)
         return Render::Icon::Shapes;
     case MenuItemName::RecentProjects:
         return Render::Icon::RecentProjects;
+    case MenuItemName::MirrorObjectX:
+    case MenuItemName::MirrorMultiObjectsX:
+    case MenuItemName::MirrorVolumeX:
+        return Render::Icon::MirrorX;
+    case MenuItemName::MirrorObjectY:
+    case MenuItemName::MirrorMultiObjectsY:
+    case MenuItemName::MirrorVolumeY:
+        return Render::Icon::MirrorY;
+    case MenuItemName::MirrorObjectZ:
+    case MenuItemName::MirrorMultiObjectsZ:
+    case MenuItemName::MirrorVolumeZ:
+        return Render::Icon::MirrorZ;
     case MenuItemName::AddVolume:
         return Render::Icon::AddVolume;
     case MenuItemName::SolidPartVolume:

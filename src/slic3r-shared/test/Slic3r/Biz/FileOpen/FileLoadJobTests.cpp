@@ -1,10 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "Slic3r/App/Plater/MeshErrorsNotification.hpp"
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
+#include "Slic3r/App/PopNotification/PopNotificationCenter.hpp"
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/AppInstance/AppInstanceMessageHandlerFactory.hpp"
+#include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/IMessageDialogProvider.hpp"
@@ -59,6 +62,27 @@ std::string make_small_stl_bytes()
            "endfacet\n"
            "facet normal 0.577 0.577 0.577\n"
            " outer loop\n  vertex 2 0 0\n  vertex 0 2 0\n  vertex 0 0 2\n endloop\n"
+           "endfacet\n"
+           "endsolid tetra\n";
+}
+
+/**
+ * @brief Tetrahedron with one facet reversed, the facet is fixed while loading.
+ */
+std::string make_reversed_facet_stl_bytes()
+{
+    return "solid tetra\n"
+           "facet normal 0 0 -1\n"
+           " outer loop\n  vertex 0 0 0\n  vertex 0 10 0\n  vertex 10 0 0\n endloop\n"
+           "endfacet\n"
+           "facet normal 0 -1 0\n"
+           " outer loop\n  vertex 0 0 0\n  vertex 10 0 0\n  vertex 0 0 10\n endloop\n"
+           "endfacet\n"
+           "facet normal -1 0 0\n"
+           " outer loop\n  vertex 0 0 0\n  vertex 0 0 10\n  vertex 0 10 0\n endloop\n"
+           "endfacet\n"
+           "facet normal 0.577 0.577 0.577\n"
+           " outer loop\n  vertex 0 10 0\n  vertex 10 0 0\n  vertex 0 0 10\n endloop\n"
            "endfacet\n"
            "endsolid tetra\n";
 }
@@ -124,6 +148,41 @@ struct CancellingDialogProvider : Slic3r::Biz::IMessageDialogProvider
     {
         cancel_loading();
         return std::nullopt;
+    }
+};
+
+/**
+ * @brief Records the items reported as imported from files.
+ */
+struct ImportListener : Slic3r::Biz::IProjectsChangedListener
+{
+    Slic3r::Domain::ElementRefs instances;
+    Slic3r::Domain::ElementRefs volumes;
+
+    void on_models_imported(Slic3r::Domain::SelectionId, const Slic3r::Domain::ElementRefs& imported)
+        override
+    {
+        instances.insert(instances.end(), imported.begin(), imported.end());
+    }
+
+    void on_volumes_imported(Slic3r::Domain::SelectionId, const Slic3r::Domain::ElementRefs& imported)
+        override
+    {
+        volumes.insert(volumes.end(), imported.begin(), imported.end());
+    }
+};
+
+/**
+ * @brief Answers yes to the plain yes/no questions, like "Multi-part object detected".
+ */
+struct AcceptingDialogProvider : CancellingDialogProvider
+{
+    using CancellingDialogProvider::CancellingDialogProvider;
+
+    void
+    show_yesno_dialog(const std::string&, const std::string&, const YesNoCallback& answer) override
+    {
+        answer(true);
     }
 };
 
@@ -262,7 +321,103 @@ struct FileLoadJobFixture
     }
 };
 
+/**
+ * @brief File loading with the mesh errors notifications shown as in the application.
+ */
+struct MeshErrorsImportFixture : FileLoadJobFixture
+{
+    using PopNotificationData = Slic3r::App::PopNotification::PopNotificationData;
+
+    Slic3r::App::PopNotification::PopNotificationCenter notification_center{*project_interactor};
+    Slic3r::App::Plater::MeshErrorsNotification notification{
+        *project_interactor,
+        notification_center
+    };
+
+    ~MeshErrorsImportFixture()
+    {
+        // The notification center has to outlive the callbacks flushed by the dispatcher.
+        dispatcher.close();
+    }
+
+    std::vector<const PopNotificationData*> auto_repaired_notifications()
+    {
+        std::vector<const PopNotificationData*> result;
+        auto& list = notification_center.observable_list();
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (list.at(i).type
+                == Slic3r::App::PopNotification::PopNotificationType::MeshErrorsAutoRepaired) {
+                result.push_back(&list.at(i));
+            }
+        }
+        return result;
+    }
+
+    static std::string text(const PopNotificationData& data)
+    {
+        return std::get<Slic3r::App::PopNotification::PopNotificationLayoutHeaderText>(data.layout)
+            .text;
+    }
+};
+
 } // namespace
+
+TEST_CASE_METHOD(
+    MeshErrorsImportFixture,
+    "Imported auto-repaired meshes are announced",
+    "[FileOpen][FileLoadJob][MeshErrors]"
+)
+{
+    using namespace Slic3r::App::PopNotification;
+
+    SECTION("A model without mesh errors is not announced")
+    {
+        opener().open({stl_file("part.stl")});
+        REQUIRE(wait_until([&] { return selected_objects().size() == 1; }));
+        CHECK(auto_repaired_notifications().empty());
+    }
+
+    SECTION("A model repaired while loading is announced by its name")
+    {
+        opener().open({stl_file("reversed.stl", make_reversed_facet_stl_bytes())});
+        REQUIRE(wait_until([&] { return selected_objects().size() == 1; }));
+        const Slic3r::Domain::ModelObject& object{*selected_objects().front()};
+        const Slic3r::Domain::TriangleMeshStats& stats{object.volumes.front()->mesh().stats()};
+        REQUIRE(stats.manifold());
+        REQUIRE(stats.repaired());
+
+        const auto shown = auto_repaired_notifications();
+        REQUIRE(shown.size() == 1);
+        CHECK(text(*shown.front()) == object.name);
+        CHECK(shown.front()->level == PopNotificationLevel::Regular);
+        // The notification closes itself.
+        CHECK(Slic3r::Biz::Platform::PlatformServices::instance().timer_queue().is_timer_running(
+            shown.front()->timer_id
+        ));
+        CHECK(shown.front()->project_id == project_interactor->selected_project_id());
+    }
+
+    SECTION("A part repaired while loading is announced by its name")
+    {
+        opener().open({stl_file("part.stl")});
+        REQUIRE(wait_until([&] { return selected_objects().size() == 1; }));
+        select_the_object();
+
+        std::optional<FileLoadResult> result;
+        project_interactor->load_volumes_to_selected_object(
+            {stl_file("reversed.stl", make_reversed_facet_stl_bytes())},
+            Slic3r::Domain::ModelVolumeType::MODEL_PART,
+            [&](FileLoadResult r) { result = r; }
+        );
+        REQUIRE(wait_until([&] { return result.has_value(); }));
+        const Slic3r::Domain::ModelObject& object{*selected_objects().front()};
+        REQUIRE(object.volumes.size() == 2);
+
+        const auto shown = auto_repaired_notifications();
+        REQUIRE(shown.size() == 1);
+        CHECK(text(*shown.front()) == object.volumes.back()->name);
+    }
+}
 
 TEST_CASE_METHOD(FileLoadJobFixture, "Cancelled model loading reports Cancelled and adds nothing", "[FileOpen][FileLoadJob]")
 {
@@ -316,6 +471,36 @@ TEST_CASE_METHOD(FileLoadJobFixture, "Loaded volumes are added into the selected
     CHECK(selected_objects().front()->volumes.size() == 2);
 }
 
+TEST_CASE_METHOD(FileLoadJobFixture, "Imported objects and volumes are reported", "[FileOpen][FileLoadJob]")
+{
+    ImportListener imports;
+    project_interactor->add_listener<Slic3r::Biz::IProjectsChangedListener>(&imports);
+
+    opener().open({stl_file("part.stl")});
+    REQUIRE(wait_until([&] { return selected_objects().size() == 1; }));
+    const Slic3r::Domain::ModelObject& object{*selected_objects().front()};
+    REQUIRE(imports.instances.size() == 1);
+    CHECK(imports.instances.front().object_id == object.id().id);
+    CHECK(imports.instances.front().instance_id == object.instances.front()->id().id);
+    CHECK(imports.volumes.empty());
+
+    select_the_object();
+    std::optional<FileLoadResult> result;
+    project_interactor->load_volumes_to_selected_object(
+        {stl_file("modifier.stl")},
+        Slic3r::Domain::ModelVolumeType::PARAMETER_MODIFIER,
+        [&](FileLoadResult r) { result = r; }
+    );
+    REQUIRE(wait_until([&] { return result.has_value(); }));
+    REQUIRE(object.volumes.size() == 2);
+    REQUIRE(imports.volumes.size() == 1);
+    CHECK(imports.volumes.front().object_id == object.id().id);
+    CHECK(imports.volumes.front().volume_id == object.volumes.back()->id().id);
+    CHECK(imports.instances.size() == 1);
+
+    project_interactor->remove_listener<Slic3r::Biz::IProjectsChangedListener>(&imports);
+}
+
 TEST_CASE_METHOD(FileLoadJobFixture, "Loaded volumes are dropped when the selection changed during the loading", "[FileOpen][FileLoadJob]")
 {
     opener().open({stl_file("part.stl")});
@@ -335,6 +520,32 @@ TEST_CASE_METHOD(FileLoadJobFixture, "Loaded volumes are dropped when the select
     CHECK(*result == FileLoadResult::Failed);
     REQUIRE(selected_objects().size() == 1);
     CHECK(selected_objects().front()->volumes.size() == 1);
+}
+
+TEST_CASE_METHOD(
+    FileLoadJobFixture,
+    "Parts of a multi-part object keep the default extruder",
+    "[FileOpen][FileLoadJob]"
+)
+{
+    AcceptingDialogProvider dialogs{jobs};
+    const std::vector<Slic3r::Biz::FileLoadingLogic::ImportedFileData> data =
+        Slic3r::Biz::FileLoadingLogic::read_files_for_import(
+            {stl_file("a.stl"), stl_file("b.stl"), stl_file("c.stl")},
+            5,
+            &dialogs,
+            nullptr
+        );
+
+    REQUIRE(data.size() == 1);
+    REQUIRE(data.front().model.has_value());
+    REQUIRE(data.front().model->objects.size() == 1);
+
+    const Slic3r::Domain::ModelObject& object = *data.front().model->objects.front();
+    REQUIRE(object.volumes.size() == 3);
+    for (const Slic3r::Domain::ModelVolume* volume : object.volumes) {
+        CHECK_FALSE(volume->volume_settings.overrides.get("extruder").has_value());
+    }
 }
 
 TEST_CASE_METHOD(FileLoadJobFixture, "Model loading which adds nothing reports Failed", "[FileOpen][FileLoadJob]")

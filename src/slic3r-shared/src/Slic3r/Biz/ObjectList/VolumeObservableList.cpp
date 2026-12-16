@@ -1,6 +1,7 @@
 #include "Slic3r/Biz/ObjectList/VolumeObservableList.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
+#include "Slic3r/Biz/Scene/MeshErrors.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 
 #include "Slic3r/Domain/ModelObject.hpp"
@@ -66,7 +67,8 @@ void VolumeObservableList::update_data()
                 volume->is_svg(),
                 selected,
                 m_config_container_id,
-                m_bed_id
+                m_bed_id,
+                Scene::has_remaining_mesh_errors(*volume)
             );
         }
     }
@@ -91,6 +93,15 @@ void VolumeObservableList::refresh_name(size_t volume_id)
     const IndexRange index_range(std::distance(m_items.begin(), it));
     this->invoke_listeners<IListObserver<Volume>>(
         [index_range](auto* l) { l->on_updated(index_range); }
+    );
+}
+
+bool VolumeObservableList::has_remaining_mesh_errors() const
+{
+    return std::any_of(
+        m_items.begin(),
+        m_items.end(),
+        [](const Volume& volume) { return volume.has_remaining_mesh_errors; }
     );
 }
 

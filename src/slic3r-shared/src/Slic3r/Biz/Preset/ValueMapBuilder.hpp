@@ -143,6 +143,17 @@ void append_values(
 
 void append_printer_values(Expr::ValueMap& values, const Domain::Preset::HwPrinterConfig& printer);
 
+/// Appends the `feeder.*` values of the printer's feeder. A printer without a feeder gets the
+/// values that stand for "no feeder". Part of append_printer_values().
+void append_feeder_values(Expr::ValueMap& values, const Domain::Preset::HwPrinterConfig& printer);
+
+/// The list `tool`: one element per tool of the printer, in tool order, with the `tool.*` values
+/// of that tool.
+std::vector<Expr::ValueMap> tool_value_list(const Domain::Preset::HwPrinterConfig& printer);
+
+/// The list `feeder`: exactly one element, holding the values of append_feeder_values().
+std::vector<Expr::ValueMap> feeder_value_list(const Domain::Preset::HwPrinterConfig& printer);
+
 void append_printer_preset_feature_values(
     Expr::ValueMap& values,
     const Domain::Preset::FeatureValueMap& features,

@@ -1,8 +1,7 @@
 #pragma once
 
-#include <Slic3r/Domain/Color.hpp>
-
-#include "Slic3r/App/ThemeTypes.hpp"
+#include "Slic3r/App/Yoga/AbstractTheme.hpp"
+#include "Slic3r/Domain/Color.hpp"
 
 #include <imgui.h>
 
@@ -11,7 +10,7 @@
 
 namespace Slic3r::App {
 
-class Theme
+class Theme : public Platform::AbstractTheme
 {
 public:
     enum class Style
@@ -25,15 +24,15 @@ public:
     const Domain::ColorRGBA& color(
         Platform::Color color_id,
         Platform::ColorGroup group_id = Platform::ColorGroup::Default
-    ) const;
+    ) const override;
     const ImColor& color_imgui(
         Platform::Color color_id,
         Platform::ColorGroup group_id = Platform::ColorGroup::Default
-    ) const;
+    ) const override;
 
     void initialize_imgui_style();
 
-    float transparent_window_alpha() const;
+    float transparent_window_alpha() const override;
     void set_transparent_window_alpha(float alpha);
 
 private:

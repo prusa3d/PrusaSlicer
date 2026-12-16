@@ -1,13 +1,15 @@
-#version 100
+#version 300 es
 
 precision highp float;
 
 uniform sampler2D Texture;
 
-varying vec2 Frag_UV;
-varying vec4 Frag_Color;
+in vec2 Frag_UV;
+in vec4 Frag_Color;
+
+out vec4 out_color;
 
 void main()
 {
-    gl_FragColor = Frag_Color * texture2D(Texture, Frag_UV.st);
+    out_color = Frag_Color * texture(Texture, Frag_UV.st);
 }

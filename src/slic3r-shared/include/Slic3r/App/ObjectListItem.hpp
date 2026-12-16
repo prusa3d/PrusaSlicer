@@ -14,7 +14,7 @@
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 
 #include "Slic3r/App/Plater/BedThumbnailTexture.hpp"
-#include "Yoga/ScrollArea.hpp"
+#include "Slic3r/App/Yoga/ScrollArea.hpp"
 
 namespace Slic3r::Domain {
 class ConfigContainer;

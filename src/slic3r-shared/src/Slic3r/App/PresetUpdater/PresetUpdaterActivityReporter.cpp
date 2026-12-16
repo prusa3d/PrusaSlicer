@@ -3,7 +3,7 @@
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/PopNotification/PopNotificationCenter.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterInteractor.hpp"
 
 #include <fmt/format.h>

@@ -9,6 +9,7 @@
 #include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/App/RenderModuleBase.hpp"
+#include "Slic3r/App/Scene/IViewControl.hpp"
 #include "Slic3r/App/Platform/CommandExecutionNotifier.hpp"
 #include "Slic3r/Biz/Emboss/IFontManager.hpp"
 #include "Slic3r/App/Yoga/Item.hpp"
@@ -39,7 +40,9 @@ class PreferencesDialog;
 class ToolBarButton;
 class ToolBarSwitchButton;
 class CrashedProjectsDialog;
+class AboutDialog;
 class LoadingProgressDialog;
+class ExtruderListDialog;
 class ProjectSaver;
 class PresetUpdaterDialog;
 class MsgBoxHandler;
@@ -77,6 +80,7 @@ class CutGizmo;
 class VariableLayerHeightGizmo;
 class HeightRangeGizmo;
 class ArrangeGizmo;
+class MeshErrorsNotification;
 class PlaterScenePresenter;
 class PlaterRenderLayout;
 class SidebarPlaterActionButtons;
@@ -92,7 +96,8 @@ class PlaterRenderModule final :
     public Biz::ISelectedProjectChangedListener,
     public Biz::Preset::IPresetChangedListener,
     public Scene::ISharedModelGeometryProvider,
-    public IShowContextMenuListener
+    public IShowContextMenuListener,
+    public Scene::IViewControl
 {
 public:
     PlaterRenderModule(
@@ -153,6 +158,14 @@ public:
 
     Lua::PluginSystem& plugin_system();
 
+    /**
+     * @name Implementation of Scene::IViewControl public interface
+     * @{
+     */
+    std::optional<Scene::ViewCamera> view_camera() override;
+    tl::expected<Domain::Image, std::string> render_view_image(int longer_edge) override;
+    /**@}*/
+
 protected:
     void on_init(
         Render::Device& device,
@@ -175,6 +188,10 @@ protected:
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
         Biz::Preset::PresetItemType type
+    ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
     ) override;
 
 private:
@@ -227,7 +244,9 @@ private:
     Yoga::Passthrough<PresetUpdaterDialog> m_preset_updater_dialog;
     Yoga::Passthrough<WelcomeDialog> m_welcome_dialog;
     Yoga::Passthrough<CrashedProjectsDialog> m_crashed_projects_dialog;
+    Yoga::Passthrough<AboutDialog> m_about_dialog;
     Yoga::Passthrough<LoadingProgressDialog> m_loading_progress_dialog;
+    Yoga::Passthrough<ExtruderListDialog> m_extruder_list_dialog;
 
     ToolBarButton* m_toolbar_add                     = nullptr;
     ToolBarButton* m_toolbar_delete                  = nullptr;
@@ -271,6 +290,8 @@ private:
     CutGizmo* m_cut_gizmo                                       = nullptr;
     VariableLayerHeightGizmo* m_variable_layer_height_gizmo     = nullptr;
     HeightRangeGizmo* m_height_range_gizmo                      = nullptr;
+
+    std::unique_ptr<MeshErrorsNotification> m_mesh_errors_notification;
 
     std::shared_ptr<ThumbnailStore> m_thumbnail_store;
     std::shared_ptr<ThumbnailStoreUpdater> m_thumbnail_store_updater;

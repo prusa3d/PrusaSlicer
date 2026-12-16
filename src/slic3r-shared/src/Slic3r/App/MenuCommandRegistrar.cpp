@@ -27,7 +27,7 @@
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 #include "Slic3r/Biz/Scene/Selection.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Format/3mf.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
@@ -601,6 +601,23 @@ void MenuCommandRegistrar::register_object_menu_commands()
             }
         )
         .pop_path_level()
+        .push_path_level(MenuItemName::MirrorObject)
+        .append_item(
+            MenuItemName::MirrorObjectX,
+            CommandName::MirrorX,
+            [this]() { mirror_selection(Domain::Axis::X); }
+        )
+        .append_item(
+            MenuItemName::MirrorObjectY,
+            CommandName::MirrorY,
+            [this]() { mirror_selection(Domain::Axis::Y); }
+        )
+        .append_item(
+            MenuItemName::MirrorObjectZ,
+            CommandName::MirrorZ,
+            [this]() { mirror_selection(Domain::Axis::Z); }
+        )
+        .pop_path_level()
         .append_item(
             MenuItemName::ScaleToPrintVolume,
             "scale-to-print-volume",
@@ -1079,6 +1096,11 @@ void MenuCommandRegistrar::register_volume_menu_commands()
         .append_item_from_command(MenuItemName::ReloadVolume, CommandName::ReloadFromDisk)
         .append_separator()
         .append_item_from_command(MenuItemName::SplitVolume, CommandName::SplitToVolumes)
+        .push_path_level(MenuItemName::MirrorVolume)
+        .append_item_from_command(MenuItemName::MirrorVolumeX, CommandName::MirrorX)
+        .append_item_from_command(MenuItemName::MirrorVolumeY, CommandName::MirrorY)
+        .append_item_from_command(MenuItemName::MirrorVolumeZ, CommandName::MirrorZ)
+        .pop_path_level()
 #if SLIC3R_ENABLE_WIN10_MESH_REPAIR
         .append_item_from_command(
             MenuItemName::FixVolumeWithRepairAlgorithm,
@@ -1128,15 +1150,39 @@ void MenuCommandRegistrar::register_multi_object_menu_commands()
                 }
             }
         )
+        .push_path_level(MenuItemName::MirrorMultiObjects)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsX, CommandName::MirrorX)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsY, CommandName::MirrorY)
+        .append_item_from_command(MenuItemName::MirrorMultiObjectsZ, CommandName::MirrorZ)
+        .pop_path_level()
         .append_separator()
         .append_item_from_command(MenuItemName::PrintableMultiObjects, CommandName::SetAsPrintable);
+}
+
+void MenuCommandRegistrar::mirror_selection(const Domain::Axis axis)
+{
+    Biz::Scene::SceneInteractor& scene_interactor{m_project_interactor.scene_interactor()};
+    const std::optional<Biz::Scene::SelectionExtents> selection_bounding_box{
+        scene_interactor.selection_bounding_box()
+    };
+    if (!selection_bounding_box) {
+        return;
+    }
+    const bool was_floating{selection_bounding_box->is_floating()};
+    scene_interactor.mirror_selection(axis);
+    if (!was_floating) {
+        Domain::SquareMatrix4d relative_transform_world{Domain::SquareMatrix4d::Identity()};
+        relative_transform_world.col(3).z() = -scene_interactor.selection_bounding_box()->min_z();
+        scene_interactor.transform_selection(relative_transform_world);
+    }
+    m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::Mirror);
 }
 
 boost::filesystem::path MenuCommandRegistrar::default_dialog_folder() const
 {
     return m_project_interactor.project_dir(
         m_project_interactor.selected_project_id(),
-        AppServices::instance().app_config().get<std::string>("last_used_directory")
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
     );
 }
 
@@ -1183,7 +1229,7 @@ void MenuCommandRegistrar::install_plugin(Lua::PluginSystem& plugin_system)
         _u8L("Install plugin"),
         m_project_interactor.project_dir(
             m_project_interactor.selected_project_id(),
-            AppServices::instance().app_config().get<std::string>("last_used_directory")
+            AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
         ),
         "",
         Wildcards::generate_wildcards(Wildcards::TypeFlag::Zip),
@@ -1962,18 +2008,23 @@ void MenuCommandRegistrar::register_main_menu_help_commands()
                 }
             )
         )
-#ifdef SHOW_NOT_IMPLEMENTED_ITEMS
+#ifdef USE_NATIVE_MENU
+        // Menu -> About
+        // The native menu bar shows the item in the application menu, as it does with
+        // Menu -> Preferences, so the item is not a part of its Help menu.
+        .register_menu_item(
+            {MenuItemName::MainMenu, MenuItemName::About},
+#else
         // Menu -> Help -> About
         .register_menu_item(
             {MenuItemName::MainMenu, MenuItemName::Help, MenuItemName::About},
+#endif
             std::make_unique<UIItemCommand>(
                 CommandName::About,
-                [this]()
-                {
-                    // TODO: Implement about functionality
-                }
+                [this]() { m_navigator.set_modal_dialog(ModalDialog::About); }
             )
         )
+#ifdef SHOW_NOT_IMPLEMENTED_ITEMS
         // Menu -> Help -> Tip Of The Day
         .register_menu_item(
             {MenuItemName::MainMenu, MenuItemName::Help, MenuItemName::TipOfTheDay},

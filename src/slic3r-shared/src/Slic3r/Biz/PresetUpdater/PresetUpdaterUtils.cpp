@@ -4,6 +4,7 @@
 #include "PresetUpdaterProcessStatus.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterReconfigurationList.hpp"
 #include "Slic3r/Biz/Utils/CopyFile.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigLoader.hpp"
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterRepository.hpp"
@@ -21,6 +22,7 @@
 #include <boost/nowide/cstdio.hpp>
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cstddef>
 #include <type_traits>
 #include <vector>
@@ -29,9 +31,80 @@ namespace fs = boost::filesystem;
 
 namespace Slic3r::Biz::PresetUpdater {
 
+void require_safe_path_component(std::string_view name, std::string_view reason)
+{
+    if (!Utils::is_safe_path_component(name)) {
+        throw Slic3r::InvalidArgument(
+            fmt::format(R"("{}" cannot be used as a directory or file name. {})", name, reason)
+        );
+    }
+}
+
+boost::filesystem::path local_repositories_root()
+{
+    return fs::path(data_dir()) / "local_repositories";
+}
+
+boost::filesystem::path local_repository_dir(const std::string& uuid)
+{
+    require_safe_path_component(
+        uuid,
+        "The directory of a local repository is deleted with the repository, so its name must"
+        " not be able to address anything else."
+    );
+    return local_repositories_root() / uuid;
+}
+
+boost::filesystem::path update_sync_root()
+{
+    return fs::path(data_dir()) / "update_sync";
+}
+
+boost::filesystem::path update_sync_repo_path(const std::string& repo_id)
+{
+    require_safe_path_component(
+        repo_id,
+        "This directory is removed when its source is switched off, so the id must not be able"
+        " to address anything else."
+    );
+    return update_sync_root() / repo_id;
+}
+
+boost::filesystem::path update_sync_index_path(
+    const std::string& repo_id,
+    const std::string& vendor_id
+)
+{
+    require_safe_path_component(
+        vendor_id,
+        "The index is written and removed under this name, so it must stay inside the directory"
+        " of its source."
+    );
+    return update_sync_repo_path(repo_id) / (vendor_id + ".idx");
+}
+
+boost::filesystem::path resources_repo_path(const std::string& repo_id)
+{
+    require_safe_path_component(
+        repo_id,
+        "Only what the installation ships for this source may be read through this path."
+    );
+    return fs::path(Slic3r::resources_dir()) / "presets" / repo_id;
+}
+
 boost::filesystem::path local_presets_path()
 {
     return fs::path(data_dir()) / "presets" / "local";
+}
+
+boost::filesystem::path local_repo_path(const std::string& repo_id)
+{
+    require_safe_path_component(
+        repo_id,
+        "Presets are installed and removed below this directory, so the id must not be able to"
+        " address anything else."
+    );
+    return local_presets_path() / repo_id;
 }
 
 boost::filesystem::path local_vendor_path(
@@ -40,7 +113,12 @@ boost::filesystem::path local_vendor_path(
     const std::string& suffix
 )
 {
-    return local_presets_path() / repo_id / (vendor_id + suffix);
+    require_safe_path_component(
+        vendor_id,
+        "The vendor directory is wiped on removal, so its name must stay inside the directory"
+        " of its source."
+    );
+    return local_repo_path(repo_id) / (vendor_id + suffix);
 }
 
 FileOpResult safe_move(const boost::filesystem::path& source, const boost::filesystem::path& target)
@@ -118,6 +196,12 @@ std::vector<PresetUpdaterIndex> load_vendors_db(const fs::path& archive_path)
     }
     for (auto& dir_entry : fs::directory_iterator(archive_path, ec)) {
         if (is_idx_file(dir_entry)) {
+            if (!Utils::is_safe_path_component(dir_entry.path().stem().string())) {
+                SPDLOG_WARN(
+                    "Index {} is not named after a vendor. Skipping.", dir_entry.path().string()
+                );
+                continue;
+            }
             PresetUpdaterIndex idx;
             try {
                 idx.load(dir_entry.path());
@@ -186,6 +270,17 @@ std::map<std::string, std::string> read_version_manifest(
         {
             std::string filename    = item.at("filename").get<std::string>();
             std::string filehash    = item.at("filehash").get<std::string>();
+            if (!stays_inside_destination(fs::path(filename))) {
+                std::string msg = fmt::format(
+                    "Failed to read version manifest {}. It names {}, which is outside the"
+                    " vendor directory.",
+                    path.string(),
+                    filename
+                );
+                SPDLOG_ERROR(msg);
+                process_status->set_warning(msg, PresetUpdaterReason::DataCorrupted);
+                return {};
+            }
             manifest_data[filename] = filehash;
         } else {
             std::string msg = fmt::format(
@@ -255,6 +350,30 @@ bool whole_repository_failed(
     return process_status->has_vendor_warning(repo_id, {});
 }
 
+bool vendor_data_matches_directory(
+    const Domain::Preset::VendorData& vendor_data,
+    const std::string& repo_id,
+    const std::string& vendor_directory,
+    const fs::path& vendor_yaml_path,
+    PresetUpdaterProcessStatus* process_status
+)
+{
+    if (vendor_data.info.id == vendor_directory) {
+        return true;
+    }
+    process_status->set_warning_target(repo_id, vendor_directory);
+    process_status->set_warning(
+        fmt::format(
+            "Vendor file {} declares the id \"{}\", not the \"{}\" it is installed as.",
+            vendor_yaml_path.string(),
+            vendor_data.info.id,
+            vendor_directory
+        )
+    , PresetUpdaterReason::DataInconsistent);
+    process_status->clear_warning_target();
+    return false;
+}
+
 void collect_vendor_without_staged_index(
     const fs::path& installed_repo_dir,
     const std::string& repo_id,
@@ -283,6 +402,12 @@ void collect_vendor_without_staged_index(
             )
         , PresetUpdaterReason::DataInconsistent);
         process_status->clear_warning_target();
+        return;
+    }
+    if (!vendor_data_matches_directory(
+            vendor_data, repo_id, index.vendor(), installed_vendor_yaml_path, process_status
+        ))
+    {
         return;
     }
 
@@ -452,6 +577,12 @@ PresetUpdaterReconfigurationList check_forced_reconfigurations(
                 process_status->clear_warning_target();
                 continue;
             }
+            if (!vendor_data_matches_directory(
+                    vendor_data, repo_id, index.vendor(), installed_vendor_yaml_path, process_status
+                ))
+            {
+                continue;
+            }
             Semver current_version = Semver(vendor_data.info.version);
 
             // Recommended version of vendor
@@ -552,7 +683,7 @@ PresetUpdaterReconfigurationList check_reconfigurations(
     // SPDLOG_INFO(__FUNCTION__);
     PresetUpdaterReconfigurationList results;
     const fs::path profile_local_path = local_presets_path();
-    const fs::path update_sync_path   = fs::path(data_dir()) / "update_sync";
+    const fs::path update_sync_path   = update_sync_root();
     boost::system::error_code ec;
 
     if (!fs::exists(profile_local_path, ec) || ec) {
@@ -604,17 +735,17 @@ PresetUpdaterReconfigurationList check_reconfigurations(
             // then check installed bundles version and decide if and what type of reconfiguration
 
             // Compare update_sync index and index
-            const fs::path update_sync_index_path = update_sync_path
+            const fs::path staged_index_path = update_sync_path
                 / archive_dir.path().filename()
                 / index.path().filename();
             PresetUpdaterIndex update_sync_index;
-            if (fs::exists(update_sync_index_path, ec) && !ec) {
+            if (fs::exists(staged_index_path, ec) && !ec) {
                 try {
-                    update_sync_index.load(update_sync_index_path);
+                    update_sync_index.load(staged_index_path);
                 } catch (const std::runtime_error&) {
                     process_status->set_warning_target(repo_id, index.vendor());
                     process_status->set_warning(
-                        "Failed to load index " + update_sync_index_path.string()
+                        "Failed to load index " + staged_index_path.string()
                     , PresetUpdaterReason::IndexUnreadable);
                     process_status->clear_warning_target();
                     continue;
@@ -647,6 +778,12 @@ PresetUpdaterReconfigurationList check_reconfigurations(
                     )
                 , PresetUpdaterReason::DataInconsistent);
                 process_status->clear_warning_target();
+                continue;
+            }
+            if (!vendor_data_matches_directory(
+                    vendor_data, repo_id, index.vendor(), installed_vendor_yaml_path, process_status
+                ))
+            {
                 continue;
             }
             Semver current_version = Semver(vendor_data.info.version);
@@ -777,9 +914,9 @@ PresetUpdaterReconfigurationList check_reconfigurations(
             return {};
         }
         const std::string repo_id = repository->descriptor().id;
-        const fs::path archive_dir_path = profile_local_path / repo_id;
-        const fs::path update_sync_repo_path = update_sync_path / repo_id;
-        if (!fs::exists(update_sync_repo_path, ec)) {
+        const fs::path archive_dir_path = local_repo_path(repo_id);
+        const fs::path staged_repo_path = update_sync_repo_path(repo_id);
+        if (!fs::exists(staged_repo_path, ec)) {
             continue;
         }
 
@@ -800,7 +937,7 @@ PresetUpdaterReconfigurationList check_reconfigurations(
         // load staged index_db
         std::vector<PresetUpdaterIndex> update_sync_index_db;
         try {
-            update_sync_index_db = load_vendors_db(update_sync_repo_path);
+            update_sync_index_db = load_vendors_db(staged_repo_path);
         } catch (const std::exception& e) {
             std::string msg = fmt::format(
                 "Loading index db of {} from update_sync has failed {}",
@@ -942,7 +1079,7 @@ void clear_directory_contents(const fs::path& dir, PresetUpdaterProcessStatus* p
 
 void cleanup_update_sync(PresetUpdaterProcessStatus* process_status)
 {
-    clear_directory_contents(fs::path(data_dir()) / "update_sync", process_status);
+    clear_directory_contents(update_sync_root(), process_status);
     sweep_stale_staging();
 }
 } // namespace Slic3r::Biz::PresetUpdater

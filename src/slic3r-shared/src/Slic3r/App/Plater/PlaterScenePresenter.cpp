@@ -179,8 +179,9 @@ PlaterScenePresenter::PlaterScenePresenter(
 
     m_project_interactor.project_settings_interactor()
         .add_listener<Biz::IColorsChangedListener>(this);
-    m_project_interactor.virtual_extruder_interactor()
-        .add_listener<Biz::IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().add_listener<Biz::IVirtualExtrudersChangedListener>(
+        this
+    );
 
     auto& scene_interactor = m_project_interactor.scene_interactor();
     scene_interactor.add_listener<Biz::Scene::ISceneChangedListener>(this);
@@ -479,6 +480,16 @@ model_instance_to_config_container_map(const Project& project)
     return ret;
 }
 
+static std::optional<ColorRGBA> uniform_color(const Render::Material& material)
+{
+    const auto it = material.uniforms().find("uniform_color");
+    if (it == material.uniforms().end()) {
+        return std::nullopt;
+    }
+    const ColorRGBA* color = std::get_if<ColorRGBA>(&it->second);
+    return color ? std::optional<ColorRGBA>{*color} : std::nullopt;
+}
+
 static std::optional<ColorRGBA> select_color(
     bool is_model_part,
     bool is_selected,
@@ -717,6 +728,14 @@ void PlaterScenePresenter::update_volume_materials()
                     set_uniforms(print_volume, ov_mat);
                     n.set_material_override(ov_mat);
                 }
+
+                const std::optional<ColorRGBA> shown_color =
+                    color                  ? color :
+                    painted_palette_colors ? painted_palette_colors->front() :
+                                             uniform_color(mat);
+                if (shown_color) {
+                    update_open_edges_color(n, *shown_color);
+                }
             }
         },
         true
@@ -890,6 +909,22 @@ void PlaterScenePresenter::refresh_volume_nodes(SelectionId project_id, const El
     m_volume_materials_dirty = true;
     this->invoke_bed_visually_changed(project_id);
     this->clear_orphan_mm_painted_geometry(project_id);
+}
+
+void PlaterScenePresenter::update_mesh_errors_overlay(Domain::SelectionId project_id)
+{
+    // The scene events come for the selected project, its scene is the one to update.
+    if (project_id != m_selected_project_id || m_projects.count(project_id) == 0) {
+        return;
+    }
+    const bool lines_added =
+        project_context()
+            .mesh_errors_overlay()
+            .update_scene(m_device, m_workbench.project(project_id), scene());
+    if (lines_added) {
+        // The new lines get the color contrasting with their volumes.
+        m_volume_materials_dirty = true;
+    }
 }
 
 void
@@ -1330,6 +1365,7 @@ void PlaterScenePresenter::on_instance_added(Domain::SelectionId project_id, con
 
     invoke_bed_visually_changed(project_id);
     project_context().sinking_contours().update_scene(m_device, project, scn, instances);
+    update_mesh_errors_overlay(project_id);
 }
 
 void PlaterScenePresenter::on_instance_removed(Domain::SelectionId project_id, const Domain::ElementRefs& instances)
@@ -1344,6 +1380,7 @@ void PlaterScenePresenter::on_instance_removed(Domain::SelectionId project_id, c
     clear_orphan_volumes_from_managers(project_id);
     invoke_bed_visually_changed(project_id);
     project_context().sinking_contours().update_scene(m_device, m_workbench.project(project_id), scene(), instances);
+    update_mesh_errors_overlay(project_id);
 }
 
 void PlaterScenePresenter::on_instance_transformed(Domain::SelectionId project_id, const Domain::ElementRefs& elements,
@@ -1420,8 +1457,10 @@ void PlaterScenePresenter::on_volume_added(Domain::SelectionId project_id, const
         return true;
     });
 
+    m_volume_materials_dirty = true;
     invoke_bed_visually_changed(project_id);
     project_context().sinking_contours().update_scene(m_device, project, scn, volumes);
+    update_mesh_errors_overlay(project_id);
 }
 
 void PlaterScenePresenter::on_volume_removed(Domain::SelectionId project_id, const Domain::ElementRefs& volumes,
@@ -1441,6 +1480,7 @@ void PlaterScenePresenter::on_volume_removed(Domain::SelectionId project_id, con
     clear_orphan_volumes_from_managers(project_id);
     invoke_bed_visually_changed(project_id);
     project_context().sinking_contours().update_scene(m_device, m_workbench.project(project_id), scene(), volumes);
+    update_mesh_errors_overlay(project_id);
 }
 
 void PlaterScenePresenter::on_volume_transformed(Domain::SelectionId project_id, const Domain::ElementRefs& elements, Biz::Scene::TransformState state,
@@ -1503,6 +1543,7 @@ void PlaterScenePresenter::on_volume_facets_annotations_changed(
 void PlaterScenePresenter::on_model_reloaded(SelectionId project_id)
 {
     this->refresh_volume_nodes(project_id, nullptr);
+    update_mesh_errors_overlay(project_id);
 }
 
 void PlaterScenePresenter::on_bed_instance_updated(Domain::SelectionId project_id, const Domain::BedRefs& instances)

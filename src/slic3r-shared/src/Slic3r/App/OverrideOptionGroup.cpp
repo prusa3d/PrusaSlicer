@@ -1,7 +1,7 @@
 #include "Slic3r/App/OverrideOptionGroup.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
@@ -67,7 +67,7 @@ OverrideOptionGroup::OverrideOptionGroup(
 
     m_override_config_filter = std::make_shared<OverrideConfigFilter>();
     m_override_config_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         {
             return item.is_override()
                 && item.config_item->def().category == m_category

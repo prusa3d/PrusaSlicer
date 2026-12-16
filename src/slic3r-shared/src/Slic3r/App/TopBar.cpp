@@ -13,13 +13,14 @@
 #include "Slic3r/App/MenuManager.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/CommandBindingManager.hpp"
 #include "Slic3r/App/Platform/CommandName.hpp"
 #include "Slic3r/App/Lua/PluginSystem.hpp"
 #include "Slic3r/App/ProjectButton.hpp"
 #include "Slic3r/App/Navigator.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <imgui/imgui_internal.h>
 
@@ -359,7 +360,7 @@ void TopBar::add_show_ui_btn(Item* parent)
         parent->emplace_back<LayoutButton>("", Render::Icon::TobBarShowUI, _u8L("Hide sidebars"));
     m_show_ui_btn->set_object_name("HideSidebarsButton");
     m_show_ui_btn->set_checkable(true);
-    m_show_ui_btn->set_checked(AppServices::instance().app_config().get<bool>("hide_sidebars"));
+    m_show_ui_btn->set_checked(AppServices::instance().app_config_interactor().get<bool>("hide_sidebars"));
 
     m_show_ui_btn->callbacks().action = [this]()
     {
@@ -460,7 +461,7 @@ void TopBar::update_recent_projects()
     m_recent_projects_item->clear_submenu();
 
     const AppSettingsAdvanced::RecentProjects& recent_projects =
-        AppServices::instance().app_config().app_settings_advanced().recent_projects;
+        AppServices::instance().app_config_interactor().app_settings_advanced().recent_projects;
 
     for (const std::string& recent_project : recent_projects) {
         Yoga::MenuItem* recent_project_item =

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Slic3r/App/Plater/MMPaintedVolumeRendering.hpp"
+#include "Slic3r/App/Plater/MeshErrorsOverlay.hpp"
 #include "Slic3r/App/Plater/SinkingContours.hpp"
 #include "Slic3r/App/Render/GeometryManager.hpp"
 #include "Slic3r/App/Scene/ScenePresenterProjectContext.hpp"
@@ -20,6 +21,8 @@ public:
     SinkingContours& sinking_contours() { return m_sinking_contours; }
     const SinkingContours& sinking_contours() const { return m_sinking_contours; }
     void set_sinking_contours_highlight_enabled(bool enable) { m_sinking_contours.set_highlight_enabled(enable); }
+
+    MeshErrorsOverlay& mesh_errors_overlay() { return m_mesh_errors_overlay; }
 
     void set_selection_obb_node_as_dirty() { m_selection_obb_node.dirty = true; }
     void update_selection_obb_node(Render::Device& device, const Biz::ProjectInteractor& project_interactor);
@@ -49,6 +52,7 @@ public:
     }
 private:
     SinkingContours m_sinking_contours;
+    MeshErrorsOverlay m_mesh_errors_overlay;
     struct SelectionOBBNode
     {
         Scene::Node* main_node{ nullptr };

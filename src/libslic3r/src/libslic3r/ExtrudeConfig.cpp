@@ -37,7 +37,6 @@ ExtrudeConfig::ExtrudeConfig(const Domain::ConfigView& config) :
     retract_layer_change{config.get<std::vector<bool>>("retract_layer_change")},
     travel_acceleration{config.get<double>("travel_acceleration")},
     travel_short_distance_acceleration{config.get<double>("travel_short_distance_acceleration")},
-    max_volumetric_speed{config.get<std::vector<double>>("max_volumetric_speed")},
     filament_max_volumetric_speed{config.get<std::vector<double>>("filament_max_volumetric_speed")},
     filament_infill_max_crossing_speed{
         config.get<std::vector<double>>("filament_infill_max_crossing_speed")

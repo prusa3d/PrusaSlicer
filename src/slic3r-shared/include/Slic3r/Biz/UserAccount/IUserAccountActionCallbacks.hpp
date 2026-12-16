@@ -51,6 +51,11 @@ enum class PairingFailure
      * unreachable or failing). Signing in finishes in the background once it can.
      */
     AccountUnavailable,
+    /**
+     * @brief The credential was approved and is kept, but the server does not have the PrusaSlicer
+     * connector module installed. Signing in finishes in the background once it is installed.
+     */
+    ConnectorMissing,
 };
 
 /**

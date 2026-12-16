@@ -3,7 +3,10 @@
 #include "Slic3r/App/Browser/AbstractBrowserLogic.hpp"
 #include "Slic3r/App/Browser/AbstractConnectRequestHandler.hpp"
 #include "Slic3r/App/Browser/ConnectNavigationLock.hpp"
+#include "Slic3r/App/Browser/WebNotification.hpp"
+#include "Slic3r/Biz/Platform/JobManager/IJobManagerStatusChangedListener.hpp"
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,14 +24,23 @@ namespace Slic3r::App::Browser {
  * page the web view engine cannot run. BrowserLogicConnectPage shows Prusa Connect,
  * BrowserLogicConnectLocalPage a Prusa Connect Local server.
  */
-class AbstractConnectPageLogic : public AbstractBrowserLogic, public AbstractConnectRequestHandler
+class AbstractConnectPageLogic :
+    public AbstractBrowserLogic,
+    public AbstractConnectRequestHandler,
+    public Biz::Platform::JobManager::IJobManagerStatusChangedListener
 {
 public:
     AbstractConnectPageLogic(
         Biz::ProjectInteractor& project_interactor,
         const std::string& connect_page_url,
-        std::unique_ptr<IConnectPageAuth> page_auth
+        std::unique_ptr<IConnectPageAuth> page_auth,
+        WebNotificationStyleProvider notification_style_provider
     );
+    ~AbstractConnectPageLogic() override;
+
+    void on_job_manager_status_changed(
+        const Biz::Platform::JobManager::JobManagerStatus& status
+    ) override;
 
     std::string access_token() override;
     std::vector<BrowserLogicCommand> on_script_message_webview_event(const std::string& message) override;
@@ -61,6 +73,7 @@ protected:
     std::vector<BrowserLogicCommand> on_connect_action_log_in_in_browser(const std::string& message_data) override;
     std::vector<BrowserLogicCommand> on_connect_action_unsupported_webview(const std::string& message_data) override;
     std::vector<BrowserLogicCommand> on_connect_action_open_connect_in_browser(const std::string& message_data) override;
+    std::vector<BrowserLogicCommand> on_connect_action_request_file_download(const std::string& message_data) override;
 
     /** @brief Commands loading `url`, a page of the service, for the signed-in person. */
     virtual void emplace_load_connect_page_commands(
@@ -131,7 +144,12 @@ private:
     );
     void emplace_load_unsupported_page_commands(std::vector<BrowserLogicCommand>& res);
     void emplace_define_css_commands(std::vector<BrowserLogicCommand>& res);
+    std::vector<BrowserLogicCommand> web_notification_commands(
+        const WebNotificationContent& content
+    );
 
+    WebNotificationStyleProvider m_notification_style_provider;
+    std::map<std::string, std::string> m_file_name_by_download_job;
     bool m_styles_defined{false};
     ConnectNavigationLock m_navigation_lock;
     bool m_load_default_url{true};
@@ -140,10 +158,22 @@ private:
 };
 
 /**
+ * @brief The notification of a download the Connect page asked for once its job ended, nullopt
+ * while the job runs. A finished download shows where the file is, a failed one the file name
+ * the page gave.
+ */
+std::optional<WebNotificationContent> download_ended_notification(
+    const Biz::Platform::JobManager::Progress& progress,
+    const std::string& requested_file_name
+);
+
+/**
  * @brief The logic of the Connect tab for the current service: Prusa Connect, or the Prusa
  * Connect Local server of the Connect Local. The tab is created again when the service changes.
  */
-std::unique_ptr<AbstractBrowserLogic>
-make_connect_page_logic(Biz::ProjectInteractor& project_interactor);
+std::unique_ptr<AbstractBrowserLogic> make_connect_page_logic(
+    Biz::ProjectInteractor& project_interactor,
+    WebNotificationStyleProvider notification_style_provider
+);
 
 } // namespace Slic3r::App::Browser

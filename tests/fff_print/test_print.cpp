@@ -7,6 +7,7 @@
 #include "libslic3r/Layer.hpp"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
 #include "Slic3r/Biz/Algorithms/BoundingBox.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleSelector.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 
 #include "test_data.hpp"
@@ -673,6 +674,167 @@ TEST_CASE("Apply rejects invalid extruders", "[PrintApply]") {
 
     config.print.items.opt("support_material_extruder").set(0);
     model.objects.front()->object_settings.overrides.set("support_material_interface_extruder", 2);
+
+    result = print.update(
+        model,
+        config,
+        bed_instance,
+        preset_metadata,
+        Biz::Slicing::build_metadata_serializer(metadata, preset_metadata, config)
+    );
+    REQUIRE(std::holds_alternative<Changed>(result.status));
+}
+
+TEST_CASE("Apply rejects disabled extruders", "[PrintApply]")
+{
+    using Biz::Slicing::ErrorCode;
+    using Biz::Slicing::ApplyStatus::InvalidData;
+
+    Print print{};
+    Domain::Model model;
+    TestConfig config{3};
+    Slic3r::Test::init_print({TestMesh::cube_20x20x20}, print, model, config);
+
+    Domain::Bed bed{};
+    Domain::BedInstance bed_instance{bed};
+    bed_instance.model_instances = {model.objects.front()->instances.front()};
+    const HwPrinterConfig hw_config{create_dummy_hw_config(config.tool.size())};
+    Domain::Preset::SelectedPresetMetadata preset_metadata{
+        create_dummy_selected_preset_metadata(hw_config)
+    };
+    preset_metadata.enabled_extruders = {true, false, true};
+    const Domain::GCodeMetadata metadata{
+        Biz::Slicing::build_gcode_metadata({}, preset_metadata, config)
+    };
+
+    Domain::ModelVolume& volume{*model.objects.front()->volumes.front()};
+    const auto errors = [&]()
+    {
+        const Biz::Slicing::UpdateResult result{print.update(
+            model,
+            config,
+            bed_instance,
+            preset_metadata,
+            Biz::Slicing::build_metadata_serializer(metadata, preset_metadata, config)
+        )};
+        const auto* invalid{std::get_if<InvalidData>(&result.status)};
+        return invalid != nullptr ? invalid->errors : std::vector<Biz::Slicing::Error>{};
+    };
+
+    SECTION("enabled extruders pass")
+    {
+        volume.volume_settings.overrides.set("extruder", 3);
+        CHECK(errors().empty());
+    }
+
+    SECTION("setting")
+    {
+        volume.volume_settings.overrides.set("extruder", 2);
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+        CHECK(found.front().item_keys == std::vector<std::string>{"extruder"});
+    }
+
+    SECTION("painting")
+    {
+        Biz::Algorithms::TriangleSelector selector{volume.mesh()};
+        selector.set_facet(0, Domain::TriangleSelector::TriangleStateType::Extruder2);
+        volume.mm_segmentation_facets.set_data(selector.serialize());
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
+
+    SECTION("tool change")
+    {
+        using Domain::CustomGCode::Mode;
+        using Domain::CustomGCode::Type;
+        bed_instance.custom_gcode = Domain::CustomGCode::
+            Info{.mode = Mode::MultiAsSingle, .gcodes = {{1., Type::ToolChange, 2, {}, {}}}};
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
+
+    SECTION("tool change of a mode slicing ignores")
+    {
+        using Domain::CustomGCode::Mode;
+        using Domain::CustomGCode::Type;
+        bed_instance.custom_gcode = Domain::CustomGCode::
+            Info{.mode = Mode::MultiExtruder, .gcodes = {{1., Type::ToolChange, 2, {}, {}}}};
+
+        CHECK(errors().empty());
+    }
+
+    SECTION("tool change to a mix with a disabled extruder")
+    {
+        using Domain::CustomGCode::Mode;
+        using Domain::CustomGCode::Type;
+        config.virtual_extruders = {
+            Domain::VirtualExtruder{.id = 4, .components = {{1, 0.5}, {2, 0.5}}}
+        };
+        REQUIRE(errors().empty());
+        bed_instance.custom_gcode = Domain::CustomGCode::
+            Info{.mode = Mode::MultiAsSingle, .gcodes = {{1., Type::ToolChange, 4, {}, {}}}};
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
+
+    SECTION("bed temperature extruder")
+    {
+        config.print.items.opt("bed_temperature_extruder").set(2);
+
+        const std::vector<Biz::Slicing::Error> found{errors()};
+        REQUIRE(found.size() == 1);
+        CHECK(found.front().code == ErrorCode::InvalidExtruders);
+    }
+}
+
+TEST_CASE("Apply rejects virtual extruders mixing non-existent slots", "[PrintApply]")
+{
+    using Biz::Slicing::ErrorCode;
+    using Biz::Slicing::ApplyStatus::Changed;
+    using Biz::Slicing::ApplyStatus::InvalidData;
+    using Domain::VirtualExtruder;
+
+    Print print{};
+    Domain::Model model;
+    TestConfig config{3};
+    Slic3r::Test::init_print({TestMesh::cube_20x20x20}, print, model, config);
+
+    Domain::Bed bed{};
+    Domain::BedInstance bed_instance{bed};
+    bed_instance.model_instances = {model.objects.front()->instances.front()};
+    const HwPrinterConfig hw_config{create_dummy_hw_config(config.tool.size())};
+    const Domain::Preset::SelectedPresetMetadata preset_metadata{
+        create_dummy_selected_preset_metadata(hw_config)
+    };
+    const Domain::GCodeMetadata metadata{
+        Biz::Slicing::build_gcode_metadata({}, preset_metadata, config)
+    };
+
+    // The printer has three slots only.
+    config.virtual_extruders = {VirtualExtruder{.id = 4, .components = {{1, 0.5}, {4, 0.5}}}};
+
+    Biz::Slicing::UpdateResult result{print.update(
+        model,
+        config,
+        bed_instance,
+        preset_metadata,
+        Biz::Slicing::build_metadata_serializer(metadata, preset_metadata, config)
+    )};
+    REQUIRE(std::holds_alternative<InvalidData>(result.status));
+    const std::vector<Biz::Slicing::Error>& errors{std::get<InvalidData>(result.status).errors};
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front().code == ErrorCode::InconsistentConfig);
+
+    config.virtual_extruders = {VirtualExtruder{.id = 4, .components = {{1, 0.5}, {3, 0.5}}}};
 
     result = print.update(
         model,

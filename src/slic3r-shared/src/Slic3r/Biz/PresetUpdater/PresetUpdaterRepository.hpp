@@ -247,6 +247,8 @@ public:
     }
 
     static bool extract_local_archive_repository(
+        const boost::filesystem::path& zip_path,
+        const boost::filesystem::path& target_dir,
         PresetUpdaterRepositoryDescriptor& manifest_data,
         std::string& error_msg
     );

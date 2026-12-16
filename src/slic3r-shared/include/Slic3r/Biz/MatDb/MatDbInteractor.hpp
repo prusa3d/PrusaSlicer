@@ -7,6 +7,7 @@
 #include "Slic3r/Biz/ConnectPrinter/ConnectFavoriteMaterialService.hpp"
 #include "Slic3r/Biz/MatDb/MatDbClient.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
+#include "Slic3r/Biz/Preset/IMatDbLinkChecker.hpp"
 #include "Slic3r/Domain/Workbench.hpp"
 #include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 
@@ -34,12 +35,15 @@ struct MatDbItem
     PresetMatches preset_matches;
     bool is_favorite{false};
     bool is_selected{false};
+    /// The material is the one the query named as loaded in the printer.
+    bool is_loaded{false};
 };
 
 struct MatDbInteractorProjectContexts;
 
 class MatDbInteractor final :
     public Preset::IPresetChangedListener,
+    public Preset::IMatDbLinkChecker,
     public ConnectPrinter::IConnectFavoriteMaterialsListener,
     public IMdb
 {
@@ -47,14 +51,22 @@ public:
     MatDbInteractor(Domain::Workbench& workbench, ProjectInteractor& project_interactor);
     ~MatDbInteractor() final;
 
-    void init_client();
+    /**
+     * @brief Opens matdb/matdb.zip from the data directory or, if missing, the resources one.
+     * Returns false if neither can be opened.
+     */
+    bool init_client();
+    /** @brief Opens the MatDB archive at @p matdb_path. Returns false if it can't be opened. */
+    bool init_client(const std::string& matdb_path);
 
     const std::set<std::string>& types() const;
+    /// @param loaded_uuid Material loaded in the printer, listed at the top and marked as loaded.
     void query(
         size_t material_index,
         const std::string& q,
         const std::optional<std::string>& type,
-        bool only_favorites
+        bool only_favorites,
+        const std::optional<std::string>& loaded_uuid = std::nullopt
     );
 
     /**
@@ -112,17 +124,31 @@ public:
     ) override;
     void on_preset_bundles_reloaded() override;
 
+    /**
+     * @brief Returns the material slots of @p selected_preset whose preset isn't matched by
+     * the linked MatDB material. Links to materials unknown to MatDB are kept.
+     */
+    std::vector<size_t> unmatched_matdb_link_slots(
+        Domain::SelectionId project_id,
+        const Domain::Preset::SelectedPreset& selected_preset
+    ) const override;
+
     void on_connect_favorite_materials_changed() override;
 
 private:
     const Domain::Preset::SelectedPreset& selected_preset() const;
     void run_query(Domain::SelectionId project_id);
+    bool is_favorite(const Domain::MatDb::Material& mat) const;
+    /**
+     * @brief Returns presets of slot @p material_index of @p selected_preset matching @p mat,
+     * best rank first.
+     */
     PresetMatches resolve_preset_matches(
         Domain::SelectionId project_id,
+        const Domain::Preset::SelectedPreset& selected_preset,
         size_t material_index,
         const Domain::MatDb::Material& mat
     ) const;
-    bool is_favorite(const Domain::MatDb::Material& mat) const;
 
 private:
 

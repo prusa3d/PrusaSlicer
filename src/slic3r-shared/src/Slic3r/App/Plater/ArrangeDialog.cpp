@@ -4,7 +4,7 @@
 #include "Slic3r/Domain/SelectionId.hpp"
 
 #include "Slic3r/Biz/Algorithms/Scaling.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/SegmentedControl.hpp"
 #include "Slic3r/App/Yoga/SliderWithInput.hpp"

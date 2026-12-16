@@ -10,7 +10,7 @@
 #include "Slic3r/Domain/ExPolygon.hpp"
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include "Slic3r/Biz/Emboss/Emboss.hpp"
 #include "Slic3r/Biz/Emboss/EmbossJob.hpp"
 #include "Slic3r/Biz/Emboss/NSVGUtils.hpp"
@@ -58,7 +58,7 @@ tl::expected<Domain::Model, std::string> load_svg(const std::string &input_file)
     };
 
     std::optional<double> no_scale;
-    Emboss::ReadShapeResult res = Emboss::read_shape_from_file(shape, no_scale, no_scale);
+    Emboss::ReadShapeResult res = Emboss::read_shape_from_disk(shape, no_scale, no_scale);
     if (res != Emboss::ReadShapeResult::success)
         return tl::unexpected(Emboss::to_string(res, input_file));
     ASSERT(!shape.final_shape.expolygons.empty());

@@ -1,4 +1,4 @@
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/MiniZErrorTranslation.hpp"
 
 namespace Slic3r::Biz {
@@ -69,7 +69,7 @@ std::string translate_miniz_error(mz_zip_error mz_err)
     case MZ_ZIP_VALIDATION_FAILED:
         return _u8L("validation failed");
     case MZ_ZIP_WRITE_CALLBACK_FAILED:
-        return _u8L("write calledback failed");
+        return _u8L("write callback failed");
     default:
         break;
     }

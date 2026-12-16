@@ -3,7 +3,7 @@
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/Browser/BrowserCookie.hpp"
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/JsonForScript.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
@@ -29,32 +29,48 @@ std::string failure_reason(Biz::UserAccount::PairingFailure failure)
     using Biz::UserAccount::PairingFailure;
     switch (failure) {
     case PairingFailure::Denied:
-        return Biz::_u8L("The sign-in request was denied on the server.");
+        return Biz::_u8L(
+            "The sign-in was rejected on the server. Try again and approve it on the server's page."
+        );
     case PairingFailure::Expired:
-        return Biz::_u8L("The code expired before it was approved.");
+        return Biz::_u8L(
+            "The code was not approved in time. Try again and approve the new code on the server's page."
+        );
     case PairingFailure::Unknown:
         return Biz::_u8L(
-            "The server does not know this sign-in request anymore, it may have been restarted."
+            "The server has forgotten this sign-in, most likely because it was restarted. Try again to get a new code."
         );
     case PairingFailure::Limited:
         return Biz::_u8L(
-            "Too many sign-in attempts from this computer. Wait a few minutes and try again."
+            "There were too many sign-in attempts from this computer, so the server is blocking new ones for a while. Wait a few minutes and try again."
         );
     case PairingFailure::NoOperateScope:
         return Biz::_u8L(
-            "The approval does not allow printing. PrusaSlicer needs the permission to operate printers to send prints, approve it with that permission."
+            "The sign-in was approved without the permission to operate printers, so PrusaSlicer could not send prints. Try again and allow PrusaSlicer to operate printers when you approve it."
         );
     case PairingFailure::Unreachable:
-        return Biz::_u8L("Cannot connect to the server.");
+        return Biz::_u8L(
+            "PrusaSlicer did not get an answer from the server, or the server reported a problem on its side. Check that the server is running, that this computer is on the same network and that the server address is correct, then try again."
+        );
     case PairingFailure::ServerError:
-        return Biz::_u8L("The server answered unexpectedly.");
+        return Biz::_u8L(
+            "The server sent a reply that PrusaSlicer does not understand. This version of PrusaSlicer and the server may not work together. Update both and try again."
+        );
     case PairingFailure::CredentialLost:
-        return Biz::_u8L("The sign-in was approved, but the server no longer accepts it.");
+        return Biz::_u8L(
+            "The server no longer accepts this sign-in. Try again to sign in with a new code."
+        );
     case PairingFailure::NoAccount:
-        return Biz::_u8L("The sign-in was approved, but the server has no account to show for it.");
+        return Biz::_u8L(
+            "The server approved the sign-in, but did not tell PrusaSlicer which user you are. Try again and approve it with a different user account."
+        );
     case PairingFailure::AccountUnavailable:
         return Biz::_u8L(
-            "The sign-in was approved, but your account cannot be loaded from the server yet. PrusaSlicer keeps trying and finishes signing in by itself."
+            "The sign-in is approved, but PrusaSlicer cannot load your account from the server yet. PrusaSlicer keeps trying and signs you in as soon as the account loads. If this takes long, check the server."
+        );
+    case PairingFailure::ConnectorMissing:
+        return Biz::_u8L(
+            "The server is missing the PrusaSlicer connector, an add-on that PrusaSlicer needs to work with it. Install the PrusaSlicer connector on the server, or ask the person who manages the server to do it, and then try again. You will not need to approve the sign-in again."
         );
     }
     return {};

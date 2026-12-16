@@ -24,13 +24,13 @@ class ProjectSettingsInteractor;
 } // namespace Slic3r::Biz
 
 namespace Slic3r::App {
+class ColorDropdown;
 class PrinterSettingsDialog;
 class Navigator;
 class WarningPanel;
 } // namespace Slic3r::App
 
 namespace Slic3r::App::Yoga {
-class ColorDropdown;
 class ColorPickerButton;
 class LayoutButton;
 class ScrollArea;
@@ -76,6 +76,11 @@ public:
         Biz::Preset::PresetItemType type
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
     void on_selected_config_container_changed(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id
@@ -103,7 +108,7 @@ private:
 
     struct ComponentControls
     {
-        std::vector<Yoga::ColorDropdown*> dropdowns;
+        std::vector<ColorDropdown*> dropdowns;
         std::vector<Yoga::Text*> percent_texts;
     };
 
@@ -132,7 +137,7 @@ private:
     void reset_blend_candidates();
     void reset_recipe_rows();
 
-    Yoga::ColorDropdown* add_extruder_dropdown(Yoga::Item* parent, size_t component_index);
+    ColorDropdown* add_extruder_dropdown(Yoga::Item* parent, size_t component_index);
     Yoga::Text* add_percent_text(Yoga::Item* parent);
 
     void on_row_clicked(int index);

@@ -40,6 +40,8 @@ public:
         return *m_main_thread_dispatcher;
     }
 
+    bool has_timer_queue() const { return m_timer_queue != nullptr; }
+
     TimerQueue& timer_queue()
     {
         ASSERT(m_timer_queue != nullptr);

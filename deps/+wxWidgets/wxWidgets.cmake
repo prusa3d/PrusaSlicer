@@ -23,9 +23,9 @@ if (NOT EMSCRIPTEN)
     endif ()
 
 add_cmake_project(wxWidgets
-    URL https://github.com/wxWidgets/wxWidgets/archive/49c6810948f40c457e3d0848b9111627b5b61de5.zip
-    URL_HASH SHA256=5f5c34273ada47c50786749e7256efb3ca1281e5d430a9ca837b03a5aaab4a27
-    PATCH_COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/0001-Making-OSXStoreOpenFiles-virtual.patch ${CMAKE_CURRENT_LIST_DIR}/0002-Couple-more-fixes.patch
+    URL https://github.com/wxWidgets/wxWidgets/archive/refs/tags/v3.3.4.zip
+    URL_HASH SHA256=e31b929b70b4ea9d291b185894fe3de7c82be08c935da79220da1afd3757b4e8
+    PATCH_COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/0002-Couple-more-fixes.patch
     CMAKE_ARGS
         "-DCMAKE_DEBUG_POSTFIX:STRING="
         -DwxBUILD_PRECOMP=ON
@@ -48,7 +48,8 @@ add_cmake_project(wxWidgets
         -DwxUSE_LIBSDL=OFF
         -DwxUSE_STC=OFF
         -DwxUSE_XTEST=OFF
-        -DwxUSE_GLCANVAS_EGL=OFF
+        -DwxUSE_GLCANVAS_EGL=ON
+        -DwxUSE_APPINDICATOR=OFF
         -DwxUSE_WEBREQUEST=OFF
         -DwxUSE_UNSAFE_WXSTRING_CONV=OFF
         -DwxUSE_EXCEPTIONS=OFF

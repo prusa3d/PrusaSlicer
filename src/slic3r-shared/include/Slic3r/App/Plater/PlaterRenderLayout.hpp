@@ -13,6 +13,7 @@ namespace Slic3r::App {
 class InvalidDataDialog;
 class EffectiveValuesDialog;
 class LoadingProgressDialog;
+class ExtruderListDialog;
 }
 
 namespace Slic3r::App::Plater {
@@ -41,7 +42,9 @@ public:
         std::unique_ptr<Lua::PluginDialog> plugin_dialog,
         std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
         std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
-        std::unique_ptr<LoadingProgressDialog> loading_progress_dialog
+        std::unique_ptr<AboutDialog> about_dialog,
+        std::unique_ptr<LoadingProgressDialog> loading_progress_dialog,
+        std::unique_ptr<ExtruderListDialog> extruder_list_dialog
     );
 
     void init() override;
@@ -58,6 +61,7 @@ private:
     Yoga::Passthrough<EffectiveValuesDialog> m_effective_values_dialog;
     Yoga::Passthrough<Lua::PluginDialog> m_plugin_dialog;
     Yoga::Passthrough<LoadingProgressDialog> m_loading_progress_dialog;
+    Yoga::Passthrough<ExtruderListDialog> m_extruder_list_dialog;
 };
 
 } // namespace Slic3r::App::Plater

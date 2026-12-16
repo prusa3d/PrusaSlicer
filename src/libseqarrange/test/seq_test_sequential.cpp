@@ -21,8 +21,7 @@
 #include <vector>
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
-#include "Slic3r/Biz/Algorithms/SVG.hpp"
-#include "Slic3r/Biz/Algorithms/Point.hpp"
+#include "libslic3r/SVG.hpp"
 
 #include <z3++.h>
 
@@ -44,6 +43,7 @@ using namespace Sequential;
 
 
 #define SCALE_FACTOR                  100000.0
+//#define SEG_GENERATE_SVG
 
 /*----------------------------------------------------------------*/
 
@@ -72,12 +72,9 @@ static Polygon scale_UP(const Polygon &polygon, double x_pos, double y_pos)
     Polygon poly = polygon;
 
     for (unsigned int i = 0; i < poly.points.size(); ++i)
-    {
-        using Slic3r::Biz::Algorithms::Point::round;
-        poly.points[i] = Point(round(Vec2d{
-            poly.points[i].x() * SCALE_FACTOR + x_pos * SCALE_FACTOR,
-            poly.points[i].y() * SCALE_FACTOR + y_pos * SCALE_FACTOR
-        }).cast<coord_t>());
+    {	
+	poly.points[i] = Point(poly.points[i].x() * SCALE_FACTOR + x_pos * SCALE_FACTOR,
+			       poly.points[i].y() * SCALE_FACTOR + y_pos * SCALE_FACTOR);
     }
 
     return poly;
@@ -1396,30 +1393,34 @@ void sequential_test_4(void)
 	}
     }
     #endif
-    
-    Biz::Algorithms::SVG::SVG preview_svg("sequential_test_4.svg");
 
-    Polygon display_pro_polygon_1 = scale_UP(unreachable_polygons[0], _poly_1_pos_x, _poly_1_pos_y);
-    Polygon display_pro_polygon_2 = scale_UP(unreachable_polygons[1], _poly_2_pos_x, _poly_2_pos_y);
-    Polygon display_pro_polygon_3 = scale_UP(unreachable_polygons[2], _poly_3_pos_x, _poly_3_pos_y);
-    Polygon display_pro_polygon_4 = scale_UP(unreachable_polygons[3], _poly_4_pos_x, _poly_4_pos_y);
+    #ifdef SEG_GENERATE_SVG
+    {
+	SVG preview_svg("sequential_test_4.svg");
 
-    preview_svg.draw(display_pro_polygon_1, "lightgrey");
-    preview_svg.draw(display_pro_polygon_2, "lightgrey");
-    preview_svg.draw(display_pro_polygon_3, "lightgrey");
-    preview_svg.draw(display_pro_polygon_4, "lightgrey");
-    
-    Polygon display_polygon_1 = scale_UP(polygons[0], _poly_1_pos_x, _poly_1_pos_y);
-    Polygon display_polygon_2 = scale_UP(polygons[1], _poly_2_pos_x, _poly_2_pos_y);
-    Polygon display_polygon_3 = scale_UP(polygons[2], _poly_3_pos_x, _poly_3_pos_y);
-    Polygon display_polygon_4 = scale_UP(polygons[3], _poly_4_pos_x, _poly_4_pos_y);
-
-    preview_svg.draw(display_polygon_1, "green");
-    preview_svg.draw(display_polygon_2, "blue");
-    preview_svg.draw(display_polygon_3, "red");
-    preview_svg.draw(display_polygon_4, "grey");        
-    
-    preview_svg.Close();
+	Polygon display_pro_polygon_1 = scale_UP(unreachable_polygons[0], _poly_1_pos_x, _poly_1_pos_y);
+	Polygon display_pro_polygon_2 = scale_UP(unreachable_polygons[1], _poly_2_pos_x, _poly_2_pos_y);
+	Polygon display_pro_polygon_3 = scale_UP(unreachable_polygons[2], _poly_3_pos_x, _poly_3_pos_y);
+	Polygon display_pro_polygon_4 = scale_UP(unreachable_polygons[3], _poly_4_pos_x, _poly_4_pos_y);
+	
+	preview_svg.draw(display_pro_polygon_1, "lightgrey");
+	preview_svg.draw(display_pro_polygon_2, "lightgrey");
+	preview_svg.draw(display_pro_polygon_3, "lightgrey");
+	preview_svg.draw(display_pro_polygon_4, "lightgrey");
+	
+	Polygon display_polygon_1 = scale_UP(polygons[0], _poly_1_pos_x, _poly_1_pos_y);
+	Polygon display_polygon_2 = scale_UP(polygons[1], _poly_2_pos_x, _poly_2_pos_y);
+	Polygon display_polygon_3 = scale_UP(polygons[2], _poly_3_pos_x, _poly_3_pos_y);
+	Polygon display_polygon_4 = scale_UP(polygons[3], _poly_4_pos_x, _poly_4_pos_y);
+	
+	preview_svg.draw(display_polygon_1, "green");
+	preview_svg.draw(display_polygon_2, "blue");
+	preview_svg.draw(display_polygon_3, "red");
+	preview_svg.draw(display_polygon_4, "grey");        
+	
+	preview_svg.Close();
+    }
+    #endif
 
     #ifdef DEBUG
     {
@@ -1921,44 +1922,48 @@ void sequential_test_5(void)
     }
     #endif
     
-    
-    Biz::Algorithms::SVG::SVG preview_svg("sequential_test_5.svg");
 
-    for (unsigned int i = 0; i < unreachable_polygons[0].size(); ++i)
+    #ifdef SEG_GENERATE_SVG
     {
-	Polygon display_pro_polygon_1 = scale_UP(unreachable_polygons[0][i], _poly_1_pos_x.as_double(), _poly_1_pos_y.as_double());
-	preview_svg.draw(display_pro_polygon_1, "lightgrey");
-    }
+	SVG preview_svg("sequential_test_5.svg");
 
-    for (unsigned int i = 0; i < unreachable_polygons[1].size(); ++i)
-    {
-	Polygon display_pro_polygon_2 = scale_UP(unreachable_polygons[1][i], _poly_2_pos_x.as_double(), _poly_2_pos_y.as_double());
-	preview_svg.draw(display_pro_polygon_2, "lightgrey");    
-    }
-
-    for (unsigned int i = 0; i < unreachable_polygons[2].size(); ++i)
-    {    
-	Polygon display_pro_polygon_3 = scale_UP(unreachable_polygons[2][i], _poly_3_pos_x.as_double(), _poly_3_pos_y.as_double());
-	preview_svg.draw(display_pro_polygon_3, "lightgrey");	
-    }
-
-    for (unsigned int i = 0; i < unreachable_polygons[3].size(); ++i)
-    {        
-	Polygon display_pro_polygon_4 = scale_UP(unreachable_polygons[3][i], _poly_4_pos_x.as_double(), _poly_4_pos_y.as_double());
-	preview_svg.draw(display_pro_polygon_4, "lightgrey");	
-    }
-  
-    Polygon display_polygon_1 = scale_UP(polygons[0], _poly_1_pos_x.as_double(), _poly_1_pos_y.as_double());
-    Polygon display_polygon_2 = scale_UP(polygons[1], _poly_2_pos_x.as_double(), _poly_2_pos_y.as_double());
-    Polygon display_polygon_3 = scale_UP(polygons[2], _poly_3_pos_x.as_double(), _poly_3_pos_y.as_double());
-    Polygon display_polygon_4 = scale_UP(polygons[3], _poly_4_pos_x.as_double(), _poly_4_pos_y.as_double());
-
-    preview_svg.draw(display_polygon_1, "green");
-    preview_svg.draw(display_polygon_2, "blue");
-    preview_svg.draw(display_polygon_3, "red");
-    preview_svg.draw(display_polygon_4, "grey");        
+	for (unsigned int i = 0; i < unreachable_polygons[0].size(); ++i)
+	{
+	    Polygon display_pro_polygon_1 = scale_UP(unreachable_polygons[0][i], _poly_1_pos_x.as_double(), _poly_1_pos_y.as_double());
+	    preview_svg.draw(display_pro_polygon_1, "lightgrey");
+	}
+	
+	for (unsigned int i = 0; i < unreachable_polygons[1].size(); ++i)
+	{
+	    Polygon display_pro_polygon_2 = scale_UP(unreachable_polygons[1][i], _poly_2_pos_x.as_double(), _poly_2_pos_y.as_double());
+	    preview_svg.draw(display_pro_polygon_2, "lightgrey");    
+	}
+	
+	for (unsigned int i = 0; i < unreachable_polygons[2].size(); ++i)
+	{    
+	    Polygon display_pro_polygon_3 = scale_UP(unreachable_polygons[2][i], _poly_3_pos_x.as_double(), _poly_3_pos_y.as_double());
+	    preview_svg.draw(display_pro_polygon_3, "lightgrey");	
+	}
+	
+	for (unsigned int i = 0; i < unreachable_polygons[3].size(); ++i)
+	{        
+	    Polygon display_pro_polygon_4 = scale_UP(unreachable_polygons[3][i], _poly_4_pos_x.as_double(), _poly_4_pos_y.as_double());
+	    preview_svg.draw(display_pro_polygon_4, "lightgrey");	
+	}
+	
+	Polygon display_polygon_1 = scale_UP(polygons[0], _poly_1_pos_x.as_double(), _poly_1_pos_y.as_double());
+	Polygon display_polygon_2 = scale_UP(polygons[1], _poly_2_pos_x.as_double(), _poly_2_pos_y.as_double());
+	Polygon display_polygon_3 = scale_UP(polygons[2], _poly_3_pos_x.as_double(), _poly_3_pos_y.as_double());
+	Polygon display_polygon_4 = scale_UP(polygons[3], _poly_4_pos_x.as_double(), _poly_4_pos_y.as_double());
+	
+	preview_svg.draw(display_polygon_1, "green");
+	preview_svg.draw(display_polygon_2, "blue");
+	preview_svg.draw(display_polygon_3, "red");
+	preview_svg.draw(display_polygon_4, "grey");        
     
-    preview_svg.Close();    
+	preview_svg.Close();
+    }
+    #endif
 
     #ifdef DEBUG
     {
@@ -2095,8 +2100,10 @@ TEST_CASE("Sequential test 6", "[Sequential Arrangement Core]")
 		}
 	    }
 	    #endif
-	
-	    Biz::Algorithms::SVG::SVG preview_svg("sequential_test_6.svg");
+
+	    #ifdef SEG_GENERATE_SVG
+	    SVG preview_svg("sequential_test_6.svg");
+	    #endif
 
 	    if (!unreachable_polygons.empty())
 	    {
@@ -2111,96 +2118,104 @@ TEST_CASE("Sequential test 6", "[Sequential Arrangement Core]")
 			}
 		    }
 		    #endif
-		    
-		    Polygon display_unreachable_polygon = scale_UP(unreachable_polygons[decided_polygons[i]],
-								  poly_positions_X[decided_polygons[i]].as_double(),
-								  poly_positions_Y[decided_polygons[i]].as_double());
+
+		    #ifdef SEG_GENERATE_SVG
 		    {
-			preview_svg.draw(display_unreachable_polygon, "lightgrey");
+			Polygon display_unreachable_polygon = scale_UP(unreachable_polygons[decided_polygons[i]],
+								       poly_positions_X[decided_polygons[i]].as_double(),
+								       poly_positions_Y[decided_polygons[i]].as_double());
+			{
+			    preview_svg.draw(display_unreachable_polygon, "lightgrey");
+			}
 		    }
+		    #endif
 		}
 	    }	    
 
-	    for (unsigned int i = 0; i < decided_polygons.size(); ++i)
+	    #ifdef SEG_GENERATE_SVG
 	    {
-		Polygon display_polygon = scale_UP(polygons[decided_polygons[i]],
-						   poly_positions_X[decided_polygons[i]].as_double(),
-						   poly_positions_Y[decided_polygons[i]].as_double());
+		for (unsigned int i = 0; i < decided_polygons.size(); ++i)
+		{
+		    Polygon display_polygon = scale_UP(polygons[decided_polygons[i]],
+						       poly_positions_X[decided_polygons[i]].as_double(),
+						       poly_positions_Y[decided_polygons[i]].as_double());
+		    
+		    string color;
+		    
+		    switch(i)
+		    {
+		    case 0:
+		    {
+			color = "green";
+			break;
+		    }
+		    case 1:
+		    {
+			color = "blue";
+			break;
+		    }
+		    case 2:
+		    {
+			color = "red";	    
+			break;
+		    }
+		    case 3:
+		    {
+			color = "grey";	    
+			break;
+		    }
+		    case 4:
+		    {
+			color = "cyan";
+			break;
+		    }
+		    case 5:
+		    {
+			color = "magenta";
+			break;
+		    }
+		    case 6:
+		    {
+			color = "yellow";
+			break;
+		    }
+		    case 7:
+		    {
+			color = "black";
+			break;
+		    }
+		    case 8:
+		    {
+			color = "indigo";
+			break;
+		    }
+		    case 9:
+		    {
+			color = "olive";
+			break;
+		    }
+		    case 10:
+		    {
+			color = "aqua";
+			break;
+		    }
+		    case 11:
+		    {
+			color = "violet";
+			break;
+		    }			    	    	    
+		    default:
+		    {
+			break;
+		    }
+		    }
+		    
+		    preview_svg.draw(display_polygon, color);
+		}
 		
-		string color;
-		
-		switch(i)
-		{
-		case 0:
-		{
-		    color = "green";
-		    break;
-		}
-		case 1:
-		{
-		    color = "blue";
-		    break;
-		}
-		case 2:
-		{
-		    color = "red";	    
-		    break;
-		}
-		case 3:
-		{
-		    color = "grey";	    
-		    break;
-		}
-		case 4:
-		{
-		    color = "cyan";
-		    break;
-		}
-		case 5:
-		{
-		    color = "magenta";
-		    break;
-		}
-		case 6:
-		{
-		    color = "yellow";
-		    break;
-		}
-		case 7:
-		{
-		    color = "black";
-		    break;
-		}
-		case 8:
-		{
-		    color = "indigo";
-		    break;
-		}
-		case 9:
-		{
-		    color = "olive";
-		    break;
-		}
-		case 10:
-		{
-		    color = "aqua";
-		    break;
-		}
-		case 11:
-		{
-		    color = "violet";
-		    break;
-		}			    	    	    
-		default:
-		{
-		    break;
-		}
-		}
-		
-		preview_svg.draw(display_polygon, color);
+		preview_svg.Close();
 	    }
-	    
-	    preview_svg.Close();
+	    #endif
 	}
 	else
 	{
@@ -2361,8 +2376,10 @@ TEST_CASE("Sequential test 7", "[Sequential Arrangement Core]")
 		}
 	    }
 	    #endif
-	
-	    Biz::Algorithms::SVG::SVG preview_svg("sequential_test_7.svg");
+
+            #ifdef SEG_GENERATE_SVG	    
+	    SVG preview_svg("sequential_test_7.svg");
+	    #endif
 
 	    if (!unreachable_polygons.empty())
 	    {
@@ -2389,94 +2406,102 @@ TEST_CASE("Sequential test 7", "[Sequential Arrangement Core]")
 			}
 			#endif
 
-			Polygon display_unreachable_polygon = scale_UP(unreachable_polygons[decided_polygons[i]][j],
-								      poly_positions_X[decided_polygons[i]].as_double(),
-								      poly_positions_Y[decided_polygons[i]].as_double());
-			preview_svg.draw(display_unreachable_polygon, "lightgrey");   
+			#ifdef SEG_GENERATE_SVG
+			{
+			    Polygon display_unreachable_polygon = scale_UP(unreachable_polygons[decided_polygons[i]][j],
+									   poly_positions_X[decided_polygons[i]].as_double(),
+									   poly_positions_Y[decided_polygons[i]].as_double());
+			    preview_svg.draw(display_unreachable_polygon, "lightgrey");
+			}
+                        #endif
 		    }
 		}
 	    }	    
 
-	    for (unsigned int i = 0; i < decided_polygons.size(); ++i)
+            #ifdef SEG_GENERATE_SVG
 	    {
-		Polygon display_polygon = scale_UP(polygons[decided_polygons[i]],
-						   poly_positions_X[decided_polygons[i]].as_double(),
-						   poly_positions_Y[decided_polygons[i]].as_double());
+		for (unsigned int i = 0; i < decided_polygons.size(); ++i)
+		{
+		    Polygon display_polygon = scale_UP(polygons[decided_polygons[i]],
+						       poly_positions_X[decided_polygons[i]].as_double(),
+						       poly_positions_Y[decided_polygons[i]].as_double());
+		    
+		    string color;
+		    
+		    switch(i)
+		    {
+		    case 0:
+		    {
+			color = "green";
+			break;
+		    }
+		    case 1:
+		    {
+			color = "blue";
+			break;
+		    }
+		    case 2:
+		    {
+			color = "red";	    
+			break;
+		    }
+		    case 3:
+		    {
+			color = "grey";	    
+			break;
+		    }
+		    case 4:
+		    {
+			color = "cyan";
+			break;
+		    }
+		    case 5:
+		    {
+			color = "magenta";
+			break;
+		    }
+		    case 6:
+		    {
+			color = "yellow";
+			break;
+		    }
+		    case 7:
+		    {
+			color = "black";
+			break;
+		    }
+		    case 8:
+		    {
+			color = "indigo";
+			break;
+		    }
+		    case 9:
+		    {
+			color = "olive";
+			break;
+		    }
+		    case 10:
+		    {
+			color = "aqua";
+			break;
+		    }
+		    case 11:
+		    {
+			color = "violet";
+			break;
+		    }			    	    	    
+		    default:
+		    {
+			break;
+		    }
+		    }
 		
-		string color;
-		
-		switch(i)
-		{
-		case 0:
-		{
-		    color = "green";
-		    break;
-		}
-		case 1:
-		{
-		    color = "blue";
-		    break;
-		}
-		case 2:
-		{
-		    color = "red";	    
-		    break;
-		}
-		case 3:
-		{
-		    color = "grey";	    
-		    break;
-		}
-		case 4:
-		{
-		    color = "cyan";
-		    break;
-		}
-		case 5:
-		{
-		    color = "magenta";
-		    break;
-		}
-		case 6:
-		{
-		    color = "yellow";
-		    break;
-		}
-		case 7:
-		{
-		    color = "black";
-		    break;
-		}
-		case 8:
-		{
-		    color = "indigo";
-		    break;
-		}
-		case 9:
-		{
-		    color = "olive";
-		    break;
-		}
-		case 10:
-		{
-		    color = "aqua";
-		    break;
-		}
-		case 11:
-		{
-		    color = "violet";
-		    break;
-		}			    	    	    
-		default:
-		{
-		    break;
-		}
+		    preview_svg.draw(display_polygon, color);
 		}
 		
-		preview_svg.draw(display_polygon, color);
+		preview_svg.Close();
 	    }
-	    
-	    preview_svg.Close();
+	    #endif
 	}
 	else
 	{

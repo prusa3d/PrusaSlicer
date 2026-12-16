@@ -1,7 +1,7 @@
 #include "Slic3r/App/Undo/Store.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/InvokeLaterBag.hpp"
 
 namespace Slic3r::App::Undo {
@@ -204,7 +204,7 @@ static std::string to_string(Biz::UndoSnapshotType type)
     case Type::PaintOnFuzzySkinStroke:
         return _u8L("Fuzzy skin painting stroke");
     case Type::MMPaintingStroke:
-        return _u8L("Multi material painting stroke");
+        return _u8L("Multi-material painting stroke");
     case Type::ActivateGizmo:
         return _u8L("Open tool dialog");
     case Type::DeactivateGizmo:
@@ -299,6 +299,8 @@ static std::string to_string(Biz::UndoSnapshotType type)
         return _u8L("Reload from disk");
     case Type::EditVirtualExtruders:
         return _u8L("Edit virtual extruders");
+    case Type::EditExtruders:
+        return _u8L("Edit extruders");
     case Type::ReorderVolumes:
         return _u8L("Reorder volumes");
     case Type::RepairObjectMesh:

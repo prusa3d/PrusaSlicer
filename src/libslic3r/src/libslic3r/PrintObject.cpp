@@ -19,6 +19,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cstdlib>
+#include <numbers>
 
 #include "Slic3r/Biz/Algorithms/FacetsAnnotation.hpp"
 #include "Slic3r/Biz/Algorithms/LayerHeight.hpp"
@@ -1321,6 +1322,54 @@ void PrintObject::process_external_surfaces()
     }
 } // void PrintObject::process_external_surfaces()
 
+/**
+ * @brief Removes holes from the shell that are too narrow for sparse infill, so they get solid infill.
+ *
+ * @param shell Shell whose holes are areas of sparse infill.
+ * @param sparse_infill_spacing Scaled spacing of sparse infill extrusions.
+ * @param fill_density Sparse infill density from 0 to 1.
+ */
+static void filter_out_unfillable_shell_holes(
+    ExPolygons& shell,
+    const double sparse_infill_spacing,
+    const double fill_density
+)
+{
+    if (fill_density <= 0.) {
+        return;
+    }
+
+    // A line is guaranteed to fit only into a hole wider than line distance plus line width, see FillRectilinear::fill_surface_by_lines().
+    const double min_fillable_hole_radius =
+        0.5 * (sparse_infill_spacing / fill_density + sparse_infill_spacing);
+    // A fillable hole contains a circle with this radius, so cheap checks go before the shrink.
+    const double min_fillable_hole_area = std::numbers::pi * sqr(min_fillable_hole_radius);
+
+    for (ExPolygon& shell_expolygon : shell) {
+        std::erase_if(
+            shell_expolygon.holes,
+            [min_fillable_hole_radius, min_fillable_hole_area](const Polygon& hole)
+            {
+                if (std::abs(hole.area()) < min_fillable_hole_area) {
+                    return true;
+                }
+
+                if (const Point hole_size = BB::sizes(BB::construct(hole.points));
+                    static_cast<double>(std::min(hole_size.x(), hole_size.y()))
+                    < 2. * min_fillable_hole_radius)
+                {
+                    return true;
+                }
+
+                Polygon hole_contour = hole;
+                Algorithms::Polygon::make_counter_clockwise(hole_contour);
+                return shrink(Polygons{hole_contour}, static_cast<float>(min_fillable_hole_radius))
+                    .empty();
+            }
+        );
+    }
+}
+
 void PrintObject::discover_vertical_shells()
 {
     SPDLOG_INFO("Discovering vertical shells... {}", log_memory_info());
@@ -1473,10 +1522,25 @@ void PrintObject::discover_vertical_shells()
 
         SPDLOG_DEBUG("Discovering vertical shells for region {} in parallel - start : ensure vertical wall thickness", region_id);
         grain_size = 1;
+
+        // The spacing is calculated in the same way as in group_fills().
+        const double sparse_infill_spacing = static_cast<double>(
+            region.flow(*this, frInfill, m_config.get<double>("layer_height"), false)
+                .scaled_spacing()
+        );
+        const double fill_density =
+            region.extruder_config_value<Domain::Percentage>("fill_density", FlowRole::frInfill)
+                .get_abs_value(1.);
+
         tbb::parallel_for(
             tbb::blocked_range<size_t>(0, num_layers, grain_size),
-            [this, region_id, &cache_top_botom_regions, &region]
-            (const tbb::blocked_range<size_t>& range) {
+            [this,
+             region_id,
+             &cache_top_botom_regions,
+             &region,
+             sparse_infill_spacing,
+             fill_density](const tbb::blocked_range<size_t>& range)
+            {
                 PRINT_OBJECT_TIME_LIMIT_MILLIS(PRINT_OBJECT_TIME_LIMIT_DEFAULT);
                 // printf("discover_vertical_shells from %d to %d\n", range.begin(), range.end());
                 for (size_t idx_layer = range.begin(); idx_layer < range.end(); ++ idx_layer) {
@@ -1725,9 +1789,19 @@ void PrintObject::discover_vertical_shells()
                                                                                   .size() >= internal_volume.size();
                                                                }),
                                                 regularized_shell.end());
+
+                        // Sparse infill cannot fill too narrow holes in the shell,
+                        // so filter them out to fill them with solid infill.
+                        filter_out_unfillable_shell_holes(
+                            regularized_shell,
+                            sparse_infill_spacing,
+                            fill_density
+                        );
                     }
-                    if (regularized_shell.empty())
+
+                    if (regularized_shell.empty()) {
                         continue;
+                    }
 
                     ExPolygons new_internal_solid = intersection_ex(polygonsInternal, regularized_shell);
 #ifdef SLIC3R_DEBUG_SLICE_PROCESSING
@@ -2027,7 +2101,7 @@ void PrintObject::bridge_over_infill()
 #endif
     }
 
-    // cluster layers by depth needed for thick bridges. Each cluster is to be processed by single thread sequentially, so that bridges cannot appear one on another
+    // cluster layers by depth needed for internal bridges. Each cluster is to be processed by single thread sequentially, so that bridges cannot appear one on another
     std::vector<std::vector<size_t>> clustered_layers_for_threads;
     float target_flow_height_factor = 0.9f;
     {
@@ -2065,7 +2139,7 @@ void PrintObject::bridge_over_infill()
             if (clustered_layers_for_threads.empty() ||
                 this->get_layer(clustered_layers_for_threads.back().back())->print_z <
                     this->get_layer(pair.first)->print_z -
-                        this->get_layer(pair.first)->regions()[0]->bridging_flow(frSolidInfill, true).height() * target_flow_height_factor -
+                        this->get_layer(pair.first)->regions()[0]->bridging_flow(frSolidInfill, BridgeType::Internal).height() * target_flow_height_factor -
                         EPSILON ||
                 intersection(layer_area_covered_by_candidates[clustered_layers_for_threads.back().back()],
                              layer_area_covered_by_candidates[pair.first])
@@ -2088,7 +2162,7 @@ void PrintObject::bridge_over_infill()
 #endif
     }
 
-    // LAMBDA to gather areas with sparse infill deep enough that we can fit thick bridges there.
+    // LAMBDA to gather areas with sparse infill deep enough that we can fit internal bridges there.
     auto gather_areas_w_depth = [target_flow_height_factor](const PrintObject *po, int lidx, float target_flow_height) {
         // Gather layers sparse infill areas, to depth defined by used bridge flow
         ExPolygons layers_sparse_infill{};
@@ -2407,9 +2481,9 @@ void PrintObject::bridge_over_infill()
                                      });
                 }
 
-                // Gather deep infill areas, where thick bridges fit
-                double spacing            = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, true).scaled_spacing();
-                double target_flow_height = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, true).height() *
+                // Gather deep infill areas, where internal bridges fit
+                double spacing            = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, BridgeType::Internal).scaled_spacing();
+                double target_flow_height = surfaces_by_layer[lidx].front().region->bridging_flow(frSolidInfill, BridgeType::Internal).height() *
                                               target_flow_height_factor;
                 Polygons deep_infill_area = gather_areas_w_depth(po, lidx, target_flow_height);
 
@@ -2468,7 +2542,7 @@ void PrintObject::bridge_over_infill()
                 std::vector<CandidateSurface> expanded_surfaces;
                 expanded_surfaces.reserve(surfaces_by_layer[lidx].size());
                 for (const CandidateSurface &candidate : surfaces_by_layer[lidx]) {
-                    const Flow &flow              = candidate.region->bridging_flow(frSolidInfill, true);
+                    const Flow &flow              = candidate.region->bridging_flow(frSolidInfill, BridgeType::Internal);
                     Polygons    area_to_be_bridge = expand(candidate.new_polys, flow.scaled_spacing());
                     area_to_be_bridge             = intersection(area_to_be_bridge, deep_infill_area);
 

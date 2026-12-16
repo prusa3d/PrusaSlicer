@@ -136,7 +136,7 @@ void PhysicalPrinterStorage::save_one(const std::string& uuid)
     }
     try {
         nlohmann::ordered_json json = printer_to_json(it->second);
-        out << json.dump(2);
+        out << json.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
     } catch (...) {
         SPDLOG_ERROR("Failed to write physical printer in json file: {}", full_path.string());
     }

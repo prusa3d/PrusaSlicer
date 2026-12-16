@@ -285,6 +285,16 @@ void GizmoManager::on_preset_selection_changed(
     }
 }
 
+void GizmoManager::on_enabled_extruders_changed(
+    Domain::SelectionId project_id,
+    Domain::SelectionId config_container_id
+)
+{
+    if (project_id == m_project_interactor.selected_project_id()) {
+        deactivate_current_tool_if_disabled();
+    }
+}
+
 void GizmoManager::deactivate_current_tool_if_disabled()
 {
     for (const IToolGizmoPtr& tool_gizmo : m_tool_gizmos) {

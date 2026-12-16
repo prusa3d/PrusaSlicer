@@ -53,9 +53,15 @@ void PrintToolConfigBoxInteractor::on_reset()
     update_favorites();
 }
 
-void PrintToolConfigBoxInteractor::on_updated(const IndexRange&)
+void PrintToolConfigBoxInteractor::on_updated(const IndexRange& range)
 {
-    update_favorites();
+    const std::shared_ptr<ConfigBoxObservableList> app_config_cbol = m_app_config_cbol.lock();
+    for (size_t index = range.from; index <= range.to; ++index) {
+        if (app_config_cbol->at(index).name == "favorite_params") {
+            update_favorites();
+            return;
+        }
+    }
 }
 
 void PrintToolConfigBoxInteractor::update_favorites()

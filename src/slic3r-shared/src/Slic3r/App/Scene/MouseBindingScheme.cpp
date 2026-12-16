@@ -1,5 +1,7 @@
 #include "Slic3r/App/Scene/MouseBindingScheme.hpp"
 
+#include "Slic3r/App/AppConfigInteractor.hpp"
+
 #include "Slic3r/App/AppServices.hpp"
 
 namespace Slic3r::App::Scene {
@@ -47,7 +49,7 @@ bool MouseBindingScheme::is_pan_start(MouseButton button, KeyModifiers modifiers
 MouseBindingScheme current_mouse_binding_scheme()
 {
     return MouseBindingScheme(
-        AppServices::instance().app_config().get<MouseNavigationScheme>("mouse_navigation_scheme")
+        AppServices::instance().app_config_interactor().get<MouseNavigationScheme>("mouse_navigation_scheme")
     );
 }
 

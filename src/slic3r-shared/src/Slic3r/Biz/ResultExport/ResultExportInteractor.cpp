@@ -37,7 +37,13 @@ void ResultExportInteractor::process_gcode_inner(PhysicalPrinter::PhysicalPrinte
         upload_gcode_with_storage_choice(std::move(config), std::move(data));
         return;
     }
-    size_t id = m_print_host_job_manager.emplace_job(std::move(config), std::move(data));
+
+    const boost::filesystem::path destination_path = data.dest_path;
+    const size_t job_id = m_print_host_job_manager.emplace_job(std::move(config), std::move(data));
+    invoke_listeners<IResultExportListener>(
+        [&destination_path, job_id](IResultExportListener* listener)
+        { listener->on_result_export_job_started(destination_path, job_id); }
+    );
 }
 
 void ResultExportInteractor::upload_gcode_with_storage_choice(PhysicalPrinter::PhysicalPrinterConfig config, PrintHost::PrintHostJobData data)
@@ -74,9 +80,16 @@ void ResultExportInteractor::on_result_export_binarize_success(PhysicalPrinter::
     process_gcode_inner(std::move(config), std::move(data));
 }
 
-void ResultExportInteractor::on_result_export_binarize_fail(const std::string& msg)
+void ResultExportInteractor::on_result_export_binarize_fail(
+    const boost::filesystem::path& destination_path,
+    const std::string& msg
+)
 {
     SPDLOG_ERROR("ResultExportDataFinalizer has failed: {}", msg);
+    invoke_listeners<IResultExportListener>(
+        [&destination_path, &msg](IResultExportListener* listener)
+        { listener->on_result_export_failed(destination_path, msg); }
+    );
 }
 
 } // namespace Slic3r::Biz::PrintHost

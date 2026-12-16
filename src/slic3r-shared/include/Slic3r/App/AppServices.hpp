@@ -23,6 +23,10 @@ namespace Slic3r::Biz::Network {
 class ServerTrustStore;
 } // namespace Slic3r::Biz::Network
 
+namespace Slic3r::App::Mcp {
+class McpServerStatusModel;
+} // namespace Slic3r::App::Mcp
+
 namespace Slic3r::App {
 
 class AccountServiceSwitcher;
@@ -46,12 +50,12 @@ public:
     void set_preset_updater_controller(std::unique_ptr<PresetUpdater::PresetUpdaterController>&& controller);
     void set_theme(std::unique_ptr<Theme>&& theme);
     void set_mouse_3d_controller(std::unique_ptr<Mouse3D::Mouse3DController>&& controller);
+    void set_mcp_server_status_model(std::unique_ptr<Mcp::McpServerStatusModel>&& model);
 
     PopNotification::PopNotificationCenter& pop_notification_center() const;
     IDialogManager& dialog_manager() const;
     Navigator& navigator() const;
     Platform::IFileExplorerHandler& file_explorer_handler() const;
-    AppConfig& app_config() const;
     AppConfigInteractor& app_config_interactor() const;
     PresetUpdater::PresetUpdaterController& preset_updater_controller() const;
     bool has_preset_updater_controller() const;
@@ -71,6 +75,8 @@ public:
     void set_account_service_switcher(AccountServiceSwitcher* switcher);
     AccountServiceSwitcher& account_service_switcher() const;
 
+    Mcp::McpServerStatusModel& mcp_server_status_model() const;
+
 private:
     AppServices();
 
@@ -85,6 +91,7 @@ private:
     std::unique_ptr<PresetUpdater::PresetUpdaterController> m_preset_updater_controller;
     std::unique_ptr<Theme> m_theme;
     std::unique_ptr<Mouse3D::Mouse3DController> m_mouse_3d_controller;
+    std::unique_ptr<Mcp::McpServerStatusModel> m_mcp_server_status_model;
 };
 
 } // namespace Slic3r::App

@@ -113,7 +113,7 @@ void ToolBar::insert(ObjectPtr child, size_t index)
     }
 
     m_buttons.push_back(button);
-    Item::insert(std::move(child), object_count() ? index - 1 : index);
+    Item::insert(std::move(child), m_button_more ? *Item::index_of(m_button_more) : index);
 }
 
 ObjectPtr ToolBar::remove(Object* child)

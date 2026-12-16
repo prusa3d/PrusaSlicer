@@ -1,6 +1,6 @@
 #include "Slic3r/App/Preview/TickCodeManager.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Algorithms/Color.hpp"
 #include <Slic3r/Biz/libpgcode/Utils.hpp>
 #include "Slic3r/Biz/GCodeReader/Utils.hpp"
@@ -409,9 +409,9 @@ bool TickCodeManager::check_ticks_changed_event(CustomGCode::Type type, CustomGC
 
         if (m_cb_show_info_msg) {
             std::string message = (mode == CustomGCode::Mode::SingleExtruder) ?
-                            _u8L("The last color change data was saved for a single extruder printing.") :
+                            _u8L("The last color change data was saved for a single-extruder printing.") :
                             (
-                                _u8L("The last color change data was saved for a multi extruder printing.") + "\n" +
+                                _u8L("The last color change data was saved for a multi-extruder printing.") + "\n" +
                                 _u8L("Your current changes will delete all saved color changes.") + "\n\n\t" +
                                 _u8L("Are you sure you want to continue?")
                             );
@@ -426,14 +426,14 @@ bool TickCodeManager::check_ticks_changed_event(CustomGCode::Type type, CustomGC
         if (m_cb_show_info_msg) {
             std::string message = (main_mode == CustomGCode::Mode::SingleExtruder) ?
                             (
-                                _u8L("The last color change data was saved for a multi extruder printing.") + "\n\n" +
+                                _u8L("The last color change data was saved for a multi-extruder printing.") + "\n\n" +
                                 _u8L("Select YES if you want to delete all saved tool changes, \n"
                                    "NO if you want all tool changes switch to color changes, \n"
                                    "or CANCEL to leave it unchanged.") + "\n\n\t" +
                                 _u8L("Do you want to delete all saved tool changes?")
                             ) :
                             (   // MultiExtruder
-                                _u8L("The last color change data was saved for a multi extruder printing with tool changes for whole print.") + "\n\n" +
+                                _u8L("The last color change data was saved for a multi-extruder printing with tool changes for whole print.") + "\n\n" +
                                 _u8L("Your current changes will delete all saved extruder (tool) changes.") + "\n\n\t" +
                                 _u8L("Are you sure you want to continue?")
                             );

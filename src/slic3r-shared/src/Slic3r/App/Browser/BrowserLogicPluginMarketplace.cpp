@@ -9,6 +9,7 @@
 #include "Slic3r/App/Lua/Plugin.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Log.hpp"
 
 namespace Slic3r::App::Browser {
@@ -220,7 +221,8 @@ std::vector<BrowserLogicCommand> BrowserLogicPluginMarketplace::on_script_messag
             return {};
         }
         // id and version name the saved file; the bundle must come from the marketplace.
-        if (!Lua::is_safe_path_component(id) || !Lua::is_safe_path_component(version)
+        if (!Biz::Utils::is_safe_path_component(id)
+            || !Biz::Utils::is_safe_path_component(version)
             || !is_marketplace_url(url, m_url)) {
             SPDLOG_ERROR("Plugin Marketplace: rejected DOWNLOAD: {}", message);
             return {};

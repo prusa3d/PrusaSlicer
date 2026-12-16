@@ -68,7 +68,7 @@ WipingDialog::WipingDialog(
         this,
         wxID_ANY,
         _L(
-            "The project uses single-extruder multimaterial printer with the wipe tower.\nThe volume of material used for purging can be configured here."
+            "The project uses single-extruder multi-material printer with the wipe tower.\nThe volume of material used for purging can be configured here."
         ),
         wxDefaultPosition,
         wxDefaultSize

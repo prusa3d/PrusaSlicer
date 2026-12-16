@@ -1000,3 +1000,54 @@ TEST_CASE("Arachne - SPE-2496 - Negative extrusion width", "[Arachne_Negative_Ex
 
     REQUIRE(!has_negative_extrusion_width);
 }
+
+// This test case was distilled from GitHub issue #14622.
+// Searching for nearby transitions went around a hole back to the transition it started from,
+// so this transition was removed twice, which corrupted the heap.
+TEST_CASE(
+    "Arachne - #14622 - Crash when filtering transitions around a hole",
+    "[ArachneFilterTransitionsAroundHole14622]"
+)
+{
+    Polygon poly_0 = {
+        Point(42668246, 26882724), Point(42754709, 26917111), Point(42878262, 27101696),
+        Point(43189689, 27083569), Point(43336819, 27121592), Point(43669335, 27263174),
+        Point(43662726, 27764233), Point(43834206, 28008057), Point(43842315, 28200890),
+        Point(43655380, 28245273), Point(43271387, 28383577), Point(43223037, 28479774),
+        Point(42825361, 28399536), Point(42566782, 28366923), Point(42442918, 28390464),
+        Point(42191572, 28241263), Point(42067200, 28062981), Point(42082316, 28001223),
+        Point(41890332, 27556251), Point(41889984, 27555001), Point(41968482, 27479304),
+        Point(41940757, 27398205), Point(42074460, 27379058), Point(42256811, 27486985),
+        Point(42361327, 27276191), Point(42140307, 27224892), Point(42040485, 27128255),
+        Point(42191582, 27008724), Point(42163256, 26922754), Point(42298034, 26889830),
+        Point(42502265, 26855930)
+    };
+
+    Polygon poly_1 = {
+        Point(42836558, 27712489),
+        Point(42911201, 27768453),
+        Point(42990207, 27764279),
+        Point(43006789, 27670869),
+        Point(42889553, 27620728)
+    };
+
+    Polygons polygons             = {poly_0, poly_1};
+    coord_t ext_perimeter_spacing = 378539;
+    coord_t perimeter_spacing     = 378539;
+    coord_t inset_count           = 3;
+
+    Arachne::WallToolPaths wall_tool_paths(
+        polygons,
+        ext_perimeter_spacing,
+        perimeter_spacing,
+        inset_count,
+        0,
+        0.1,
+        get_region_config_view({}),
+        0
+    );
+    wall_tool_paths.generate();
+    Arachne::Perimeters perimeters = wall_tool_paths.getToolPaths();
+
+    REQUIRE(!perimeters.empty());
+}

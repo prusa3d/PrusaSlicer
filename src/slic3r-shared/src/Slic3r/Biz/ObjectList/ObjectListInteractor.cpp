@@ -67,14 +67,67 @@ void ObjectListInteractor::select_row(const ListRow& row, ClickModifier modifier
 {
     ASSERT(m_project_interactor);
     const Domain::SelectionId project_id = m_project_interactor->selected_project_id();
-    ObjectListProjectContext& ctx        = context(project_id);
-    ObjectListSelector(
+    selector(project_id).select(row, modifier, context(project_id).selection_anchor);
+}
+
+void ObjectListInteractor::select_row_unless_selected(
+    const ListRow& row,
+    bool row_checked,
+    ClickModifier modifier
+)
+{
+    const std::optional<ClickModifier> row_modifier = ObjectListSelector::modifier_to_select(
+        m_scene_interactor.object_selection(),
+        row,
+        row_checked,
+        modifier
+    );
+    if (row_modifier) {
+        select_row(row, *row_modifier);
+    }
+}
+
+bool ObjectListInteractor::select_row_for_extraction(
+    const ListRow& row,
+    bool row_checked,
+    ClickModifier modifier
+)
+{
+    ASSERT(m_project_interactor);
+    const Domain::SelectionId project_id     = m_project_interactor->selected_project_id();
+    const Scene::ObjectSelection& selection = m_scene_interactor.object_selection(project_id);
+
+    const std::optional<ClickModifier> row_modifier =
+        ObjectListSelector::modifier_to_select(selection, row, row_checked, modifier);
+    if (!row_modifier) {
+        return m_scene_interactor.can_extract_instances(selection);
+    }
+
+    // Decided before the row is selected, so a selection which can't be extracted stays.
+    ObjectListSelector row_selector = selector(project_id);
+    std::optional<ListRow>& anchor  = context(project_id).selection_anchor;
+    const std::optional<Scene::ObjectSelection> selection_after =
+        row_selector.object_selection_after(row, *row_modifier, anchor);
+    const bool can_extract = m_scene_interactor.can_extract_instances(
+        selection_after ?
+            m_scene_interactor.normalized_object_selection(*selection_after, project_id) :
+            selection
+    );
+    if (can_extract) {
+        row_selector.select(row, *row_modifier, anchor);
+    }
+    return can_extract;
+}
+
+ObjectListSelector ObjectListInteractor::selector(Domain::SelectionId project_id)
+{
+    ObjectListProjectContext& ctx = context(project_id);
+    return ObjectListSelector(
         *m_project_interactor,
         project_id,
         *ctx.printer_groups.operator->(),
         *ctx.out_of_bed_objects.operator->()
-    )
-        .select(row, modifier, ctx.selection_anchor);
+    );
 }
 
 void ObjectListInteractor::on_config_container_list_changed(Domain::SelectionId project_id)

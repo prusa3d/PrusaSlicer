@@ -1,7 +1,7 @@
 #include "Slic3r/Biz/PrintHost/PrintHostPrusaConnectLocal.hpp"
 
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Log.hpp"
 

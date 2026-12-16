@@ -21,7 +21,6 @@
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/ResultExport/ExportNameParser.hpp"
 #include "Slic3r/Biz/Slicing/SlicingInteractor.hpp"
-#include "Slic3r/Biz/Utils/CopyFile.hpp"
 #include "Slic3r/Biz/PresetUpdater/IPresetUpdaterResultListener.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Domain/BedInstance.hpp"
@@ -281,6 +280,57 @@ static std::string output_filename_and_path(
 }
 
 /**
+ * @brief Returns the file the slicing result is exported to.
+ *
+ * A file given by the output path takes precedence over the proposed file name. For FDM,
+ * a generated file name gets the .bgcode extension when binary G-code is enabled, and
+ * the .bgcode extension is replaced by .gcode when binary G-code is disabled.
+ *
+ * @param default_path Export file in the output directory, used when no name was generated.
+ * @param proposed_filename Name generated from the output file name format, empty on failure.
+ * @param output_path Output file or directory given on the command line.
+ * @param config_pack Configuration the slicing result was made with.
+ */
+static boost::filesystem::path result_file_path(
+    const boost::filesystem::path& default_path,
+    const std::string& proposed_filename,
+    const std::optional<std::string>& output_path,
+    const ConfigPack& config_pack
+)
+{
+    const bool output_file_requested =
+        output_path.has_value() && !boost::filesystem::is_directory(output_path.value());
+
+    boost::filesystem::path result_path = default_path;
+    if (output_file_requested) {
+        result_path = boost::filesystem::absolute(output_path.value());
+    } else if (!proposed_filename.empty()) {
+        result_path = default_path.parent_path() / proposed_filename;
+    }
+
+    const ConfigPackFDM* config_pack_fdm = std::get_if<ConfigPackFDM>(&config_pack);
+    if (config_pack_fdm == nullptr) {
+        return result_path;
+    }
+
+    const bool binary_gcode = config_pack_fdm->printer.items.opt("binary_gcode").get<bool>();
+    if (!output_file_requested && binary_gcode) {
+        result_path.replace_extension(".bgcode");
+    } else if (!binary_gcode && boost::iequals(result_path.extension().string(), ".bgcode")) {
+        if (output_file_requested) {
+            boost::nowide::cerr
+                << "Warning: Binary G-code is disabled in the current printer settings, "
+                   "saving as standard G-code instead."
+                << std::endl;
+        }
+
+        result_path.replace_extension(".gcode");
+    }
+
+    return result_path;
+}
+
+/**
  * @brief Slices the selected bed of the selected project and exports the result.
  */
 static std::optional<std::string>
@@ -353,25 +403,17 @@ slice_and_export_selected_bed(CLIRuntime& runtime, const std::optional<std::stri
             << std::endl;
     }
 
-    boost::filesystem::path export_path;
-    if (name_data.filename.empty()) {
-        export_path = boost::filesystem::path(dest_path);
-    } else {
-        export_path = boost::filesystem::path(dest_path).parent_path() / name_data.filename;
-        // Store back to dest_path, it is used later.
-        dest_path = export_path.string();
-    }
+    const boost::filesystem::path export_path = result_file_path(
+        dest_path,
+        name_data.filename,
+        output_path,
+        config_container.build_print_config()
+    );
+    project_interactor.do_result_export(slicing_id, export_path);
 
-    // The result is exported under export_path and renamed to the requested output below. Formats
-    // storing their own name inside (SL1) get the one of the requested output, not export_path's.
-    std::string job_name;
-    if (output_path.has_value() && !boost::filesystem::is_directory(output_path.value())) {
-        job_name = boost::filesystem::path(output_path.value()).stem().string();
-    }
-    project_interactor.do_result_export(slicing_id, export_path, job_name);
-
-    runtime.wait_until([&export_finished_listener]()
-                       { return export_finished_listener.export_finished; });
+    runtime.wait_until(
+        [&export_finished_listener]() { return export_finished_listener.export_finished; }
+    );
     platform_services.job_manager().remove_listener<IJobManagerStatusChangedListener>(
         &export_finished_listener
     );
@@ -380,27 +422,7 @@ slice_and_export_selected_bed(CLIRuntime& runtime, const std::optional<std::stri
         return export_finished_listener.export_error;
     }
 
-    const std::string dest_path_final = [&output_path, &dest_path]() -> std::string
-    {
-        if (output_path.has_value()) {
-            const boost::filesystem::path path(output_path.value());
-            if (!boost::filesystem::is_directory(path)) {
-                return path.string();
-            }
-        }
-
-        return dest_path;
-    }();
-
-    if (dest_path != dest_path_final) {
-        if (Utils::rename_file(dest_path, dest_path_final)) {
-            return "Renaming file " + dest_path + " to " + dest_path_final + " failed";
-        }
-
-        boost::nowide::cout << "Slicing result exported to " << dest_path_final << std::endl;
-    } else {
-        boost::nowide::cout << "Slicing result exported to " << dest_path << std::endl;
-    }
+    boost::nowide::cout << "Slicing result exported to " << export_path.string() << std::endl;
 
     return std::nullopt;
 }
@@ -583,18 +605,15 @@ static bool export_projects(
             break;
         }
         case IO::TMF: {
-            try {
-                project_interactor.select_project(project_id);
-                project_interactor.save_selected_project(
-                    boost::filesystem::path{path},
-                    Store3mfParam{.fullpath_sources = false}
-                );
-
-                success = true;
-            } catch (boost::filesystem::filesystem_error&) {
-                success = false;
+            project_interactor.select_project(project_id);
+            const tl::expected<void, std::string> saved = project_interactor.save_selected_project(
+                boost::filesystem::path{path},
+                Store3mfParam{.fullpath_sources = false}
+            );
+            if (!saved) {
+                boost::nowide::cerr << saved.error() << std::endl;
             }
-
+            success = saved.has_value();
             break;
         }
         default: {
@@ -697,7 +716,7 @@ static bool perform_configuration_save(CLIRuntime& runtime, const MiscParams& mi
     boost::nowide::ofstream config_file;
     config_file.open(config_save_path, std::ios::out | std::ios::trunc);
     if (config_file.is_open()) {
-        config_file << config_json.dump() << std::endl;
+        config_file << config_json.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
         config_file.close();
     } else {
         boost::nowide::cerr
@@ -839,7 +858,7 @@ bool process_actions(
 
     if (action.model_info) {
         if (!perform_model_info(runtime, project_ids)) {
-            return true;
+            return false;
         }
     }
 
@@ -859,7 +878,7 @@ bool process_actions(
 
     if (action.export_stl || action.export_obj || action.export_3mf) {
         if (!perform_model_exports(runtime, init_params, project_ids)) {
-            return true;
+            return false;
         }
     }
 
@@ -913,7 +932,7 @@ bool process_actions(
         }
 
         if (!perform_slicing_exports(runtime, init_params, project_ids)) {
-            return true;
+            return false;
         }
     }
 

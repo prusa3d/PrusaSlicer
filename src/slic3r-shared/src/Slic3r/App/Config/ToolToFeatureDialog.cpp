@@ -13,7 +13,7 @@
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App {
 
@@ -50,7 +50,8 @@ ExtruderOptionRow::ExtruderOptionRow(
     Biz::ProjectInteractor& project_interactor
 ) :
     Biz::DataObserver<Biz::PrintToolItem>(index, data),
-    m_cb_setter(cb_setter)
+    m_cb_setter(cb_setter),
+    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
     set_object_name("ExtruderOption");
     set_orientation(Orientation::Vertical);
@@ -84,6 +85,11 @@ ExtruderOptionRow::ExtruderOptionRow(
     on_data_update();
 }
 
+void ExtruderOptionRow::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    on_data_update();
+}
+
 void ExtruderOptionRow::on_data_update()
 {
     m_value->set_selected_extruder(m_state->value.first.get<int>());
@@ -98,7 +104,7 @@ ToolToFeatureDialog::ToolToFeatureDialog(
     Biz::ProjectInteractor& project_interactor,
     Navigator& navigator
 ) :
-    Dialog({Biz::_u8L("Extruder Assignment")}, "ExtruderAssignmentDialog"),
+    Dialog({Biz::_u8L("Extruder assignment")}, "ExtruderAssignmentDialog"),
     m_project_interactor(project_interactor),
     m_navigator(navigator)
 {
@@ -116,7 +122,7 @@ ToolToFeatureDialog::ToolToFeatureDialog(
 
     m_extruder_assignment_filter = std::make_shared<ExtruderAssignmentFilter>();
     m_extruder_assignment_filter->set_filter_fn(
-        [](const Biz::PrintToolItem& item) -> bool
+        [](const Biz::PrintToolItem& item, size_t) -> bool
         {
             return item.print_item->def().option_group
                 == Domain::ConfigItemDef::OptionGroup::Print_MultiMaterial_ExtruderAssignment;

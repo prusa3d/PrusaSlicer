@@ -51,20 +51,44 @@ Flow LayerRegion::flow(FlowRole role, double layer_height) const
     return m_region->flow(*m_layer->object(), role, layer_height, m_layer->id() == 0);
 }
 
-Flow LayerRegion::bridging_flow(FlowRole role, bool force_thick_bridges) const
+Flow LayerRegion::bridging_flow(FlowRole role, BridgeType bridge_type) const
 {
-    const PrintRegion       &region         = this->region();
-    const PrintObject       &print_object   = *this->layer()->object();
-    if (print_object.config().get<bool>("thick_bridges") || force_thick_bridges) {
+    assert(bridge_type == BridgeType::External || bridge_type == BridgeType::Internal);
+
+    const PrintRegion& region       = this->region();
+    const PrintObject& print_object = *this->layer()->object();
+    const bool is_internal_bridge   = bridge_type == BridgeType::Internal;
+
+    const auto get_bridge_flow_ratio = [&region, role, is_internal_bridge]() -> double
+    {
+        if (is_internal_bridge) {
+            const double internal_bridge_flow_ratio =
+                region.extruder_config_value<double>("internal_bridge_flow_ratio", role);
+            if (internal_bridge_flow_ratio > 0.) {
+                return internal_bridge_flow_ratio;
+            }
+        }
+
+        // Internal bridges without their own ratio use bridge_flow_ratio.
+        return region.extruder_config_value<double>("bridge_flow_ratio", role);
+    };
+
+    const double bridge_flow_ratio = get_bridge_flow_ratio();
+    const char* thick_bridges_key = is_internal_bridge ? "thick_internal_bridges" : "thick_bridges";
+    const bool use_thick_bridges  = print_object.config().get<bool>(thick_bridges_key);
+    if (use_thick_bridges) {
         // The old Slic3r way (different from all other slicers): Use rounded extrusions.
         // Get the configured nozzle_diameter for the extruder associated to the flow role requested.
         // Here this->extruder(role) - 1 may underflow to MAX_INT, but then the get_at() will follback to zero'th element, so everything is all right.
-        auto nozzle_diameter = float(region.nozzle_diameter(role));
+        const float nozzle_diameter = static_cast<float>(region.nozzle_diameter(role));
         // Applies default bridge spacing.
-        return Flow::bridging_flow(float(sqrt(region.extruder_config_value<double>("bridge_flow_ratio", role))) * nozzle_diameter, nozzle_diameter);
+        return Flow::bridging_flow(
+            static_cast<float>(sqrt(bridge_flow_ratio)) * nozzle_diameter,
+            nozzle_diameter
+        );
     } else {
         // The same way as other slicers: Use normal extrusions. Apply bridge_flow_ratio while maintaining the original spacing.
-        return this->flow(role).with_flow_ratio(region.extruder_config_value<double>("bridge_flow_ratio", role));
+        return this->flow(role).with_flow_ratio(bridge_flow_ratio);
     }
 }
 

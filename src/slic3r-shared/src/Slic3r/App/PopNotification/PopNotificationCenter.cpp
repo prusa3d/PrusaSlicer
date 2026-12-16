@@ -5,10 +5,11 @@
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 #include "Slic3r/App/DisplayStrings.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/ConnectServiceName.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 
 #include <ranges>
@@ -34,8 +35,13 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
 {
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(this);
     m_project_interactor.add_listener<Biz::IProjectsChangedListener>(this);
+    m_project_interactor.add_listener<Biz::ISelectedProjectChangedListener>(this);
+    m_project_interactor.backup_store().add_listener<Biz::IBackupStoreListener>(this);
     m_project_interactor.file_opening_interactor().add_listener<Biz::FileOpen::IFileOpenEventListener>(this);
     m_project_interactor.arrange_interactor().add_listener<Biz::IArrangeEventsListener>(this);
+    m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(
+        this
+    );
     m_list_sort_filter.set_source_model(&m_notification_list);
 
     auto sort_fn = [](const PopNotificationData& lhs, const PopNotificationData& rhs)
@@ -49,6 +55,13 @@ PopNotificationCenter::PopNotificationCenter(Biz::ProjectInteractor& project_int
         return false;
     };
     m_list_sort_filter.set_sort_fn(sort_fn);
+    m_list_sort_filter.set_filter_fn(
+        [this](const PopNotificationData& notification, size_t)
+        {
+            return notification.project_id == Domain::INVALID_ID
+                || notification.project_id == m_project_interactor.selected_project_id();
+        }
+    );
 }
 
 void PopNotificationCenter::upsert_notification(PopNotificationData data, PopNotificationObservableList::Matcher matcher)
@@ -460,6 +473,31 @@ void PopNotificationCenter::on_download_job_status_changed(
 }
 
 namespace {
+std::optional<Domain::BedRef> bed_using_disabled_extruder(
+    Biz::ProjectInteractor& project_interactor,
+    const Domain::Project& project,
+    const Domain::SlicingId slicing_id
+)
+{
+    const Domain::ConfigContainer* config_container{
+        project.find_config_container_by_bed_instance_id(slicing_id.bed_instance_id)
+    };
+    if (config_container == nullptr) {
+        return std::nullopt;
+    }
+
+    const std::vector<bool> used{project_interactor.extruder_interactor().used_extruders(
+        slicing_id.project_id,
+        config_container->id().id
+    )};
+    for (size_t slot = 0; slot < used.size(); ++slot) {
+        if (used[slot] && !config_container->selected_preset().is_extruder_enabled(slot)) {
+            return Domain::BedRef{config_container->id().id, slicing_id.bed_instance_id};
+        }
+    }
+    return std::nullopt;
+}
+
 std::string slicing_status_to_string(const SlicingStatusCode status)
 {
     switch (status) {
@@ -630,6 +668,33 @@ void PopNotificationCenter::on_status_cache_errors_changed(const Domain::Slicing
     const std::string header{m_project_interactor.get_project_name(slicing_id.project_id)};
     const Domain::Project& project{m_project_interactor.workbench().project(slicing_id.project_id)};
     for (const Error& error : errors) {
+        std::vector<PopNotificationButtonData> buttons;
+        if (error.code == ErrorCode::InvalidExtruders && m_edit_extruders_fn) {
+            if (const auto
+                    bed{bed_using_disabled_extruder(m_project_interactor, project, slicing_id)})
+            {
+                buttons.push_back(
+                    {_u8L("Edit extruders"),
+                     [this, bed = *bed]()
+                     {
+                         m_project_interactor.scene_interactor().bed_selection().select_one(bed);
+                         m_edit_extruders_fn();
+                         return false;
+                     }}
+                );
+            }
+        }
+        buttons.push_back(
+            {_u8L("See more"),
+             [this]()
+             {
+                 if (m_open_invalid_data_dialog_fn) {
+                     m_open_invalid_data_dialog_fn();
+                 }
+                 return true;
+             }}
+        );
+
         m_notification_list.upsert_notification(
             PopNotificationData{
                 PopNotificationType::SlicingError,
@@ -638,18 +703,7 @@ void PopNotificationCenter::on_status_cache_errors_changed(const Domain::Slicing
                 PopNotificationLayoutHeaderTextButtons{
                     header,
                     to_display_string(error, project),
-                    {
-                        PopNotificationButtonData{
-                            _u8L("See more"),
-                            [this]()
-                            {
-                                if (m_open_invalid_data_dialog_fn) {
-                                    m_open_invalid_data_dialog_fn();
-                                }
-                                return true;
-                            }
-                        }
-                    }
+                    buttons
                 },
                 Payload{error.code, slicing_id},
                 slicing_id.project_id
@@ -1290,6 +1344,45 @@ void PopNotificationCenter::on_project_load_failed(const std::string& error)
     );
 }
 
+void PopNotificationCenter::on_project_save_failed(const std::string& error)
+{
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::SaveError,
+            PopNotificationLevel::Error,
+            0s,
+            PopNotificationLayoutHeaderText{
+                // TRN Notification header: saving the project into a 3mf file failed.
+                _u8L("Project was not saved."),
+                error
+            }
+        },
+        never_equal_matcher
+    );
+}
+
+void PopNotificationCenter::on_selected_project_changed(size_t)
+{
+    m_list_sort_filter.invalidate();
+}
+
+void PopNotificationCenter::on_backup_failed(const std::string& error)
+{
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::BackupError,
+            PopNotificationLevel::Warning,
+            0s,
+            PopNotificationLayoutHeaderText{
+                // TRN Notification header: automatic project backup for crash recovery failed.
+                _u8L("Project backup failed."),
+                error
+            }
+        },
+        always_equal_matcher
+    );
+}
+
 void PopNotificationCenter::on_project_will_be_removed(const Domain::SelectionId project_id)
 {
     m_notification_list.erase_notification_by_predicate(
@@ -1531,6 +1624,41 @@ void PopNotificationCenter::on_printer_preset_selection_warning(const std::strin
         },
         never_equal_matcher
     );
+}
+
+void PopNotificationCenter::on_extruders_disabled(
+    Domain::SelectionId project_id,
+    Domain::SelectionId,
+    const std::vector<size_t>& slot_indices
+)
+{
+    m_notification_list.close_notifications_of_type(PopNotificationType::ExtrudersDisabled);
+    upsert_notification(
+        PopNotificationData{
+            PopNotificationType::ExtrudersDisabled,
+            PopNotificationLevel::Warning,
+            30s,
+            PopNotificationLayoutHeaderText{
+                _u8L("Extruders disabled"),
+                fmt::format(
+                    // TRN Notification body, {} is a list of extruder numbers, e.g. "2, 4".
+                    fmt::runtime(_u8L("No print profile fits their nozzles: {}")),
+                    fmt::join(
+                        slot_indices | std::views::transform([](size_t slot) { return slot + 1; }),
+                        ", "
+                    )
+                )
+            },
+            PopNotificationPayload{},
+            project_id
+        },
+        never_equal_matcher
+    );
+}
+
+void PopNotificationCenter::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    m_notification_list.close_notifications_of_type(PopNotificationType::ExtrudersDisabled);
 }
 
 void PopNotificationCenter::on_file_explorer_error(
