@@ -162,6 +162,21 @@ void appconfig_config_init_fn(Domain::ConfigDefinitions& defs)
     def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_General_Application;
     def->init_fn = []() { return Domain::ConfigValue(false); };
 
+    def           = defs.add("virtual_extruder_layer_stripes", typeid(bool));
+    def->location = Domain::AppConfigLocation{};
+    def->gui_type = GUIType::checkbox;
+    // TRN Label of a Preferences checkbox.
+    def->label    = L("Show the layers of virtual extruders as stripes");
+    // TRN Tooltip of the "Show the layers of virtual extruders as stripes" Preferences checkbox.
+    def->tooltip  = L(
+        "Draws the swatch of a blended virtual extruder as the layers it prints, in the colors of "
+        "its filaments, instead of one mixed color. Squint or step back and your eye mixes them "
+        "like it mixes the layers of a print. Swatches with a color you picked stay one color."
+    );
+    def->category     = Domain::ConfigItemDef::Category::AppConfig_General;
+    def->option_group = Domain::ConfigItemDef::OptionGroup::AppConfig_General_Application;
+    def->init_fn      = []() { return Domain::ConfigValue(false); };
+
     def           = defs.add("scroll_wheel_changes_value", typeid(bool));
     def->location = Domain::AppConfigLocation{};
     def->gui_type = GUIType::checkbox;

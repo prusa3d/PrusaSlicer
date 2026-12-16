@@ -8,6 +8,7 @@
 #include "Slic3r/App/ColorMix/BlendRecipeTile.hpp"
 #include "Slic3r/App/ColorMix/ColorMixRecipeRow.hpp"
 #include "Slic3r/App/ColorMix/ColorMixUtils.hpp"
+#include "Slic3r/App/ColorMix/LayerStripes.hpp"
 #include "Slic3r/App/ColorMix/ExtruderFilterButton.hpp"
 #include "Slic3r/App/ColorMix/LayerSequenceBar.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
@@ -222,9 +223,21 @@ BlendTileData make_blend_tile_data(
         );
     }
 
+    VirtualExtruder blend;
+    std::vector<std::string> slot_colors;
+    for (const auto& slot : slots) {
+        slot_colors.push_back(slot.hex_color);
+    }
+    for (size_t i = 0; i < preset.extruder_ids_1based.size(); ++i) {
+        blend.components.push_back(
+            {preset.extruder_ids_1based.at(i), static_cast<double>(preset.ratios_percent.at(i)) / 100.0}
+        );
+    }
+
     return {
         preset,
         parse_hex_color(Biz::Algorithms::VirtualExtruderPresets::preset_color(preset, slots)),
+        layer_stripe_colors(blend, slot_colors),
         Biz::Algorithms::VirtualExtruderPresets::preset_perceptual_color(preset, slots),
         label,
         already_used ? _u8L("Already added - click to remove") : _u8L("Click to add: ") + tooltip,
@@ -1113,6 +1126,7 @@ void ColorMixDialog::update_preview_and_validation()
         parse_hex_color(*virtual_extruder.color) :
         parse_hex_color(effective_color_hex(virtual_extruder, m_physical_colors));
     m_color_picker_button->set_color(display_color);
+    m_color_picker_button->set_stripes(layer_stripe_colors(virtual_extruder, m_physical_colors));
     m_color_picker_button->set_background_color(display_color, display_color);
     m_reset_display_color_button->set_visible(virtual_extruder.color.has_value());
 

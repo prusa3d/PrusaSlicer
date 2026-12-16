@@ -1,5 +1,6 @@
 #include "Slic3r/App/ColorMix/BlendRecipeTile.hpp"
 
+#include "Slic3r/App/ColorMix/LayerStripes.hpp"
 #include "Slic3r/App/Imgui/ImguiExtension.hpp"
 #include "Slic3r/App/Render/ImguiTypes.hpp"
 #include "Slic3r/App/Yoga/Rectangle.hpp"
@@ -42,21 +43,41 @@ BlendRecipeTile::
     this->set_rounding(RING_ROUNDING);
     this->set_content_padding({TILE_PADDING});
 
-    m_tile = this->emplace_back<Rectangle>();
+    m_tile = this->emplace_back<StripeSwatch>();
     m_tile->set_flex_grow(1.f);
     m_tile->set_rounding(TILE_ROUNDING);
     m_tile->set_border_width(BORDER_WIDTH);
     m_tile->set_border_color(m_theme->color_imgui(Color::Text, ColorGroup::Disabled));
-    m_tile->set_padding({LABEL_PADDING});
+    // The label sits on a band of the mixed color along the bottom edge, so it has a clean background
+    // and no stripes run beside it.
+    m_tile->set_align_items(YGAlignFlexEnd);
 
-    m_label = m_tile->emplace_back<Text>(std::string{}, ImguiFontType::Bold);
+    m_label_chip = m_tile->emplace_back<Rectangle>();
+    m_label_chip->set_width_percent(100.f);
+    m_label_chip->set_justify_content(YGJustifyFlexEnd);
+    m_label_chip->set_padding({LABEL_PADDING, 0_fpx, LABEL_PADDING, 0_fpx});
+    // Square on top; the bottom corners follow the rounding of the swatch.
+    m_label_chip->set_rounding(TILE_ROUNDING);
+    m_label_chip->set_flags(ImDrawFlags_RoundCornersBottom);
+
+    m_label = m_label_chip->emplace_back<Text>(std::string{}, ImguiFontType::Bold);
     m_label->set_font_size(0.8_rem);
-    m_label->set_flex_grow(1.f);
-    m_label->set_align({AlignH::Right, AlignV::Bottom});
 
     this->callbacks().action = [this]() -> void { m_on_clicked(m_index); };
 
     this->BlendRecipeTile::on_data_update();
+}
+
+void BlendRecipeTile::render(const Domain::Vec2f& pos, const Domain::Vec2f& size)
+{
+    // Under the mouse the swatch shows the look that is not the current mode: the layers when the option is
+    // off, the mixed color when it is on.
+    const bool hovered = ImGui::IsMouseHoveringRect(
+        ImVec2(pos.x(), pos.y()),
+        ImVec2(pos.x() + size.x(), pos.y() + size.y())
+    );
+    m_tile->set_show_other_look(hovered);
+    RectangleButton::render(pos, size);
 }
 
 void BlendRecipeTile::on_data_update()
@@ -74,6 +95,8 @@ void BlendRecipeTile::on_data_update()
     this->set_tooltip(m_state->tooltip);
 
     m_tile->set_fill(m_state->color);
+    m_tile->set_stripes(m_state->stripes);
+    m_label_chip->set_fill(m_state->color);
     m_label->set_text(m_state->label);
     m_label->set_text_color(Imgui::contrast_color(m_state->color));
 }
