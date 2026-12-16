@@ -99,7 +99,8 @@ RecipeRowData ColorMixRecipeRow::make_row_data(
 {
     RecipeRowData row_data;
     row_data.title        = recipe_title(virtual_extruder);
-    row_data.swatch_color = parse_hex_color(effective_color_hex(virtual_extruder, physical_colors));
+    row_data.swatch_color   = parse_hex_color(effective_color_hex(virtual_extruder, physical_colors));
+    row_data.swatch_stripes = layer_stripe_colors(virtual_extruder, physical_colors);
 
     const std::vector<std::string> mixed_types =
         mixed_filament_types(virtual_extruder, physical_types);
@@ -168,7 +169,7 @@ ColorMixRecipeRow::ColorMixRecipeRow(
     m_main_button->set_content_padding({8_fpx, 4_fpx});
     m_main_button->callbacks().action = [this]() -> void { m_on_selected(m_index); };
 
-    m_swatch_rect = m_main_button->emplace_back<Rectangle>();
+    m_swatch_rect = m_main_button->emplace_back<StripeSwatch>();
     m_swatch_rect->set_width(SwatchSize);
     m_swatch_rect->set_height(SwatchSize);
     m_swatch_rect->set_flex_shrink(0);
@@ -234,6 +235,7 @@ void ColorMixRecipeRow::on_data_update()
 {
     m_title_text->set_text(m_state->title);
     m_swatch_rect->set_fill(m_state->swatch_color);
+    m_swatch_rect->set_stripes(m_state->swatch_stripes);
 
     const std::string subtitle_text = m_state->badges.empty() || m_state->subtitle_prefix.empty() ?
         std::string{} :

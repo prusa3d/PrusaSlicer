@@ -1,5 +1,6 @@
 #include "Slic3r/App/Yoga/ColorPickerButton.hpp"
 
+#include "Slic3r/App/ColorMix/LayerStripes.hpp"
 #include "Slic3r/App/Yoga/ContextPopup.hpp"
 #include "Slic3r/App/Yoga/ColorPicker.hpp"
 
@@ -77,8 +78,32 @@ void ColorPickerButton::set_delayed_update(bool delayed_update)
     m_delayed_update = delayed_update;
 }
 
+void ColorPickerButton::set_stripes(std::vector<ImColor> stripes)
+{
+    m_stripes = std::move(stripes);
+}
+
+void ColorPickerButton::render(const Vec2f& pos, const Vec2f& size)
+{
+    RectangleButton::render(pos, size);
+
+    if (m_stripes.empty() || !ColorMix::layer_stripes_enabled()) {
+        return;
+    }
+    // Inside the border, which the base class has drawn.
+    constexpr float border = 2.f;
+    ColorMix::draw_layer_stripes(
+        ImGui::GetWindowDrawList(),
+        ImVec2(pos.x() + border, pos.y() + border),
+        ImVec2(pos.x() + size.x() - border, pos.y() + size.y() - border),
+        m_stripes,
+        std::max(0.f, rounding() - border)
+    );
+}
+
 void ColorPickerButton::on_color_edited(const ImColor& color)
 {
+    m_stripes.clear(); // a color the user picked is one color
     m_color = color;
     set_background_color(color);
     if (!m_delayed_update && m_callbacks.color_edited) {
