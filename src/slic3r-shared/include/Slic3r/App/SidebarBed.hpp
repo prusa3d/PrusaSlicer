@@ -84,6 +84,8 @@ public:
 private:
     void refresh_preset_combobox_label_color();
     void update_color_mix_visibility();
+    void update_sync_connect_materials_visibility();
+    void sync_materials_from_connect();
     void update_purging_volumes_button_visibility();
     void update_printer_button();
 
@@ -116,6 +118,8 @@ private:
     PrinterAddDialog* m_printer_add_dialog{nullptr};
     MaterialSelectionDialog* m_material_selection_dialog{nullptr};
 
+    Yoga::LayoutButton* m_sync_connect_materials_button{nullptr};
+    bool m_sync_connect_materials_in_flight{false};
     ColorMix::ColorMixDialog* m_color_mix_dialog{nullptr};
 };
 

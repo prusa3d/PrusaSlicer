@@ -267,6 +267,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/PresetUpdater/PresetUpdaterVendorRow.cpp
         include/Slic3r/App/ColorMix/ColorMixUtils.hpp
         src/Slic3r/App/ColorMix/ColorMixUtils.cpp
+        src/Slic3r/App/ColorMix/LayerStripes.cpp
+        include/Slic3r/App/ColorMix/LayerStripes.hpp
         include/Slic3r/App/ColorMix/ColorMixRecipeRow.hpp
         src/Slic3r/App/ColorMix/ColorMixRecipeRow.cpp
         include/Slic3r/App/ColorMix/BarycentricRatioPicker.hpp
@@ -1815,6 +1817,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/Preset/ProjectInteractorFixtures.hpp
             test/Slic3r/Biz/Preset/PresetNameValidatorTests.cpp
             test/Slic3r/Biz/Preset/JsonUtilsTests.cpp
+            test/Slic3r/Biz/Preset/PrinterPresetSelectorTests.cpp
 
             test/Slic3r/Biz/Slicing/TestUtils.cpp
             test/Slic3r/Biz/Slicing/GCodeUtils.cpp

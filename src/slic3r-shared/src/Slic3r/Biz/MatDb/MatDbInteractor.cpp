@@ -1,4 +1,6 @@
 #include "Slic3r/Biz/MatDb/MatDbInteractor.hpp"
+#include "Slic3r/Log.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
@@ -208,6 +210,63 @@ void MatDbInteractor::on_connect_favorite_materials_changed()
 bool MatDbInteractor::is_favorite(const Domain::MatDb::Material& mat) const
 {
     return m_project_interactor.connect_favorite_material_service().is_favorite(mat.uuid);
+}
+
+bool MatDbInteractor::select_material_by_uuid(
+    size_t material_index,
+    const std::string& uuid,
+    const std::string& type,
+    std::vector<std::string>* notices
+)
+{
+    const auto mat = m_client.get_by_uuid(uuid);
+    if (!mat.has_value() || material_index >= selected_preset().materials.size()) {
+        SPDLOG_INFO(
+            "MatDB select slot {}: material {} found: {}, slots: {}",
+            material_index,
+            uuid,
+            mat.has_value(),
+            selected_preset().materials.size()
+        );
+        return false;
+    }
+    const PresetMatches matches =
+        resolve_preset_matches(
+            m_projects->selected_project_id(),
+            selected_preset(),
+            material_index,
+            *mat
+        );
+    if (!matches.empty() && !matches.front().is_generic) {
+        const bool selected = select_material_preset(material_index, *mat, matches.front().preset_id);
+        SPDLOG_INFO(
+            "MatDB select slot {}: '{}' -> preset '{}' ({} matches), selected: {}",
+            material_index,
+            mat->name,
+            matches.front().preset_name,
+            matches.size(),
+            selected
+        );
+        return selected;
+    }
+
+    // No dedicated preset, use or create "{brand} {type}".
+    const auto brand_preset =
+        m_preset_interactor.ensure_brand_material_preset(
+        material_index, mat->brand.name, mat->brand.slug, type, true);
+    if (!brand_preset.has_value()) {
+        SPDLOG_INFO("MatDB select slot {}: no preset matches '{}'", material_index, mat->name);
+        return false;
+    }
+    if (brand_preset->created && notices != nullptr) {
+        // TRN First {} is the new material profile name, second {} the profile it was copied from.
+        notices->push_back(fmt::format(
+            fmt::runtime(Biz::_u8L("Created the material profile '{}'. Its settings were copied from '{}', check them before printing.")),
+            brand_preset->name,
+            brand_preset->copied_from
+        ));
+    }
+    return select_material_preset(material_index, *mat, brand_preset->id);
 }
 
 void MatDbInteractor::run_query(Domain::SelectionId project_id)

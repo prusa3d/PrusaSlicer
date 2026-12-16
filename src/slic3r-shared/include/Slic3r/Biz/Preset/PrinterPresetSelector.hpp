@@ -17,6 +17,11 @@ class PrinterPresetSelector : public WithListeners<IPrinterPresetSelectorListene
 public:
     explicit PrinterPresetSelector(PresetInteractor& preset_interactor);
 
+    /// Returns type and color of the materials loaded in the Connect printer for the first
+    /// @p slot_count material slots.
+    static ConnectMaterials
+    connect_materials(const nlohmann::json& printer_json, size_t slot_count);
+
     /// Returns types of the materials loaded in the Connect printer for the first @p slot_count
     /// material slots.
     static PreferredMaterialTypes

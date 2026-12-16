@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Slic3r/App/ColorMix/LayerStripes.hpp"
 #include "Slic3r/App/Yoga/Item.hpp"
 #include "Slic3r/App/Yoga/ListView.hpp"
 #include "Slic3r/Biz/DataObserver.hpp"
@@ -41,6 +42,8 @@ struct RecipeRowData
     std::string title;
     std::string subtitle_prefix;
     ImColor swatch_color{0x80, 0x80, 0x80};
+    /// The layers of one repetition of the blend, for the swatch. Empty when the swatch is one color.
+    std::vector<ImColor> swatch_stripes;
     std::vector<RecipeBadgeData> badges;
     std::string warning;
 };
@@ -89,7 +92,7 @@ private:
     using BadgeListView = Yoga::ListView<BadgeView, RecipeBadgeData>;
 
     Yoga::RectangleButton* m_main_button{nullptr};
-    Yoga::Rectangle* m_swatch_rect{nullptr};
+    StripeSwatch* m_swatch_rect{nullptr};
     Yoga::Text* m_title_text{nullptr};
     Yoga::Item* m_subtitle_row{nullptr};
     Yoga::LayoutButton* m_warning_button{nullptr};
