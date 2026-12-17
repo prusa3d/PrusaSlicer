@@ -1194,6 +1194,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Format/objparser.hpp
         include/Slic3r/Biz/Format/STEP.hpp
         src/Slic3r/Biz/Format/STEP.cpp
+        include/Slic3r/Biz/Format/DRC.hpp
+        src/Slic3r/Biz/Format/DRC.cpp
 
         include/Slic3r/Biz/ArrangeInteractor.hpp
         src/Slic3r/Biz/ArrangeInteractor.cpp
@@ -1559,6 +1561,7 @@ endif ()
 
 find_package(magic_enum REQUIRED)
 find_package(libdeflate CONFIG REQUIRED)
+find_package(draco CONFIG REQUIRED)
 
 slic3r_remap_configs("pugixml::static;PahoMqttCpp::paho-mqttpp3-static;${YAML_LIB}" RelWithDebInfo Release)
 
@@ -1606,6 +1609,7 @@ target_link_libraries(slic3r-shared PUBLIC
         libcereal
         libdeflate::libdeflate_static
         PahoMqttCpp::paho-mqttpp3-static
+        draco::draco
         OpenSSL::Crypto
 )
 target_compile_definitions(slic3r-shared PUBLIC ${SLIC3R_YAML_DEFINE} ${USE_NATIVE_MENU_DEFINE})
