@@ -23,8 +23,8 @@ if (NOT EMSCRIPTEN)
     endif ()
 
 add_cmake_project(wxWidgets
-    URL https://github.com/wxWidgets/wxWidgets/archive/refs/tags/v3.3.4.zip
-    URL_HASH SHA256=e31b929b70b4ea9d291b185894fe3de7c82be08c935da79220da1afd3757b4e8
+    URL https://github.com/wxWidgets/wxWidgets/archive/refs/tags/v3.4.0.zip
+    URL_HASH SHA256=95775b93b5364b3c65ebf91d3464b1945a870b32afb7217c46de761b0e3a3560
     PATCH_COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/0002-Couple-more-fixes.patch
     CMAKE_ARGS
         "-DCMAKE_DEBUG_POSTFIX:STRING="
