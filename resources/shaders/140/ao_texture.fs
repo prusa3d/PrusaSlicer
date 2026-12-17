@@ -24,11 +24,20 @@ vec3 eye_position_from_depth(vec2 uv, float depth)
     return eye.xyz / eye.w;
 }
 
+vec3 octahedral_normal_decoding(vec2 f)
+{
+    vec3 n = vec3(f.xy, 1.0 - abs(f.x) - abs(f.y));
+    vec2 cond = step(n.z, vec2(0.0));
+    n.xy = mix(n.xy, (1.0 - abs(n.yx)) * sign(n.xy), cond.x);
+    return normalize(n);
+}
+
 void main()
 {
     // get input for SSAO algorithm
     vec3 eye_position = eye_position_from_depth(tex_coord, texture(g_depth, tex_coord).r);
-    vec3 eye_normal = normalize(texture(g_eye_normal, tex_coord).xyz);
+    // The normal is stored octahedral encoded in two channels and is decoded as in ao_lighting.fs.
+    vec3 eye_normal = octahedral_normal_decoding(texture(g_eye_normal, tex_coord).xy);
     vec2 tex_noise_size = textureSize(tex_noise, 0);
     vec2 noise_scale = viewport_size / tex_noise_size; 
     vec3 random = normalize(texture(tex_noise, tex_coord * noise_scale).xyz);

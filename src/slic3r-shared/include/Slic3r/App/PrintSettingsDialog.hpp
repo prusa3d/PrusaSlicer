@@ -65,6 +65,11 @@ public:
     ) override;
     void on_preset_bundles_reloaded() override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
 protected:
     using PageListView = Yoga::ListView<
         PageEntryButton,
@@ -79,6 +84,7 @@ protected:
     using ToolPrintMenuTransformer = Biz::ObservableListTransformer<Biz::PrintToolItem, PageEntry>;
     using ExtruderMenuTransformer =
         Biz::ObservableListTransformer<Biz::Preset::ToolConfigItemObservableList, PageEntry>;
+    using EnabledExtruderPages = Biz::ObservableListSortFilter<PageEntry>;
 
     using ToolPrintCategoryFactory = Yoga::ViewFactory<
         PrintToolSubcategoryListView,
@@ -109,10 +115,11 @@ private:
     void on_about_to_close() override;
 
     void update_dirty_state();
+    /** @brief Shows the remove button only if a user print preset is selected. */
+    void update_remove_button_visibility();
     /**
-     * @brief Shows the extruder pages for FFF printers only.
-     * @note If an extruder page is shown when they get hidden, the first category page is
-     * selected instead.
+     * @brief Shows the pages of the enabled extruders, for FFF printers only.
+     * @note If the shown extruder page gets hidden, the first category page is selected instead.
      */
     void update_extruders_visibility();
 
@@ -127,6 +134,7 @@ private:
     Yoga::Item* m_footer{nullptr};
     Yoga::LayoutButton* m_revert_button{nullptr};
     Yoga::LayoutButton* m_save_button{nullptr};
+    Yoga::LayoutButton* m_remove_button{nullptr};
     PageListView* m_category_page_list_view{nullptr};
     Yoga::Text* m_extruders_label{nullptr};
     PageListView* m_extruder_page_list_view{nullptr};
@@ -137,6 +145,7 @@ private:
     Biz::UnsharedPointer<DirtyToolPrintCategorizer> m_dirty_tool_print_categorizer;
     Biz::UnsharedPointer<ToolPrintMenuTransformer> m_tool_print_transformer;
     Biz::UnsharedPointer<ExtruderMenuTransformer> m_extruder_menu_transformer;
+    Biz::UnsharedPointer<EnabledExtruderPages> m_enabled_extruder_pages;
 
     Biz::ListenerScope<
         Biz::Preset::IPresetChangedListener,

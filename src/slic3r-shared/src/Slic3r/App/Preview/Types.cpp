@@ -1,7 +1,7 @@
 #include "Slic3r/App/Preview/Types.hpp"
 
 #include "Slic3r/Biz/Units.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 using namespace Slic3r::Biz::libpgcode;
 using namespace Slic3r::App::libvgcode;
@@ -27,13 +27,13 @@ std::string to_string(MoveType type)
         return _u8L("Seam");
     }
     case MoveType::ToolChange: {
-        return _u8L("Tool Change");
+        return _u8L("Tool change");
     }
     case MoveType::ColorChange: {
-        return _u8L("Color Change");
+        return _u8L("Color change");
     }
     case MoveType::PausePrint: {
-        return _u8L("Pause Print");
+        return _u8L("Pause print");
     }
     case MoveType::CustomGCode: {
         return _u8L("Custom G-code");

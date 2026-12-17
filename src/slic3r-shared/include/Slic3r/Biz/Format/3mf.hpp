@@ -4,6 +4,7 @@
 #include <vector>
 #include "Slic3r/Biz/Format/Metadata.hpp"
 #include "Slic3r/Biz/Format/ResultLoad3mf.hpp"
+#include "Slic3r/Biz/Format/Store3mfException.hpp"
 #include "Slic3r/Domain/Size.hpp"
 
 namespace Slic3r {
@@ -13,7 +14,9 @@ class Project;
 class Image;
 } // namespace Domain
 
-// The following function may throw Loaded3MFException.
+/**
+ * @throws Loaded3MFException
+ */
 Loaded3MF load_3mf(const std::string& filepath_3mf);
 
 struct Store3mfParam
@@ -41,6 +44,9 @@ struct Store3mfParam
     CT_Metadata_Model metadata;
 };
 
+/**
+ * @throws Store3mfException with a translated message
+ */
 void store_3mf(
     const std::string& filepath,
     const Domain::Project& project,

@@ -18,7 +18,7 @@
 #include "Slic3r/App/WarningPanel.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/Biz/ConnectPrinter/ConnectPrinter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
@@ -143,7 +143,7 @@ struct NavigationSetup
     std::function<void()> rigth_button_action{[]() {}};
 };
 
-static ItemPtr create_navigation(const NavigationSetup& setup, const Theme& theme)
+static ItemPtr create_navigation(const NavigationSetup& setup, const Platform::AbstractTheme& theme)
 {
     auto result{std::make_unique<Item>()};
     result->set_orientation(Orientation::Vertical);
@@ -292,7 +292,7 @@ private:
     Paragraph* m_sub_title{nullptr};
 };
 
-static ItemPtr create_changelog_screen(const Theme& theme, std::function<void()> go_to_next)
+static ItemPtr create_changelog_screen(const Platform::AbstractTheme& theme, std::function<void()> go_to_next)
 {
     const NavigationSetup navigation_setup{
         .center_button_text   = Biz::_u8L("Get started"),
@@ -352,7 +352,7 @@ static ItemPtr create_changelog_screen(const Theme& theme, std::function<void()>
         red,
         std::initializer_list<std::initializer_list<ColoredText>>{
             {
-                {Biz::_u8L("This is a genuine alpha.")},
+                {Biz::_u8L("This is a genuine beta.")},
                 {
                     Biz::_u8L("Expect instability and unfinished features."),
                     secondary_color,
@@ -367,7 +367,7 @@ static ItemPtr create_changelog_screen(const Theme& theme, std::function<void()>
             },
             {{Biz::_u8L("Standalone G-code viewer is not available in this release.")}},
             {
-                {Biz::_u8L("Third-party printer profiles are not included in this alpha.")},
+                {Biz::_u8L("Third-party printer profiles are not included in this beta.")},
                 {
                     Biz::_u8L("They will be added later."),
                     secondary_color,
@@ -566,7 +566,7 @@ class PrinterScreen : public Item
 {
 public:
     PrinterScreen(Biz::ProjectInteractor& project_interactor,
-                  const Theme& theme,
+                  const Platform::AbstractTheme& theme,
                   std::function<void()> go_to_prev,
                   std::function<void(const std::vector<PrinterToAdd>&)> finish,
                   std::function<void(bool)> hide_top_bar) :
@@ -814,7 +814,7 @@ public:
         m_printer_sync_stop_source->store(false);
 
         m_title->set_title(Biz::_u8L("Synchronization in progress"));
-        m_title->set_sub_title(Biz::_u8L("Please wait while we fetch your printers"));
+        m_title->set_sub_title(Biz::_u8L("Please wait while we fetch your printers."));
         m_add_button->set_visible(false);
 
         auto handle_error{
@@ -931,11 +931,11 @@ public:
                                 } else {
                                     m_title->set_title(Biz::_u8L("Printers failed to synchronize"));
                                 }
-                                m_title->set_sub_title("Please add them manually");
+                                m_title->set_sub_title(Biz::_u8L("Please add them manually."));
                             } else {
                                 SPDLOG_DEBUG("Response body: {}", body);
                                 m_title->set_title(Biz::_u8L("Printers synchronized with warnings"));
-                                m_title->set_sub_title("Please resolve any inconsistencies manually");
+                                m_title->set_sub_title(Biz::_u8L("Please resolve any inconsistencies manually."));
                             }
 
                             if (!parsing_failures.empty()) {
@@ -1104,7 +1104,7 @@ public:
     }
 };
 
-ItemPtr WelcomeDialog::create_online_decision_screen(const Theme& theme,
+ItemPtr WelcomeDialog::create_online_decision_screen(const Platform::AbstractTheme& theme,
                                                      std::function<void()> go_to_prev,
                                                      std::function<void()> confirm_choice)
 {
@@ -1140,7 +1140,7 @@ ItemPtr WelcomeDialog::create_online_decision_screen(const Theme& theme,
     return result;
 }
 
-ItemPtr create_sentry_screen(const Theme& theme,
+ItemPtr create_sentry_screen(const Platform::AbstractTheme& theme,
                              std::function<void(bool)> sentry_toggled,
                              std::function<void()> go_to_prev,
                              std::function<void()> confirm_choice)
@@ -1405,7 +1405,7 @@ WelcomeDialog::WelcomeDialog(Biz::ProjectInteractor& project_interactor, Navigat
             const AbstractButton* button{m_online_decision_button_group.checked_button()};
             if (button == m_online_button) {
                 m_online = true;
-                auto& app_config{AppServices::instance().app_config()};
+                auto& app_config{AppServices::instance().app_config_interactor()};
                 if (app_config.is_sentry_available()) {
                     go_to_screen(ASSERT_VAL(m_sentry_screen));
                 } else {
@@ -1449,7 +1449,7 @@ WelcomeDialog::WelcomeDialog(Biz::ProjectInteractor& project_interactor, Navigat
         m_project_interactor,
         [this]()
         {
-            auto& app_config{AppServices::instance().app_config()};
+            auto& app_config{AppServices::instance().app_config_interactor()};
             if (app_config.is_sentry_available()) {
                 go_to_screen(ASSERT_VAL(m_sentry_screen));
             } else {
@@ -1500,7 +1500,7 @@ void WelcomeDialog::finalize(const std::vector<PrinterToAdd>& printers)
     m_project_interactor.preset_interactor().update_changed_printer_configs(printer_configs);
 
     AppSettingsAdvanced& app_settings_advanced{
-        AppServices::instance().app_config().app_settings_advanced()};
+        AppServices::instance().app_config_interactor().app_settings_advanced()};
     app_settings_advanced.printer_favorite_presets.clear();
 
     ASSERT(!printer_configs.empty());
@@ -1520,18 +1520,17 @@ void WelcomeDialog::finalize(const std::vector<PrinterToAdd>& printers)
         }
     }
 
-    m_project_interactor.preset_interactor().select_printer_preset(printer_configs.front().id,
-                                                                   printer_preset_item_ids.front());
+    m_project_interactor.preset_interactor()
+        .select_printer_preset(printer_configs.front().id, printer_preset_item_ids.front(), true);
     physical_printer_interactor.select_default();
 
     auto& app_config_interactor{AppServices::instance().app_config_interactor()};
-    app_config_interactor.set_item_value("printers_only_favorites", Domain::ConfigValue{false});
+    app_config_interactor.set("printers_only_favorites", false);
     if (!app_settings_advanced.printer_favorite_presets.empty()) {
-        app_config_interactor.set_item_value("printers_only_favorites", Domain::ConfigValue{true});
+        app_config_interactor.set("printers_only_favorites", true);
     }
     sync_config();
-    app_config_interactor.set_item_value("initialized", Domain::ConfigValue{true});
-    AppServices::instance().app_config().save();
+    app_config_interactor.set("initialized", true);
     m_navigator.set_modal_dialog(ModalDialog::None);
 }
 
@@ -1546,7 +1545,7 @@ void WelcomeDialog::reload_top_bar()
         static_cast<std::size_t>(std::distance(m_content->items().begin(), current_screen_it))};
     ASSERT(current_screen_index < m_content->items().size());
 
-    auto& app_config{AppServices::instance().app_config()};
+    auto& app_config{AppServices::instance().app_config_interactor()};
 
     for (std::size_t i{}; i < m_content->items().size(); ++i) {
         const Item* screen{m_content->items().at(i)};
@@ -1594,20 +1593,20 @@ void WelcomeDialog::go_to_screen(const Item* screen)
 
 void WelcomeDialog::sync_config() const
 {
-    auto& app_config{AppServices::instance().app_config()};
     auto& app_config_interactor{AppServices::instance().app_config_interactor()};
-    if (app_config.is_webkit_available()) {
-        app_config_interactor.set_item_value("enable_printables", Domain::ConfigValue{m_online});
+    if (app_config_interactor.is_webkit_available()) {
+        app_config_interactor.set("enable_printables", m_online);
         AppServices::instance()
             .account_service_switcher()
             .enable_services(m_online, true, AccountService::PrusaAccount);
     }
 
-    if (app_config.is_sentry_available()) {
-        app_config_interactor.set_item_value("sentry", Domain::ConfigValue{m_online && m_sentry_enabled});
+    if (app_config_interactor.is_sentry_available()) {
+        app_config_interactor.set("sentry", m_online && m_sentry_enabled);
     }
 
-    app_config_interactor.set_item_value("enable_preset_update", Domain::ConfigValue{m_online});
+    app_config_interactor.set("enable_preset_update", m_online);
+    app_config_interactor.set("enable_version_check", m_online);
 }
 
 } // namespace Slic3r::App

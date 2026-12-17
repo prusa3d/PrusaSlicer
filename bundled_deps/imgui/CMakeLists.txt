@@ -23,30 +23,6 @@ target_include_directories(imgui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 message(STATUS "Imgui include dir: ${CMAKE_CURRENT_SOURCE_DIR}")
 
 
-add_library(imgui_backend_ogl3_glfw STATIC
-        imgui/backends/imgui_impl_glfw.h
-        imgui/backends/imgui_impl_glfw.cpp
-        imgui/backends/imgui_impl_opengl3.h
-        imgui/backends/imgui_impl_opengl3.cpp
-)
-
-target_include_directories(
-        imgui_backend_ogl3_glfw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/imgui
-)
-
-if (NOT EMSCRIPTEN)
-    # There is conflict with Emscripten Port GLFW
-    find_package(glfw3 3.3 REQUIRED)
-    target_link_libraries(
-            imgui_backend_ogl3_glfw PUBLIC glfw3 OpenGL::GL GLEW::GLEW
-    )
-
-    if (APPLE)
-        target_link_libraries(imgui_backend_ogl3_glfw PUBLIC "-framework Cocoa" "-framework IOKit")
-    endif ()
-endif()
-
-
 add_library(imgui_backend_ogl3_sdl2 STATIC
         imgui/backends/imgui_impl_sdl2.h
         imgui/backends/imgui_impl_sdl2.cpp

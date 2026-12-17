@@ -10,7 +10,9 @@
 #include "Slic3r/App/SidebarStackLayout.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Navigator.hpp"
+#include "Slic3r/Biz/Platform/PlatformServices.hpp"
 
 #include "Slic3r/Assert.hpp"
 
@@ -25,11 +27,14 @@ SidebarStackLayout* AbstractRenderLayout::sidebar_stack_layout() const
 
 void AbstractRenderLayout::save_column_sizes()
 {
-    AppServices::instance().app_config().set<double>(
+    if (!m_layout_left_column || !m_layout_right_column) {
+        return;
+    }
+    AppServices::instance().app_config_interactor().set<double>(
         "layout_main_left_column_width",
         static_cast<double>(m_layout_left_column->width())
     );
-    AppServices::instance().app_config().set<double>(
+    AppServices::instance().app_config_interactor().set<double>(
         "layout_main_right_column_width",
         static_cast<double>(m_layout_right_column->width())
     );
@@ -39,10 +44,10 @@ void AbstractRenderLayout::load_column_sizes()
 {
     if (m_layout_left_column && m_layout_right_column) {
         m_layout_left_column->set_width(
-            AppServices::instance().app_config().get<double>("layout_main_left_column_width")
+            AppServices::instance().app_config_interactor().get<double>("layout_main_left_column_width")
         );
         m_layout_right_column->set_width(
-            AppServices::instance().app_config().get<double>("layout_main_right_column_width")
+            AppServices::instance().app_config_interactor().get<double>("layout_main_right_column_width")
         );
         m_layout_main_bottom->invalidate();
     }
@@ -248,7 +253,10 @@ void AbstractRenderLayout::init()
     m_layout_main.append(m_preset_updater_dialog.release());
     m_preset_updater_dialog->attach_to_center();
 
-    set_sidebars_visible(!AppServices::instance().app_config().get<bool>("hide_sidebars"));
+    m_layout_main.append(m_about_dialog.release());
+    m_about_dialog->attach_to_center();
+
+    set_sidebars_visible(!AppServices::instance().app_config_interactor().get<bool>("hide_sidebars"));
 }
 
 void AbstractRenderLayout::init_left_column()
@@ -257,7 +265,7 @@ void AbstractRenderLayout::init_left_column()
     m_layout_left_column->set_min_width(280.f);
     m_layout_left_column->set_justify_content(YGJustifyFlexStart);
     m_layout_left_column->set_width(
-        AppServices::instance().app_config().get<double>("layout_main_left_column_width")
+        AppServices::instance().app_config_interactor().get<double>("layout_main_left_column_width")
     );
     m_layout_left_column->set_orientation(Orientation::Vertical);
     m_layout_left_column->set_gap(5);
@@ -273,6 +281,7 @@ void AbstractRenderLayout::init_left_column()
     {
         update_cube_view_position();
         update_left_separator_enable();
+        save_column_sizes();
     };
     m_object_list->item_callbacks().size_changed = [this]()
     {
@@ -333,9 +342,10 @@ void AbstractRenderLayout::init_right_column()
     m_layout_right_column->set_orientation(Orientation::Vertical);
     m_layout_right_column->set_gap(5);
     m_layout_right_column->set_width(
-        AppServices::instance().app_config().get<double>("layout_main_right_column_width")
+        AppServices::instance().app_config_interactor().get<double>("layout_main_right_column_width")
     );
     m_layout_right_column->set_min_width(240);
+    m_layout_right_column->item_callbacks().size_changed = [this]() { save_column_sizes(); };
 
     m_layout_sidebar_stack_layout = m_layout_right_column->emplace_back<SidebarStackLayout>();
     m_layout_sidebar_stack_layout->set_orientation(Orientation::Vertical);
@@ -421,7 +431,8 @@ AbstractRenderLayout::AbstractRenderLayout(
     std::unique_ptr<SidebarPrint> sidebar_print,
     std::unique_ptr<SidebarObject> sidebar_object,
     std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
-    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog
+    std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+    std::unique_ptr<AboutDialog> about_dialog
 ) :
     m_navigator(navigator),
     m_msg_box_handler(navigator, m_layout_main),
@@ -434,17 +445,18 @@ AbstractRenderLayout::AbstractRenderLayout(
     m_sidebar_object(std::move(sidebar_object)),
     m_preferences_dialog(std::move(preferences_dialog)),
     m_crashed_projects_dialog(std::move(crashed_projects_dialog)),
-    m_preset_updater_dialog(std::move(preset_updater_dialog))
+    m_preset_updater_dialog(std::move(preset_updater_dialog)),
+    m_about_dialog(std::move(about_dialog))
 {
+    m_layout_main.callbacks().render_requested = [] {
+        Biz::Platform::PlatformServices::instance().render_request_handler().request_render();
+    };
     m_layout_main.set_dialog_geometry_store(
-        &AppServices::instance().app_config().app_settings_advanced()
+        &AppServices::instance().app_config_interactor().app_settings_advanced()
     );
 }
 
-AbstractRenderLayout::~AbstractRenderLayout()
-{
-    save_column_sizes();
-}
+AbstractRenderLayout::~AbstractRenderLayout() = default;
 
 void AbstractRenderLayout::set_size_info_from_screen(const Render::ScreenInfo& screen_info)
 {

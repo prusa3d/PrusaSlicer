@@ -1,6 +1,9 @@
 #version 300 es
 
-precision lowp usampler2D;
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp usampler2D;
 
 #define MAX_LIGHTS 4
 

@@ -145,10 +145,8 @@ variants:
     infill_extrusion_width: 0.45
     infill_overlap: 15%
     infill_speed: 200
-    max_print_speed: 300
     max_volumetric_extrusion_rate_slope_negative: 0
     max_volumetric_extrusion_rate_slope_positive: 0
-    max_volumetric_speed: 0
     min_bead_width: 85%
     min_feature_size: 25%
     only_retract_when_crossing_perimeters: 0
@@ -217,8 +215,6 @@ variants:
     variants:
     - condition: tool.nozzle_high_flow
       id: NiISPfeOQ62ccmoz/2d3VQ
-      values:
-        max_print_speed: 250
 # 0.4 high-flow nozzle
       variants:
       - condition: tool.nozzle_diameter == 0.4
@@ -263,7 +259,6 @@ variants:
             bridge_speed: 45
             support_material_speed: 120
             support_material_interface_speed: 50
-            max_print_speed: 250
           variants:
           - name: 0.15mm Detail @XL+ 0.4HF
             id: rKhuaSwOSvGTsIbI7bYGaA

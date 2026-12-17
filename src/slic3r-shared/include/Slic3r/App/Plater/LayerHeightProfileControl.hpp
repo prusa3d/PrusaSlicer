@@ -28,7 +28,7 @@ public:
     void set_default_layer_height(float default_layer_height);
 
     void set_layer_height_profile(const Domain::ZHeightPairs& layer_height_profile);
-    void set_height_ranges(const HeightRangeEntries& height_ranges);
+    virtual void set_height_ranges(const HeightRangeEntries& height_ranges);
     void set_selected_height_range(size_t range_index);
     void set_hovered_height_range(size_t range_index);
     void set_external_hovered_height_range(size_t range_index);

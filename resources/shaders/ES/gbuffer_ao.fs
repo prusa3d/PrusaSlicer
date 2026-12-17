@@ -1,11 +1,12 @@
-#version 100
+#version 300 es
+precision highp float;
 
 uniform vec4 uniform_color;
 // normalized material id = id / 255
 uniform float material_id;
 
-varying vec3 eye_normal;
-varying vec3 world_position;
+in vec3 eye_normal;
+in vec3 world_position;
 
 // eye normal encoded into two floats
 layout (location = 0) out vec2 g_eye_normal;

@@ -9,9 +9,12 @@
 #include "Slic3r/Biz/StatusCache.hpp"
 #include "Slic3r/Biz/UserAccount/IUserAccountListener.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
+#include "Slic3r/Biz/ISelectedProjectChangedListener.hpp"
+#include "Slic3r/Biz/IBackupStoreListener.hpp"
 #include "Slic3r/Biz/FileOpen/FileOpeningInteractor.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobInfoTag.hpp"
 #include "Slic3r/Biz/Connect/IConnectHandlerListener.hpp"
+#include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPrinterPresetSelectorListener.hpp"
 #include "Slic3r/App/Platform/IFileExplorerErrorListener.hpp"
 #include "Slic3r/App/LeftBarTabs.hpp"
@@ -31,10 +34,13 @@ class PopNotificationCenter :
     public Biz::RemovableDrive::IRemovableDriveStatusListener,
     public Biz::UserAccount::IUserAccountListener,
     public Biz::IProjectsChangedListener,
+    public Biz::ISelectedProjectChangedListener,
+    public Biz::IBackupStoreListener,
     public Biz::FileOpen::IFileOpenEventListener,
     public Biz::IArrangeEventsListener,
     public Biz::Connect::IConnectHandlerListener,
     public Biz::Preset::IPrinterPresetSelectorListener,
+    public Biz::Preset::IPresetChangedListener,
     public Platform::IFileExplorerErrorListener,
     public Lua::IPluginInstallationListener
 {
@@ -75,9 +81,15 @@ public:
 
     // Projects Changed
     void on_project_load_failed(const std::string& error) override;
+    void on_project_save_failed(const std::string& error) override;
     void on_project_will_be_removed(Domain::SelectionId project_id) override;
     void on_file_load_started() override;
     void on_geometry_only_imported() override;
+
+    void on_selected_project_changed(size_t index) override;
+
+    // Backup
+    void on_backup_failed(const std::string& error) override;
 
     // File open
     void on_archive_files_skipped(std::size_t count) override;
@@ -110,9 +122,23 @@ public:
         m_open_invalid_data_dialog_fn = open_dialog_fn;
     }
 
+    void set_edit_extruders_fn(std::function<void()> edit_extruders_fn)
+    {
+        m_edit_extruders_fn = edit_extruders_fn;
+    }
+
     // Connect Message Hander
     void on_connect_handler_error(const std::string& msg) override;
     void on_printer_preset_selection_warning(const std::string& msg) override;
+    void on_extruders_disabled(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const std::vector<size_t>& slot_indices
+    ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
 
     // File explorer
     void on_file_explorer_error(
@@ -155,6 +181,7 @@ private:
     Biz::ProjectInteractor& m_project_interactor;
     std::function<void(LeftBarTabs, const std::string&)> m_switch_left_tab_fn;
     std::function<void()> m_open_invalid_data_dialog_fn;
+    std::function<void()> m_edit_extruders_fn;
 };
 
 } // namespace Slic3r::App::PopNotification

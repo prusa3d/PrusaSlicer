@@ -1,0 +1,104 @@
+# Print presets of a printer with several tools.
+#
+# The "bare_*" presets ask about `tool.x` directly. In a printer or print preset that is the
+# first tool of the printer.
+# The "any_*" presets ask with `any_tool(...)`, which is true when some tool of the printer
+# fulfils the expression. Two levels that describe one nozzle repeat the outer part, because
+# every `any_tool` goes over the tools on its own.
+kind: printer
+id: printer_mt
+name: printer_mt
+---
+kind: print
+id: '*bare_default_perimeters*'
+variants:
+- condition: tool.nozzle_diameter == 0.3
+  values:
+    perimeters: 3
+- condition: tool.nozzle_diameter == 0.4
+  values:
+    perimeters: 2
+---
+kind: print
+id: bare_print
+inherits:
+- '*bare_default_perimeters*'
+match_mode: all_matches
+variants:
+- condition: printer.model == "MT"
+  variants:
+  - condition: tool.nozzle_high_flow
+    variants:
+    - condition: tool.nozzle_diameter == 0.4
+      id: bare_hf_04
+      name: bare 0.20mm HF 0.4
+      values:
+        layer_height: 0.2
+    - condition: tool.nozzle_diameter == 0.6
+      id: bare_hf_06
+      name: bare 0.32mm HF 0.6
+      values:
+        layer_height: 0.32
+  - condition: not tool.nozzle_high_flow
+    variants:
+    - condition: tool.nozzle_diameter == 0.3
+      id: bare_std_03
+      name: bare 0.15mm 0.3
+      values:
+        layer_height: 0.15
+    - condition: tool.nozzle_diameter == 0.4
+      id: bare_std_04
+      name: bare 0.20mm 0.4
+      values:
+        layer_height: 0.2
+---
+kind: print
+id: '*any_default_perimeters*'
+variants:
+- condition: any_tool(tool.nozzle_diameter == 0.3)
+  values:
+    perimeters: 3
+- condition: any_tool(tool.nozzle_diameter == 0.4)
+  values:
+    perimeters: 2
+---
+kind: print
+id: any_print
+inherits:
+- '*any_default_perimeters*'
+match_mode: all_matches
+variants:
+- condition: printer.model == "MT"
+  variants:
+  - condition: any_tool(tool.nozzle_high_flow)
+    variants:
+    - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.4)
+      id: any_hf_04
+      name: any 0.20mm HF 0.4
+      values:
+        layer_height: 0.2
+    - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.6)
+      id: any_hf_06
+      name: any 0.32mm HF 0.6
+      values:
+        layer_height: 0.32
+  - condition: any_tool(not tool.nozzle_high_flow)
+    variants:
+    - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.3)
+      id: any_std_03
+      name: any 0.15mm 0.3
+      values:
+        layer_height: 0.15
+    - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.4)
+      id: any_std_04
+      name: any 0.20mm 0.4
+      values:
+        layer_height: 0.2
+---
+kind: tool_print
+id: tool_default
+name: tool_default
+---
+kind: filament
+id: filament_default
+name: filament_default

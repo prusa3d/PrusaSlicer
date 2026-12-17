@@ -1,19 +1,15 @@
 #pragma once
 
-#include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/ComboBox.hpp"
 #include "Slic3r/Biz/ExportDestination/ExportDestination.hpp"
 #include "Slic3r/Biz/ExportDestination/ExportDestinationInteractor.hpp"
 #include "Slic3r/Biz/ExportDestination/IExportDestinationChangedListener.hpp"
 #include "Slic3r/Biz/Platform/ListenerScope.hpp"
 
-namespace Slic3r::App::Yoga {
-class Menu;
-} // namespace Slic3r::App::Yoga
-
 namespace Slic3r::App {
 
 class ExportDestinationButton :
-    public Yoga::LayoutButton,
+    public Yoga::ComboBox,
     public Biz::ExportDestination::IExportDestinationChangedListener
 {
 public:
@@ -23,7 +19,7 @@ public:
 
 private:
     void refresh();
-    void open_menu();
+    Yoga::ItemPtr make_entry(int index);
 
     Biz::ListenerScope<
         Biz::ExportDestination::IExportDestinationChangedListener,
@@ -32,7 +28,6 @@ private:
         m_listener_scope;
 
     Biz::ExportDestination::ExportDestinationInteractor& m_interactor;
-    Yoga::Menu* m_menu{nullptr};
 };
 
 } // namespace Slic3r::App

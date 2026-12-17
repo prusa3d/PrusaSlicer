@@ -44,13 +44,33 @@ public:
     );
 
     void on_data_update() override;
+    void on_view_will_be_removed() override;
+
+    void render(const Yoga::Vec2f& pos, const Yoga::Vec2f& size) override;
+
+protected:
+    void render_drag_preview(const Yoga::Vec2f& pos, const Yoga::Vec2f& size) override;
 
 private:
     void hovered_updated_internal() override;
     void update_printable_visibility();
 
+    Biz::ObjectList::ListRow list_row() const;
+
+    /**
+     * @brief Creates the ghost shown at the cursor while this row is dragged, with the count of
+     * the dragged instances: the whole selection is dragged, not only this row.
+     */
+    void create_drag_ghost();
+    void remove_drag_ghost();
+
     Yoga::Text* m_name{nullptr};
     ActionButton* m_printable_button{nullptr};
+    /// Exists only while this row is dragged.
+    GhostItem* m_drag_ghost{nullptr};
+    /// Whether the current press starts a drag was already decided.
+    bool m_drag_decided{false};
+    Biz::ProjectInteractor& m_project_interactor;
 };
 
 class InstancesItem : public Yoga::Item
@@ -83,6 +103,27 @@ private:
     InstanceListView* m_instances_list_view{nullptr};
 
     size_t m_object_id;
+    Biz::ProjectInteractor& m_project_interactor;
+};
+
+/**
+ * @brief Drop target below the object list: the selected instances dragged there by an
+ * InstanceButton are extracted to a separate object, as by the "Set as separate object" menu
+ * command.
+ * @note Present in the layout only while instances are being dragged. Placed outside the scrolled
+ * rows, so it is reachable wherever the list is scrolled to.
+ */
+class ExtractInstancesDropArea : public Yoga::RectangleButton
+{
+public:
+    explicit ExtractInstancesDropArea(Biz::ProjectInteractor& project_interactor);
+
+protected:
+    void dnd_accepted_internal(const Yoga::DnDPayload& dnd_payload) override;
+    void dnd_key_accepted_changed_internal(bool could_accept) override;
+    void dnd_could_accept_changed_internal(bool could_accept) override;
+
+private:
     Biz::ProjectInteractor& m_project_interactor;
 };
 

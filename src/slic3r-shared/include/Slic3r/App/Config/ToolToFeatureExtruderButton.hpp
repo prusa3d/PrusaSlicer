@@ -26,7 +26,8 @@ namespace Slic3r::App {
 class ToolToFeatureExtruderButton :
     public Biz::DataObserver<Biz::Preset::PresetItemObservableList>,
     public Yoga::CircleBorderedButton,
-    public Biz::IColorsChangedListener
+    public Biz::IColorsChangedListener,
+    public Biz::Preset::IPresetChangedListener
 {
 public:
     ToolToFeatureExtruderButton(
@@ -47,6 +48,14 @@ public:
         const std::vector<Domain::ColorRGB>& colors
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
+protected:
+    void on_data_update() override;
+
 private:
     void update_color(const std::vector<Domain::ColorRGB>& colors);
 
@@ -58,6 +67,11 @@ private:
         Biz::ProjectSettingsInteractor,
         ToolToFeatureExtruderButton>
         m_colors_changed_listener_scope;
+    Biz::ListenerScope<
+        Biz::Preset::IPresetChangedListener,
+        Biz::Preset::PresetInteractor,
+        ToolToFeatureExtruderButton>
+        m_preset_changed_listener_scope;
 };
 
 } // namespace Slic3r::App

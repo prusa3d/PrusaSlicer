@@ -57,7 +57,6 @@ SCENARIO("Cooling unit tests", "[Cooling]") {
     config.print.items.opt("small_perimeter_speed").set(FloatOrPercentage{15.0});
     config.print.items.opt("solid_infill_speed").set(FloatOrPercentage{20.0});
     config.print.items.opt("top_solid_infill_speed").set(FloatOrPercentage{15.0});
-    config.print.items.opt("max_print_speed").set(80.0);
     // Override for tests.
     config.filament[0].items.opt("disable_fan_first_layers").set(0);
 

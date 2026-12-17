@@ -1,7 +1,7 @@
 #include "Slic3r/App/Browser/BrowserLogicConnectLocalPage.hpp"
 
 #include "Slic3r/App/Browser/BrowserCookie.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/JsonForScript.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
@@ -14,12 +14,14 @@
 namespace Slic3r::App::Browser {
 
 BrowserLogicConnectLocalPage::BrowserLogicConnectLocalPage(
-    Biz::ProjectInteractor& project_interactor
+    Biz::ProjectInteractor& project_interactor,
+    WebNotificationStyleProvider notification_style_provider
 ) :
     AbstractConnectPageLogic(
         project_interactor,
         Biz::Network::ServiceConfig::instance().connect_page_url(),
-        make_connect_page_session_auth(project_interactor.user_account_interactor())
+        make_connect_page_session_auth(project_interactor.user_account_interactor()),
+        std::move(notification_style_provider)
     ),
     m_server_url(Biz::Network::ServiceConfig::instance().connect_local_server_url()),
     m_setup(

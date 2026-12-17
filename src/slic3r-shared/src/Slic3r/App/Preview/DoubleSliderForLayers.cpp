@@ -13,7 +13,7 @@
 #include "Slic3r/App/Navigator.hpp"
 
 #include "Slic3r/Biz/Algorithms/Color.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Domain/Color.hpp"
 #include "Slic3r/Domain/Types.hpp"
 
@@ -75,11 +75,7 @@ DoubleSliderForLayers::DoubleSliderForLayers(Navigator& navigator) :
     m_lock_btn->set_icon_tint(color);
     m_lock_btn->set_background_color(Platform::Color::ButtonTransparent);
     m_lock_btn->set_checkable(true);
-    m_lock_btn->callbacks().action = [this]()
-    {
-        m_lock_btn->set_icon(m_lock_btn->checked() ? Render::Icon::Lock : Render::Icon::Unlock);
-        change_one_layer_lock();
-    };
+    m_lock_btn->callbacks().action = [this]() { change_one_layer_lock(); };
 
     m_cog_btn = btns->emplace_back<Yoga::LayoutButton>("", Render::Icon::DSSettings);
     m_cog_btn->set_icon_tint(color);
@@ -110,6 +106,12 @@ DoubleSliderForLayers::DoubleSliderForLayers(Navigator& navigator) :
     m_ctrl->callbacks().value_changed       = [this]() { process_thumb_move(); };
     m_ctrl->callbacks().request_extra_frame = [this]() { process_request_extra_frames(); };
     m_ctrl->callbacks().extra_render        = [this]() { extra_render(); };
+
+    m_ctrl->callbacks().combine_thumbs_changed = [this](const bool combined)
+    {
+        m_lock_btn->set_checked(combined);
+        m_lock_btn->set_icon(combined ? Render::Icon::Lock : Render::Icon::Unlock);
+    };
 
     m_ticks.set_values(&m_values);
 }
@@ -723,7 +725,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
             "" :
             _u8L("Edit current color - Right click the colored slider segment");
     if (m_focus == FocusedItem::SmartWipeTower)
-        return _u8L("This is wipe tower layer");
+        return _u8L("This is wipe tower layer.");
     if (m_draw_mode == DrawMode::SlaPrint)
         return ""; // no drawn ticks and no tooltips for them in SlaPrinting mode
 
@@ -736,7 +738,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
         if (m_draw_mode == DrawMode::SequentialFffPrint)
             return _u8L(
                        "The sequential print is on.\n"
-                       "It's impossible to apply any custom G-code for objects printing sequentually."
+                       "It's impossible to apply any custom G-code for objects printing sequentially."
                    )
                 + "\n";
 
@@ -776,7 +778,7 @@ std::string DoubleSliderForLayers::tooltip(int tick /*=-1*/) const
         if (m_draw_mode == DrawMode::SequentialFffPrint)
             return _u8L(
                 "The sequential print is on.\n"
-                "It's impossible to apply any custom G-code for objects printing sequentually.\n"
+                "It's impossible to apply any custom G-code for objects printing sequentially.\n"
                 "This code won't be processed during G-code generation."
             );
 
@@ -1432,7 +1434,7 @@ void DoubleSliderForLayers::render_sequential_print_info()
     if (ImGui::BeginPopup("sequential_print_info_popup")) {
         ImGui::TextUnformatted(_u8L(
             "The sequential print is on.\n"
-            "It's impossible to apply any custom G-code for objects printing sequentually."
+            "It's impossible to apply any custom G-code for objects printing sequentially."
         ).c_str());
         ImGui::EndPopup();
     }

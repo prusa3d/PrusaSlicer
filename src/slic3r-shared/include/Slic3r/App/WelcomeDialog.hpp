@@ -46,7 +46,7 @@ private:
 
     void sync_config() const;
 
-    Yoga::ItemPtr create_online_decision_screen(const Theme& theme,
+    Yoga::ItemPtr create_online_decision_screen(const Platform::AbstractTheme& theme,
                                                 std::function<void()> go_to_prev,
                                                 std::function<void()> confirm_choice);
 

@@ -45,8 +45,12 @@ bool match_tool(
                 == std::get<bool>(tool.features.at("nozzle_high_flow")));
 }
 
-tl::expected<Domain::Preset::SelectedPresetMetadata, std::string>
-load_legacy_preset_metadata(const LegacyPresetMetadata& legacy_preset, const Domain::ConfigPack& config, const Domain::Preset::Bundle& preset_bundle)
+tl::expected<Domain::Preset::SelectedPresetMetadata, std::string> load_legacy_preset_metadata(
+    const LegacyPresetMetadata& legacy_preset,
+    const Domain::ConfigPack& config,
+    const Domain::Preset::Bundle& preset_bundle,
+    Domain::Preset::VendorBundles& project_vendors
+)
 {
     Domain::Preset::HwPrinterConfig hw_config{.id = generate_uuid(), .name = legacy_preset.printer_settings_id};
     const auto printer_model = legacy_preset.printer_model;
@@ -103,14 +107,15 @@ load_legacy_preset_metadata(const LegacyPresetMetadata& legacy_preset, const Dom
             // this snippet will create configuration, but it has no vendor_id
             // which leads to issues down the stream (we don't have list of tool items to present, for instance)
             // we need to fix these issues before enabling it here
-            
-            // hw_config = new_scratch_config(
-            //     legacy_preset.technology,
-            //     legacy_preset.printer_settings_id,
-            //     legacy_preset.tools.size()
-            // );
 
-            return  tl::unexpected{"Cannot find compatible printer HW config"};
+            // new vendor
+            Domain::Preset::VendorData vendor_data{
+                .info = {.id = generate_uuid(), .name = "3mf vendor", .version = "0.0.0"}
+            };
+
+            // new config
+            hw_config = new_scratch_config_from_legacy(legacy_preset, vendor_data);
+            project_vendors.emplace(vendor_data.info.id, vendor_data);
         }
 
     }

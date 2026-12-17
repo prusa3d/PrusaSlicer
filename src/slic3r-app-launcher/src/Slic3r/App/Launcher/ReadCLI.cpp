@@ -16,6 +16,7 @@
 
 #include <boost/nowide/iostream.hpp>
 #include <boost/optional.hpp>
+#include <fmt/format.h>
 
 #include <CLI/CLI.hpp>
 
@@ -120,6 +121,54 @@ FloatOrPercentage parse_float_or_percentage(const std::string& str)
         const double value = std::stod(str);
         return {value};
     }
+}
+
+/**
+ * @brief Creates a number validator for the config item limits, a trailing % is ignored.
+ */
+std::function<std::string(const std::string&)>
+make_config_item_limits_validator(const ConfigItemDef& config_item_def)
+{
+    return [&config_item_def](const std::string& input) -> std::string
+    {
+        const std::string number = input.ends_with('%') ? input.substr(0, input.size() - 1) : input;
+
+        std::size_t parsed_length = 0;
+        double value              = 0.;
+        try {
+            value = std::stod(number, &parsed_length);
+        } catch (const std::exception&) {
+            return fmt::format("Value {} is not a number", input);
+        }
+
+        if (parsed_length != number.size()) {
+            return fmt::format("Value {} is not a number", input);
+        }
+
+        if (config_item_def.min.has_value() && value < *config_item_def.min) {
+            return fmt::format("Value {} is below the minimum {}", input, *config_item_def.min);
+        }
+
+        if (config_item_def.max.has_value() && value > *config_item_def.max) {
+            return fmt::format("Value {} is above the maximum {}", input, *config_item_def.max);
+        }
+
+        return {};
+    };
+}
+
+/**
+ * @brief Returns the serialized names of all values of an enum.
+ */
+std::vector<std::string> enum_value_names(const EnumValueDefs& enum_value_defs)
+{
+    std::vector<std::string> names;
+    names.reserve(enum_value_defs.size());
+    for (const EnumValueDef& enum_value_def : enum_value_defs) {
+        names.push_back(enum_value_def.str_serialized);
+    }
+
+    return names;
 }
 
 void add_input_options(CLI::App& app, App::InitParams& params)
@@ -599,12 +648,7 @@ void add_action_options(CLI::App& app, App::InitParams& params)
         ->group("");
 }
 
-void add_config_item_override(
-    CLI::App& app,
-    App::InitParams& params,
-    const ConfigBox& config_box,
-    const ConfigItem& config_item
-)
+void add_config_item_override(CLI::App& app, App::InitParams& params, const ConfigItem& config_item)
 {
     const ConfigItemDef& config_item_def = config_item.def();
     const std::string& config_item_key   = config_item_def.name;
@@ -653,7 +697,6 @@ void add_config_item_override(
          &option_name,
          &option_description,
          &params,
-         &config_box,
          config_item_key,
          &config_item_def](auto&& item_value)
         {
@@ -661,79 +704,76 @@ void add_config_item_override(
             if constexpr (std::is_same_v<ValueType, EnumWrapper>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(value);
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
                        option_description
                 )
-                    ->option_text("ABCD");
+                    ->option_text("ABCD")
+                    ->check(CLI::IsMember(enum_value_names(item_value.def())));
             } else if constexpr (std::is_same_v<ValueType, Domain::EnumVectorWrapper>) {
                 app.add_option_function<std::vector<std::string>>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::vector<std::string>& values
-                       )
+                       [&params,
+                        config_item_key,
+                        &config_item_def](const std::vector<std::string>& values)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(values);
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
                        option_description
                 )
                     ->option_text("ABCD")
-                    ->delimiter(',');
+                    ->delimiter(',')
+                    ->check(CLI::IsMember(enum_value_names(item_value.def())));
             } else if constexpr (std::is_same_v<ValueType, Domain::Percentage>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(parse_percentage(value));
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
                        option_description
                 )
-                    ->type_name("N");
+                    ->type_name("N")
+                    ->check(make_config_item_limits_validator(config_item_def));
             } else if constexpr (std::is_same_v<ValueType, Domain::FloatOrPercentage>) {
                 app.add_option_function<std::string>(
                        option_name_with_prefix,
-                       [&params, &config_box, config_item_key, &config_item_def](
-                           const std::string& value
-                       )
+                       [&params, config_item_key, &config_item_def](const std::string& value)
                        {
-                           ConfigItem parsed_config_item{config_item_def, config_box.location};
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                            parsed_config_item.set(parse_float_or_percentage(value));
                            params.config_overrides.emplace_back(parsed_config_item);
                        },
                        option_description
                 )
-                    ->type_name("N");
+                    ->type_name("N")
+                    ->check(make_config_item_limits_validator(config_item_def));
             } else if constexpr (std::is_same_v<ValueType, bool>) {
                 app.add_flag_function(
-                    option_name_with_prefix + ",--no-" + option_name,
-                    [&params, &config_box, config_item_key, &config_item_def](const size_t& value)
-                    {
-                        ConfigItem parsed_config_item{config_item_def, config_box.location};
-                        parsed_config_item.set(static_cast<bool>(value));
-                        params.config_overrides.emplace_back(parsed_config_item);
-                    },
-                    option_description
-                );
+                       option_name_with_prefix + ",!--no-" + option_name,
+                       [&params, config_item_key, &config_item_def](const size_t& value)
+                       {
+                           ConfigItem parsed_config_item{config_item_def, config_item_def.location};
+                           parsed_config_item.set(static_cast<bool>(value));
+                           params.config_overrides.emplace_back(parsed_config_item);
+                       },
+                       option_description
+                )
+                    ->take_last();
             } else {
                 CLI::Option* option = app.add_option_function<ValueType>(
                     option_name_with_prefix,
-                    [&params, &config_box, config_item_key, &config_item_def](
-                        const ValueType& value
-                    )
+                    [&params, config_item_key, &config_item_def](const ValueType& value)
                     {
-                        ConfigItem parsed_config_item{config_item_def, config_box.location};
+                        ConfigItem parsed_config_item{config_item_def, config_item_def.location};
                         parsed_config_item.set(value);
                         params.config_overrides.emplace_back(parsed_config_item);
                     },
@@ -750,6 +790,10 @@ void add_config_item_override(
                     option->type_name("X,Y")->delimiter(',');
                 } else {
                     option->delimiter(',');
+                }
+
+                if (config_item_def.min.has_value() || config_item_def.max.has_value()) {
+                    option->check(make_config_item_limits_validator(config_item_def));
                 }
             }
         }
@@ -771,7 +815,7 @@ void add_config_boxes_overrides(
                 continue;
             }
 
-            add_config_item_override(app, params, config_box, config_item);
+            add_config_item_override(app, params, config_item);
         }
     }
 }

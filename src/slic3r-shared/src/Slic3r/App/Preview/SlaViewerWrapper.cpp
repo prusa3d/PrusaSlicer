@@ -154,7 +154,7 @@ void SlaViewerWrapper::update_slider_layers()
 
 void SlaViewerWrapper::on_slider_layers_scroll_changed()
 {
-    if (m_slider_layers->is_visible()) {
+    if (this->has_data()) {
         set_layers_range(uint32_t(m_slider_layers->lower_pos()), uint32_t(m_slider_layers->higher_pos()));
         if (m_settings.layers_slider_base_callbacks.on_thumb_move != nullptr)
             m_settings.layers_slider_base_callbacks.on_thumb_move();

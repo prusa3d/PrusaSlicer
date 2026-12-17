@@ -7,6 +7,7 @@
 #include "Slic3r/App/Render/ScopedDebugGroup.hpp"
 #include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Yoga/ImGuiUtils.hpp"
+#include "Slic3r/Biz/Platform/PlatformServices.hpp"
 
 namespace Slic3r::App {
 
@@ -17,7 +18,11 @@ LoadingRenderModule::LoadingRenderModule(
     m_navigator(navigator),
     m_menu_manager(m_command_registry),
     m_command_binding_manager(m_command_registry)
-{}
+{
+    m_layout.callbacks().render_requested = [] {
+        Biz::Platform::PlatformServices::instance().render_request_handler().request_render();
+    };
+}
 
 LoadingRenderModule::~LoadingRenderModule() = default;
 

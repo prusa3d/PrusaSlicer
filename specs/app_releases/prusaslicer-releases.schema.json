@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PrusaSlicer releases",
+  "description": "List of the PrusaSlicer versions currently offered to users. The application notifies about the highest one.",
+  "type": "object",
+  "required": [
+    "releases"
+  ],
+  "properties": {
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "description": "Semantic version exactly as the application reports it, for example 3.0.0 or 3.0.0-alpha13. A version with a prerelease part is treated as a prerelease.",
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

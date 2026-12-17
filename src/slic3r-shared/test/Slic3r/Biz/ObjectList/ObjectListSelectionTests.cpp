@@ -98,6 +98,37 @@ struct ObjectListSelectionFixture
         return {selection.elements.begin(), selection.elements.end()};
     }
 
+    /**
+     * @return The elements a click on @p row would select, nullopt if it would leave the object
+     * selection as it is. Nothing is applied.
+     */
+    std::optional<Elements> elements_after(
+        const ObjectList::ListRow& row,
+        ClickModifier modifier,
+        const std::optional<ObjectList::ListRow>& anchor = std::nullopt
+    )
+    {
+        ObjectList::ObjectListInteractor& object_list = scene_interactor.object_list_interactor();
+        const Domain::SelectionId project_id = project_interactor.selected_project_id();
+        const auto printer_groups            = object_list.printer_groups(project_id).lock();
+        const auto out_of_bed_objects        = object_list.out_of_bed_objects(project_id).lock();
+        REQUIRE(printer_groups);
+        REQUIRE(out_of_bed_objects);
+
+        const ObjectList::ObjectListSelector selector(
+            project_interactor,
+            project_id,
+            *printer_groups,
+            *out_of_bed_objects
+        );
+        const std::optional<Scene::ObjectSelection> selection =
+            selector.object_selection_after(row, modifier, anchor);
+        if (!selection) {
+            return std::nullopt;
+        }
+        return Elements{selection->elements.begin(), selection->elements.end()};
+    }
+
     /** @brief Adds an instance of C placed on the bed instance at @p bed_index. */
     Domain::ElementRef add_c_instance_on_bed(size_t bed_index)
     {
@@ -281,6 +312,175 @@ TEST_CASE_METHOD(ObjectListSelectionFixture, "ObjectList object selection state"
     CHECK(state(obj_b) == ObjectSelectionState::Partial);
 }
 
+TEST_CASE_METHOD(
+    ObjectListSelectionFixture,
+    "ObjectList row selected before an action on the selection",
+    "[ObjectList]"
+)
+{
+    const auto select_unless_selected =
+        [this](const ObjectList::ListRow& row, bool row_checked, ClickModifier modifier)
+    {
+        scene_interactor.object_list_interactor()
+            .select_row_unless_selected(row, row_checked, modifier);
+    };
+
+    const ObjectList::ListRow a1_row = row(Kind::Instance, obj_a, a1.instance_id);
+    const ObjectList::ListRow a2_row = row(Kind::Instance, obj_a, a2.instance_id);
+
+    click(a1_row);
+    click(row(Kind::Instance, obj_c, c1.instance_id), ClickModifier::Ctrl);
+    REQUIRE(selected() == Elements{a1, c1});
+
+    SECTION("A selected row keeps the selection")
+    {
+        select_unless_selected(a1_row, true, ClickModifier::None);
+        CHECK(selected() == Elements{a1, c1});
+
+        // Not unselected by Ctrl, as it would be by a click.
+        select_unless_selected(a1_row, true, ClickModifier::Ctrl);
+        CHECK(selected() == Elements{a1, c1});
+    }
+
+    SECTION("An unselected row replaces the selection")
+    {
+        select_unless_selected(a2_row, false, ClickModifier::None);
+        CHECK(selected() == Elements{a2});
+    }
+
+    SECTION("An unselected row is added to the selection by Ctrl")
+    {
+        select_unless_selected(a2_row, false, ClickModifier::Ctrl);
+        CHECK(selected() == Elements{a1, a2, c1});
+    }
+
+    SECTION("A selection of the other mode is replaced also with Ctrl")
+    {
+        click(row(Kind::Volume, obj_b, 0, bv1));
+        REQUIRE(scene_interactor.object_selection().mode == Scene::SelectionMode::Volume);
+
+        // The instance row is shown as checked also for its selected volume.
+        const ObjectList::ListRow b1_row = row(Kind::Instance, obj_b, b1.instance_id);
+        select_unless_selected(b1_row, true, ClickModifier::Ctrl);
+        CHECK(scene_interactor.object_selection().mode == Scene::SelectionMode::Instance);
+        CHECK(selected() == Elements{b1});
+    }
+
+    SECTION("The selection is kept, or the modifier of the selecting click is given")
+    {
+        const auto modifier_to_select =
+            [this](const ObjectList::ListRow& row, bool row_checked, ClickModifier modifier)
+        {
+            return ObjectList::ObjectListSelector::modifier_to_select(
+                scene_interactor.object_selection(),
+                row,
+                row_checked,
+                modifier
+            );
+        };
+
+        CHECK_FALSE(modifier_to_select(a1_row, true, ClickModifier::Ctrl));
+        CHECK(modifier_to_select(a2_row, false, ClickModifier::Ctrl) == ClickModifier::Ctrl);
+        // A volume can't be combined with the selected instances.
+        CHECK(
+            modifier_to_select(row(Kind::Volume, obj_b, 0, bv1), false, ClickModifier::Ctrl)
+            == ClickModifier::None
+        );
+        CHECK(selected() == Elements{a1, c1});
+    }
+}
+
+TEST_CASE_METHOD(
+    ObjectListSelectionFixture,
+    "ObjectList row selected for extraction",
+    "[ObjectList]"
+)
+{
+    ObjectList::ObjectListInteractor& object_list = scene_interactor.object_list_interactor();
+
+    const ObjectList::ListRow a1_row = row(Kind::Instance, obj_a, a1.instance_id);
+    const ObjectList::ListRow a2_row = row(Kind::Instance, obj_a, a2.instance_id);
+    const ObjectList::ListRow c1_row = row(Kind::Instance, obj_c, c1.instance_id);
+
+    click(a1_row);
+
+    SECTION("An unselected row replaces the selection")
+    {
+        CHECK(object_list.select_row_for_extraction(a2_row, false, ClickModifier::None));
+        CHECK(selected() == Elements{a2});
+    }
+
+    SECTION("An unselected row is added to the selection by Ctrl")
+    {
+        CHECK(object_list.select_row_for_extraction(a2_row, false, ClickModifier::Ctrl));
+        CHECK(selected() == Elements{a1, a2});
+    }
+
+    SECTION("A selected row keeps the selection")
+    {
+        click(a2_row, ClickModifier::Ctrl);
+        CHECK(object_list.select_row_for_extraction(a1_row, true, ClickModifier::Ctrl));
+        CHECK(selected() == Elements{a1, a2});
+    }
+
+    SECTION("A row is added to an empty selection by Ctrl")
+    {
+        scene_interactor.clear_object_selection();
+
+        CHECK(object_list.select_row_for_extraction(a1_row, false, ClickModifier::Ctrl));
+        CHECK(scene_interactor.object_selection().mode == Scene::SelectionMode::Instance);
+        CHECK(selected() == Elements{a1});
+    }
+
+    SECTION("The only instance of its object is not selected")
+    {
+        CHECK_FALSE(object_list.select_row_for_extraction(c1_row, false, ClickModifier::None));
+        CHECK(selected() == Elements{a1});
+
+        // The anchor is left too: Shift ranges from a1, not from the refused row.
+        click(row(Kind::Object, obj_b), ClickModifier::Shift);
+        CHECK(selected() == Elements{a1, a2, b1});
+    }
+
+    SECTION("Instances of more objects are left as they are")
+    {
+        click(c1_row, ClickModifier::Ctrl);
+        REQUIRE(selected() == Elements{a1, c1});
+
+        CHECK_FALSE(object_list.select_row_for_extraction(a2_row, false, ClickModifier::Ctrl));
+        CHECK(selected() == Elements{a1, c1});
+
+        // Also by a row which is one of them.
+        CHECK_FALSE(object_list.select_row_for_extraction(a1_row, true, ClickModifier::None));
+        CHECK(selected() == Elements{a1, c1});
+
+        // An unselected row replaces them, when not added by Ctrl.
+        CHECK(object_list.select_row_for_extraction(a2_row, false, ClickModifier::None));
+        CHECK(selected() == Elements{a2});
+    }
+}
+
+TEST_CASE_METHOD(
+    ObjectListSelectionFixture,
+    "ObjectList selection after a click is not applied",
+    "[ObjectList]"
+)
+{
+    const ObjectList::ListRow a1_row = row(Kind::Instance, obj_a, a1.instance_id);
+    const ObjectList::ListRow a2_row = row(Kind::Instance, obj_a, a2.instance_id);
+
+    click(a1_row);
+
+    CHECK(elements_after(a2_row, ClickModifier::None) == Elements{a2});
+    CHECK(elements_after(a2_row, ClickModifier::Ctrl) == Elements{a1, a2});
+    CHECK(elements_after(a1_row, ClickModifier::Ctrl) == Elements{});
+    CHECK(elements_after(row(Kind::Object, obj_c), ClickModifier::Shift, a1_row)
+        == Elements{a1, a2, b1, c1});
+    // A row which can't be combined with the selection leaves it as it is.
+    CHECK_FALSE(elements_after(row(Kind::Volume, obj_b, 0, bv1), ClickModifier::Ctrl));
+    CHECK(selected() == Elements{a1});
+}
+
 TEST_CASE_METHOD(ObjectListSelectionFixture, "ObjectList bed selection", "[ObjectList]")
 {
     const Domain::ConfigContainer& config_container =
@@ -374,6 +574,18 @@ TEST_CASE_METHOD(ObjectListSelectionFixture, "ObjectList bed selection", "[Objec
         click({Kind::Bed, bed_1}, ClickModifier::Shift);
         CHECK(beds.selected_beds() == Domain::BedRefs{{cc_id, bed_1}});
         CHECK(selected() == Elements{a1, a2, b1, c1});
+    }
+
+    SECTION("The selection after a Shift click between beds is not applied")
+    {
+        click({Kind::Bed, bed_3});
+        REQUIRE(beds.selected_beds() == Domain::BedRefs{{cc_id, bed_3}});
+
+        const ObjectList::ListRow anchor{Kind::Bed, bed_3};
+        CHECK(elements_after({Kind::Bed, bed_1}, ClickModifier::Shift, anchor)
+            == Elements{a1, a2, b1, c1});
+        CHECK(beds.selected_beds() == Domain::BedRefs{{cc_id, bed_3}});
+        CHECK(selected().empty());
     }
 
     SECTION("Ctrl click adds and removes beds and objects")

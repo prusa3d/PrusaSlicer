@@ -122,10 +122,8 @@ variants:
     infill_extrusion_width: 0.45
     infill_overlap: 15%
     infill_speed: 60
-    max_print_speed: 100
     max_volumetric_extrusion_rate_slope_negative: 0
     max_volumetric_extrusion_rate_slope_positive: 0
-    max_volumetric_speed: 0
     min_bead_width: 85%
     min_feature_size: 25%
     only_retract_when_crossing_perimeters: 0
@@ -313,7 +311,6 @@ variants:
           solid_infill_speed: 30
           support_material_speed: 30
           top_solid_infill_speed: 20
-          max_print_speed: 80
           bridge_flow_ratio: 0.6
           support_material_extrusion_width: 0.33
           infill_extrusion_width: 0.5
@@ -358,7 +355,6 @@ variants:
           solid_infill_speed: 100
           support_material_speed: 60
           top_solid_infill_speed: 70
-          max_print_speed: 150
           top_infill_extrusion_width: 0.4
 # 0.4n/0.20mm layer
       - name: 0.20mm NORMAL @MK2S 0.4
@@ -386,7 +382,6 @@ variants:
           solid_infill_speed: 100
           support_material_speed: 60
           top_solid_infill_speed: 70
-          max_print_speed: 150
 # 0.4n/0.35mm layer
       - name: 0.35mm FAST @MK2S 0.4
         id: 5v3r6D+TQgi3iQ4J+/v8YQ
@@ -428,7 +423,6 @@ variants:
         infill_speed: 60
         solid_infill_speed: 50
         top_solid_infill_speed: 40
-        max_print_speed: 100
         infill_anchor_max: 15
         raft_contact_distance: 0.25
         support_material_spacing: 2

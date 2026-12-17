@@ -101,7 +101,7 @@ void ScenePresenterBase<ProjectContextT>::update_cameras(const std::function<voi
 template <typename ProjectContextT>
 void ScenePresenterBase<ProjectContextT>::on_app_config_changed(const std::string& key)
 {
-    const AppConfig& app_config = AppServices::instance().app_config();
+    const AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
     if (key == "camera_projection_type") {
         auto type = app_config.get<CameraProjectionType>("camera_projection_type");

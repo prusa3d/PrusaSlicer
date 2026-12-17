@@ -135,6 +135,17 @@ FileDownloaderJobData perform_job(
     detail.payload = std::move(payload);
     job_progress.set_progress_detail(detail);
 
+    const std::optional<FileDownloaderAuthorization>& authorization =
+        job_data.input_data.authorization;
+    std::string access_token;
+    if (authorization) {
+        access_token = authorization->bearer_token(stop_token);
+        if (access_token.empty()) {
+            SPDLOG_ERROR("File Download has failed. There is no access token to authorize it.");
+            throw FileDownloadFailed{""};
+        }
+    }
+
     FILE* file;
     // open file for writting
     if (job_data.written == 0) {
@@ -160,8 +171,15 @@ FileDownloaderJobData perform_job(
     size_t written_previously   = job_data.written;
     size_t written_this_session = 0;
     bool success                = false;
-    Network::IHttp::create(Network::IHttp::RequestMethod::Get, job_data.input_data.file_url, retry_fn)
-        ->size_limit(DOWNLOAD_SIZE_LIMIT) // more?
+    std::unique_ptr<Network::IHttp> http = Network::IHttp::create(
+        Network::IHttp::RequestMethod::Get,
+        job_data.input_data.file_url,
+        retry_fn
+    );
+    if (authorization) {
+        http->header("Authorization", "Bearer " + access_token);
+    }
+    http->size_limit(DOWNLOAD_SIZE_LIMIT) // more?
         .restrict_redirects(10)
         .set_range(range_string)
         .on_progress(
@@ -176,7 +194,7 @@ FileDownloaderJobData perform_job(
                     job_data.stopped = true;
                     fclose(file);
                     // remove canceled file
-                    std::remove(job_data.tmp_path.string().c_str());
+                    boost::nowide::remove(job_data.tmp_path.string().c_str());
                     job_data.written = 0;
                     cancel           = true;
                     return;
@@ -265,6 +283,10 @@ FileDownloaderJobData perform_job(
                 SPDLOG_ERROR("File Download has failed. body: {}, error: {}, status: {}", body, error, http_status);
                 if (file != NULL)
                     fclose(file);
+                boost::nowide::remove(job_data.tmp_path.string().c_str());
+                if (authorization) {
+                    authorization->report_unauthorized(http_status, access_token);
+                }
             }
         )
         .on_complete(
@@ -281,6 +303,7 @@ FileDownloaderJobData perform_job(
                     boost::filesystem::rename(job_data.tmp_path, dest_path);
                 } catch (const std::exception& e) {
                     SPDLOG_ERROR("File Download has failed due to exception at on_complete callback: {}",e.what());
+                    boost::nowide::remove(job_data.tmp_path.string().c_str());
                     return;
                 }
                 double percent_total = job_data.percent_to;

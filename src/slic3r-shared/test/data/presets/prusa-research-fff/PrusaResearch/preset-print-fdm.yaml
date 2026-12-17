@@ -7,99 +7,96 @@ variants:
 - condition: printer.base_model == "COREONE" or printer.base_model == "MK4" or printer.base_model == "XL" or printer.base_model == "MK3.5"
   id: AMBC6UyUQSKpCKVeqMgsag
   variants:
-  - condition: tool.nozzle_high_flow
-    id: IxpRM6BkQEanh9hPwd1cuQ
-    variants:
 # C1 0.4HF
-    - condition: tool.nozzle_diameter == 0.4
-      id: iw8s/7+zS1amyk1pHRpcvw
-      variants:
-      - name: 0.10mm
-        id: 8fkyjGzCRzKCmhm4nLaWPA
-        values:
-          layer_height: 0.10
-      - name: 0.15mm
-        id: kGhQHdTPT0C2AbKAs+uHMw
-        values:
-          layer_height: 0.15
-      - name: 0.20mm
-        id: 2o62eWpTRAOgfhTt4UNtUg
-        values:
-          layer_height: 0.20
-      - name: 0.25mm
-        id: saDBTX6XTZe1DVv4lVQKcQ
-        values:
-          layer_height: 0.25
-      - name: 0.28mm
-        id: F00mziw2REq6M4eLKjzcyQ
-        values:
-          layer_height: 0.28
+  - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.4)
+    id: iw8s/7+zS1amyk1pHRpcvw
+    variants:
+    - name: 0.10mm
+      id: 8fkyjGzCRzKCmhm4nLaWPA
+      values:
+        layer_height: 0.10
+    - name: 0.15mm
+      id: kGhQHdTPT0C2AbKAs+uHMw
+      values:
+        layer_height: 0.15
+    - name: 0.20mm
+      id: 2o62eWpTRAOgfhTt4UNtUg
+      values:
+        layer_height: 0.20
+    - name: 0.25mm
+      id: saDBTX6XTZe1DVv4lVQKcQ
+      values:
+        layer_height: 0.25
+    - name: 0.28mm
+      id: F00mziw2REq6M4eLKjzcyQ
+      values:
+        layer_height: 0.28
 # C1 0.5HF
-    - condition: tool.nozzle_diameter == 0.5
-      id: ge+R4At5QsmDevFJ75jCgg
-      variants:
-      - name: 0.10mm
-        id: XNCVYi5STPq3YzGNliqRCQ
-        values:
-          layer_height: 0.10
-      - name: 0.15mm
-        id: hQyId+29TKWM1LIXLygPIA
-        values:
-          layer_height: 0.15
-      - name: 0.20mm
-        id: MPs9QABzSzGfep5x4p2BaA
-        values:
-          layer_height: 0.20
-      - name: 0.25mm
-        id: FA2uw2c6TyGwtmpFYNX5tw
-        values:
-          layer_height: 0.25
-      - name: 0.32mm
-        id: AxUw/jAcQCuD0XL8XlNZSw
-        values:
-          layer_height: 0.32
+  - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.5)
+    id: ge+R4At5QsmDevFJ75jCgg
+    variants:
+    - name: 0.10mm
+      id: XNCVYi5STPq3YzGNliqRCQ
+      values:
+        layer_height: 0.10
+    - name: 0.15mm
+      id: hQyId+29TKWM1LIXLygPIA
+      values:
+        layer_height: 0.15
+    - name: 0.20mm
+      id: MPs9QABzSzGfep5x4p2BaA
+      values:
+        layer_height: 0.20
+    - name: 0.25mm
+      id: FA2uw2c6TyGwtmpFYNX5tw
+      values:
+        layer_height: 0.25
+    - name: 0.32mm
+      id: AxUw/jAcQCuD0XL8XlNZSw
+      values:
+        layer_height: 0.32
 # C1 0.6HF
-    - condition: tool.nozzle_diameter == 0.6
-      id: gPur0wHmT3Gc7cvZTlTSeA
-      variants:
-      - name: 0.15mm
-        id: rNas4OIvTDO1EsT0X88jVg
-        values:
-          layer_height: 0.15
-      - name: 0.20mm
-        id: MwDeWT1PRZGoQewkjaCDTQ
-        values:
-          layer_height: 0.20
-      - name: 0.25mm
-        id: 8zDNe5ygS86BHDbEFbiWQA
-        values:
-          layer_height: 0.25
-      - name: 0.32mm
-        id: tL7oweU2RI6rL+dHjPCfNw
-        values:
-          layer_height: 0.32
-      - name: 0.40mm
-        id: t531IUAqTT2P0lsKahBd9A
-        values:
-          layer_height: 0.40
+  - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.6)
+    id: gPur0wHmT3Gc7cvZTlTSeA
+    variants:
+    - name: 0.15mm
+      id: rNas4OIvTDO1EsT0X88jVg
+      values:
+        layer_height: 0.15
+    - name: 0.20mm
+      id: MwDeWT1PRZGoQewkjaCDTQ
+      values:
+        layer_height: 0.20
+    - name: 0.25mm
+      id: 8zDNe5ygS86BHDbEFbiWQA
+      values:
+        layer_height: 0.25
+    - name: 0.32mm
+      id: tL7oweU2RI6rL+dHjPCfNw
+      values:
+        layer_height: 0.32
+    - name: 0.40mm
+      id: t531IUAqTT2P0lsKahBd9A
+      values:
+        layer_height: 0.40
 # C1 0.8HF
-    - condition: tool.nozzle_diameter == 0.8
-      id: 8XiODvUnSfScRhdrgM92bA
-      variants:
-      - name: 0.30mm
-        id: fk7sPac7QrKrOW3G6Es5xQ
-        values:
-          layer_height: 0.30
-      - name: 0.40mm
-        id: Tg/oOvlASdmPEIjaqji9XQ
-        values:
-          layer_height: 0.40
-      - name: 0.55mm
-        id: gBt5Db5LStO8aco0zgaRyA
-        values:
-          layer_height: 0.55
+  - condition: any_tool(tool.nozzle_high_flow and tool.nozzle_diameter == 0.8)
+    id: 8XiODvUnSfScRhdrgM92bA
+    variants:
+    - name: 0.30mm
+      id: fk7sPac7QrKrOW3G6Es5xQ
+      values:
+        layer_height: 0.30
+    - name: 0.40mm
+      id: Tg/oOvlASdmPEIjaqji9XQ
+      values:
+        layer_height: 0.40
+    - name: 0.55mm
+      id: gBt5Db5LStO8aco0zgaRyA
+      values:
+        layer_height: 0.55
 # C1 0.25
-  - condition: tool.nozzle_diameter == 0.25
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.25)
     id: OlFaGKPTRUCBFmcFnd/Jkg
     variants:
     - name: 0.05mm
@@ -123,7 +120,7 @@ variants:
       values:
         layer_height: 0.15
 # C1 0.3
-  - condition: tool.nozzle_diameter == 0.3
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.3)
     id: zdcNCCjKRM6HgrX37DhlqQ
     variants:
     - name: 0.12mm
@@ -139,7 +136,7 @@ variants:
       values:
         layer_height: 0.20
 # C1 0.4
-  - condition: tool.nozzle_diameter == 0.4
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.4)
     id: NbPd89YrTGCazODFIYKNBw
     variants:
     - name: 0.10mm
@@ -155,7 +152,7 @@ variants:
       values:
         layer_height: 0.20
 # C1 0.5
-  - condition: tool.nozzle_diameter == 0.5
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.5)
     id: lXmrvR2kRYuQNOKZ/NmHSg
     variants:
     - name: 0.10mm
@@ -175,7 +172,7 @@ variants:
       values:
         layer_height: 0.25
 # C1 0.6
-  - condition: tool.nozzle_diameter == 0.6
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.6)
     id: wgLJxca2TwiCWTeYiIC61w
     variants:
     - name: 0.15mm
@@ -195,7 +192,7 @@ variants:
       values:
         layer_height: 0.32
 # C1 0.8
-  - condition: tool.nozzle_diameter == 0.8
+  - condition: any_tool(not tool.nozzle_high_flow and tool.nozzle_diameter == 0.8)
     id: uATdixZZRnigNdn75IF2vA
     variants:
     - name: 0.30mm

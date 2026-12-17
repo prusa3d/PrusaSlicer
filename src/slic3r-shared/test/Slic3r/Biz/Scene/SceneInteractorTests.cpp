@@ -779,6 +779,69 @@ TEST_CASE_METHOD(SceneInteractorFixture, "Modifying SLA support points changes t
     CHECK(object.volumes.front()->sla_support_points.size() == 1);
 }
 
+TEST_CASE_METHOD(
+    SceneInteractorFixture,
+    "Changing a part changes the slicing input of the beds of all instances",
+    "[SceneInteractor]"
+)
+{
+    const Project& project{project_interactor.selected_project()};
+    const Domain::ConfigContainer& config_container{*project.config_containers().front()};
+
+    Domain::ElementRefs first_instance_refs;
+    {
+        ALLOW_CALL(slicing_input_changed_listener, on_slicing_input_changed(_));
+        first_instance_refs = scene_interactor.new_object_from_mesh(
+            Domain::TriangleMesh{TriMesh::make_cube(20, 20, 20)}
+        );
+        scene_interactor.add_bed_instance(config_container.id().id);
+    }
+
+    const Domain::ConfigContainer::BedInstanceList& bed_instances{config_container.bed_instances()};
+    const size_t first_bed_id{bed_instances[0]->id().id};
+    const size_t second_bed_id{bed_instances[1]->id().id};
+    const Vec3d bed_pitch = bed_instances[1]->transformation.get_offset()
+        - bed_instances[0]->transformation.get_offset();
+    {
+        REQUIRE_CALL(slicing_input_changed_listener, on_slicing_input_changed(_))
+            .WITH(_1.instance_id == second_bed_id);
+        scene_interactor.add_instance(Domain::Vec2d{bed_pitch.x(), 0.0});
+    }
+
+    const Domain::ElementRef& first_instance_ref{first_instance_refs.front()};
+    REQUIRE_CALL(slicing_input_changed_listener, on_slicing_input_changed(_))
+        .WITH(_1.instance_id == first_bed_id);
+    REQUIRE_CALL(slicing_input_changed_listener, on_slicing_input_changed(_))
+        .WITH(_1.instance_id == second_bed_id);
+
+    SECTION("Adding a part")
+    {
+        scene_interactor.add_volume(
+            project_interactor.selected_project_id(),
+            first_instance_ref.instance_id,
+            [](Domain::ModelObject& object)
+            {
+                Domain::ModelVolume* volume = object.add_volume(*object.volumes.front());
+                volume->set_new_unique_id();
+                return volume;
+            }
+        );
+    }
+
+    SECTION("Replacing the mesh of a part")
+    {
+        const Domain::ModelObject& object{*project.find_object_by_id(first_instance_ref.object_id)};
+        const Domain::ElementRef volume_ref{
+            first_instance_ref.object_id,
+            first_instance_ref.instance_id,
+            object.volumes.front()->id().id
+        };
+        Scene::SceneInteractor::RefMeshes meshes;
+        meshes.emplace_back(volume_ref, Domain::TriangleMesh{TriMesh::make_cube(20, 20, 10)});
+        scene_interactor.change_volume_meshes(std::move(meshes));
+    }
+}
+
 namespace {
 
 // An object with two cube parts, user modified SLA support points only on the second part.

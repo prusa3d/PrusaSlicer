@@ -38,7 +38,8 @@ protected:
 class ExtruderIdButton :
     public Biz::DataObserver<Biz::Preset::PresetItemObservableList>,
     public TransparentLabeledButton,
-    public Biz::IColorsChangedListener
+    public Biz::IColorsChangedListener,
+    public Biz::Preset::IPresetChangedListener
 {
 public:
     ExtruderIdButton(
@@ -60,6 +61,14 @@ public:
         const std::vector<Domain::ColorRGB>& colors
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
+protected:
+    void on_data_update() override;
+
 private:
 
     void update_color_from_slots(const std::vector<Domain::ColorRGB>& colors);
@@ -69,6 +78,11 @@ private:
 
     Biz::ListenerScope<Biz::IColorsChangedListener, Biz::ProjectSettingsInteractor, ExtruderIdButton>
         m_colors_changed_listener_scope;
+    Biz::ListenerScope<
+        Biz::Preset::IPresetChangedListener,
+        Biz::Preset::PresetInteractor,
+        ExtruderIdButton>
+        m_preset_changed_listener_scope;
 };
 
 /**
@@ -96,7 +110,7 @@ public:
 
     /**
      * @return True if the extruder id passed to the last set_selected_extruder() call exceeds
-     * the current tool count (no button is checked in that case).
+     * the current tool count or is disabled (no button is checked in that case).
      */
     bool is_selected_extruder_out_of_range() const;
 
@@ -113,6 +127,7 @@ private:
         Biz::Preset::PresetItemObservableList,
         ExtruderButtonListViewFactory>;
 
+    Biz::ProjectInteractor& m_project_interactor;
     bool m_auto_enabled{false};
 
     std::shared_ptr<Yoga::ButtonGroup> m_button_group;

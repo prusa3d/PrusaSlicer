@@ -5,7 +5,7 @@
 #include "Slic3r/App/Yoga/ComboBox.hpp"
 #include "Slic3r/App/Yoga/SliderWithInput.hpp"
 #include "Slic3r/App/Yoga/InputTextWithSpin.hpp"
-#include "Slic3r/App/Yoga/AlignmentButtons.hpp"
+#include "Slic3r/App/Plater/AlignmentButtons.hpp"
 #include "Slic3r/Domain/TextConfiguration.hpp"
 #include "Slic3r/Domain/ModelVolume.hpp" // ModelVolumeType
 #include <vector>
@@ -156,7 +156,7 @@ private:
     Yoga::ToggleButton* m_use_surface{nullptr};
     Yoga::Item* m_per_glyph_row{nullptr};
     Yoga::ToggleButton* m_per_glyph{nullptr};
-    Yoga::AlignmentButtons* m_align{nullptr};
+    AlignmentButtons* m_align{nullptr};
     Yoga::SliderWithInput* m_char_gap{nullptr};
     Yoga::Item* m_line_gap_row{nullptr};
     Yoga::SliderWithInput* m_line_gap{nullptr};

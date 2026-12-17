@@ -38,7 +38,6 @@ struct ExtrudeConfig
     double travel_acceleration{};
     double travel_short_distance_acceleration{};
 
-    std::vector<double> max_volumetric_speed{};
     std::vector<double> filament_max_volumetric_speed{};
     std::vector<double> filament_infill_max_crossing_speed{};
     std::vector<double> filament_infill_max_speed{};

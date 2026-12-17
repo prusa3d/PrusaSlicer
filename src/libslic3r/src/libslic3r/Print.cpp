@@ -2,6 +2,7 @@
 #include "Slic3r/Biz/Algorithms/LayerHeight.hpp"
 #include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
+#include "Slic3r/Domain/Preset/SelectedPreset.hpp"
 #include "Slic3r/Domain/TriangleSelector.hpp"
 #include "Slic3r/Domain/SlicingId.hpp"
 #include "Slic3r/Exception.hpp"
@@ -70,8 +71,10 @@ using Slic3r::Domain::SlicingId;
 using Slic3r::Domain::SupportMode;
 using Slic3r::Domain::VirtualExtruder;
 using Slic3r::Domain::VolumeSettings;
+using Slic3r::Domain::Preset::HwPrinterConfig;
 
 using Slic3r::Biz::Algorithms::LayerHeight::check_object_layers_fixed;
+using Slic3r::Biz::Algorithms::VirtualExtruder::compatible_virtual_extruders;
 using Slic3r::Biz::Algorithms::VirtualExtruder::is_virtual_extruder;
 using Slic3r::Biz::Algorithms::VirtualExtruder::mixed_filament_types;
 
@@ -122,13 +125,6 @@ void Print::clear()
 }
 
 using Domain::FullConfigFDMPtr;
-
-// Extruders are indexed from 1.
-bool in_range(const Domain::ConfigItem& extruder_item, int min, int max)
-{
-    const int extruder{extruder_item.get<int>()};
-    return min <= extruder && extruder <= max;
-}
 
 static std::optional<Biz::Slicing::Error>
 check_extruder_offset(const Domain::Model& model, const Domain::ConfigPackFDM& config) {
@@ -227,18 +223,44 @@ static void check_virtual_extruder_roles(
 static std::optional<Biz::Slicing::Error> check_extruders(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::BedInstance& bed,
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    const std::vector<bool>& enabled_extruders
 )
 {
     const int slot_count{static_cast<int>(hw_config.material_slot_count())};
 
+    const auto is_enabled = [&](const unsigned int extruder)
+    {
+        return extruder == 0
+            || Domain::Preset::SelectedPreset::is_extruder_enabled(enabled_extruders, extruder - 1);
+    };
+    const auto in_range = [&](const ConfigItem& extruder_item, const int min, const int max)
+    {
+        const int extruder{extruder_item.get<int>()};
+        return min <= extruder && extruder <= max && is_enabled(extruder);
+    };
+
+    const auto mixes_disabled = [&](const unsigned int extruder)
+    {
+        return is_virtual_extruder(extruder, config.virtual_extruders)
+            && !std::ranges::all_of(
+                   Biz::Algorithms::VirtualExtruder::
+                       expand_virtual_extruders_1based({extruder}, config.virtual_extruders),
+                   is_enabled
+            );
+    };
     const auto accepts_extruder = [&](const ConfigItem& item, const int min_value)
     {
+        const auto extruder{static_cast<unsigned int>(item.get<int>())};
         return in_range(item, min_value, slot_count)
-            || is_virtual_extruder(
-                   static_cast<unsigned int>(item.get<int>()),
-                   config.virtual_extruders
-            );
+            || (is_virtual_extruder(extruder, config.virtual_extruders)
+                && !mixes_disabled(extruder));
+    };
+    const auto is_disabled_slot = [&](const ConfigItem& item)
+    {
+        const int extruder{item.get<int>()};
+        return 0 < extruder && extruder <= slot_count && !is_enabled(extruder);
     };
 
     std::vector<std::string> result;
@@ -329,7 +351,44 @@ static std::optional<Biz::Slicing::Error> check_extruders(
         }
     }
 
-    if (result.empty()) {
+    if (is_disabled_slot(config.print.items.opt("bed_temperature_extruder"))) {
+        result.push_back("bed_temperature_extruder");
+    }
+    for (const Domain::MacroOverridesLayerFDM& macro : config.macro_overrides | std::views::values)
+    {
+        const auto macro_extruder{macro.overrides.overrides.get("bed_temperature_extruder")};
+        if (macro_extruder && is_disabled_slot(*macro_extruder)) {
+            result.push_back("bed_temperature_extruder");
+        }
+    }
+
+    const bool painted_with_disabled{std::ranges::any_of(
+        model.objects,
+        [&](const Domain::ModelObject* object)
+        {
+            return !std::ranges::all_of(
+                Biz::Slicing::get_painting_extruders(*object, slot_count, config.virtual_extruders),
+                is_enabled
+            );
+        }
+    )};
+    const bool changes_to_disabled{
+        bed.custom_gcode
+        && bed.custom_gcode->mode == Domain::CustomGCode::Mode::MultiAsSingle
+        && std::ranges::any_of(
+            bed.custom_gcode->gcodes,
+            [&](const Domain::CustomGCode::Item& item)
+            {
+                const auto extruder{static_cast<unsigned int>(item.extruder)};
+                return item.type == Domain::CustomGCode::Type::ToolChange
+                    && (item.extruder <= slot_count ?
+                            !is_enabled(extruder) :
+                            mixes_disabled(extruder));
+            }
+        )
+    };
+
+    if (result.empty() && !painted_with_disabled && !changes_to_disabled) {
         return std::nullopt;
     }
 
@@ -340,10 +399,28 @@ static std::optional<Biz::Slicing::Error> check_extruders(
     return Error{ErrorCode::InvalidExtruders, result};
 }
 
+/**
+ * @brief Rejects virtual extruders that are not valid for the printer, e.g. mixing a non-existent slot.
+ */
+static std::optional<Slicing::Error>
+check_virtual_extruders(const ConfigPackFDM& config, const HwPrinterConfig& hw_config)
+{
+    const unsigned int slot_count = static_cast<unsigned int>(hw_config.material_slot_count());
+    if (compatible_virtual_extruders(config.virtual_extruders, slot_count)
+        == config.virtual_extruders)
+    {
+        return std::nullopt;
+    }
+
+    return Slicing::Error{.code = Slicing::ErrorCode::InconsistentConfig};
+}
+
 std::vector<Biz::Slicing::Error> validate_input(
     const Domain::Model& model,
     const Domain::ConfigPackFDM& config,
-    const Domain::Preset::HwPrinterConfig& hw_config
+    const Domain::BedInstance& bed,
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    const std::vector<bool>& enabled_extruders
 )
 {
     using Biz::Slicing::Error;
@@ -366,7 +443,11 @@ std::vector<Biz::Slicing::Error> validate_input(
         errors.push_back(std::move(*error));
     }
     if (hw_config.material_slot_count() != 1) {
-        if (auto error{check_extruders(model, config, hw_config)}) {
+        if (std::optional<Biz::Slicing::Error> error{check_virtual_extruders(config, hw_config)}) {
+            errors.push_back(std::move(*error));
+        }
+
+        if (auto error{check_extruders(model, config, bed, hw_config, enabled_extruders)}) {
             errors.push_back(std::move(*error));
         }
     }
@@ -446,7 +527,7 @@ Biz::Slicing::UpdateResult Print::update(
                     get_extruder_candidates(model, config_fdm, bed, config_fdm.virtual_extruders)};
 
         std::vector<Biz::Slicing::Error> errors{
-            validate_input(model, config_fdm, metadata.hw_config)
+            validate_input(model, config_fdm, bed, metadata.hw_config, metadata.enabled_extruders)
         };
         if (!errors.empty()) {
             m_invalid = true;

@@ -1,20 +1,24 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include "Slic3r/Biz/Config/ConfigLoad.hpp"
+#include "Slic3r/Domain/Config.hpp"
 #include "Slic3r/Domain/ConfigDefsFDM.hpp"
 #include "Slic3r/Domain/ConfigDefsSLA.hpp"
 #include <nlohmann/json.hpp>
 
 using nlohmann::ordered_json;
 using Slic3r::Biz::Config::BoxIssues;
+using Slic3r::Biz::Config::find_value_range_error;
 using Slic3r::Biz::Config::GlobalParsingIssue;
 using Slic3r::Biz::Config::IssuesPerLocation;
 using Slic3r::Biz::Config::ItemParsingIssueType;
 using Slic3r::Biz::Config::load;
 using Slic3r::Biz::Config::LocationIssues;
+using Slic3r::Domain::ConfigItemDef;
 using Slic3r::Domain::ConfigLocation;
 using Slic3r::Domain::ConfigPackFDM;
 using Slic3r::Domain::ConfigPackSLA;
+using Slic3r::Domain::ConfigValue;
 using Slic3r::Domain::FDMConfigLocation;
 using Slic3r::Domain::overloaded;
 using Slic3r::Domain::SLAConfigLocation;
@@ -471,6 +475,25 @@ TEST_CASE_METHOD(
     }
 }
 
+TEST_CASE_METHOD(ConfigLoadFDMFixture, "A feeder gives one tool several filaments", "[ConfigLoad]")
+{
+    json["toolprint_settings"] = {{"retract_length", ordered_json::array({1.4})}};
+    json["filament_settings"]  = {
+        {"filament_colour", ordered_json::array({"red", "blue", "green", "white"})}
+    };
+
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config{fdm_hw_config};
+    hw_config.feeders[{0}].slot_count = 4;
+
+    const auto result{load(json, hw_config)};
+    REQUIRE(result.has_value());
+    const auto result_config{std::get<ConfigPackFDM>(result->config)};
+    CHECK(result_config.tool.size() == 1);
+    CHECK(result_config.filament.size() == 4);
+
+    CHECK(!load(json, fdm_hw_config).has_value());
+}
+
 TEST_CASE_METHOD(ConfigLoadFDMFixture, "Per filament not-loaded values are reported per filament", "[ConfigLoad]")
 {
     json["toolprint_settings"] = {
@@ -536,4 +559,88 @@ TEST_CASE_METHOD(ConfigLoadFDMFixture, "Overrides can be set only partially", "[
     CHECK(!first_item);
     REQUIRE(second_item);
     CHECK(second_item->get<bool>() == true);
+}
+
+namespace {
+
+const ConfigItemDef& find_definition(const std::string& key)
+{
+    const ConfigItemDef* definition =
+        Slic3r::Domain::find_def(key, Slic3r::Domain::PrinterTechnology::FFF);
+    REQUIRE(definition != nullptr);
+    return *definition;
+}
+
+} // namespace
+
+TEST_CASE("A config value is checked against the limits of its option", "[ConfigLoad]")
+{
+    SECTION("a whole number")
+    {
+        const ConfigItemDef& perimeters = find_definition("perimeters");
+        REQUIRE(perimeters.min.has_value());
+        REQUIRE(perimeters.max.has_value());
+
+        CHECK_FALSE(find_value_range_error(perimeters, ConfigValue{2}).has_value());
+        CHECK(find_value_range_error(perimeters, ConfigValue{-1}).has_value());
+        CHECK(find_value_range_error(perimeters, ConfigValue{static_cast<int>(*perimeters.max) + 1})
+                  .has_value());
+    }
+
+    SECTION("a percentage")
+    {
+        const ConfigItemDef& fill_density = find_definition("fill_density");
+
+        CHECK_FALSE(find_value_range_error(fill_density, ConfigValue{Percentage{15.}}).has_value());
+        CHECK(find_value_range_error(fill_density, ConfigValue{Percentage{120.}}).has_value());
+    }
+
+    SECTION("a length or a percentage has only the limits that are defined")
+    {
+        const ConfigItemDef& first_layer_height = find_definition("first_layer_height");
+
+        CHECK_FALSE(
+            find_value_range_error(first_layer_height, ConfigValue{FloatOrPercentage{0.2}})
+                .has_value()
+        );
+        CHECK_FALSE(
+            find_value_range_error(
+                first_layer_height,
+                ConfigValue{FloatOrPercentage{Percentage{500.}}}
+            ).has_value()
+        );
+        CHECK(find_value_range_error(first_layer_height, ConfigValue{FloatOrPercentage{-0.1}})
+                  .has_value());
+    }
+
+    SECTION("a number that may be missing")
+    {
+        const ConfigItemDef& idle_temperature = find_definition("idle_temperature");
+
+        CHECK_FALSE(
+            find_value_range_error(idle_temperature, ConfigValue{std::optional<int>{}}).has_value()
+        );
+        CHECK(find_value_range_error(idle_temperature, ConfigValue{std::optional<int>{-5}})
+                  .has_value());
+    }
+
+    SECTION("every item of a list")
+    {
+        const ConfigItemDef& perimeters = find_definition("perimeters");
+
+        CHECK_FALSE(
+            find_value_range_error(perimeters, ConfigValue{std::vector<int>{1, 2}}).has_value()
+        );
+        CHECK(find_value_range_error(perimeters, ConfigValue{std::vector<int>{1, -2}}).has_value());
+    }
+
+    SECTION("a value without a number has no limits")
+    {
+        const ConfigItemDef& perimeters = find_definition("perimeters");
+
+        CHECK_FALSE(
+            find_value_range_error(perimeters, ConfigValue{std::string{"text"}}).has_value()
+        );
+        CHECK_FALSE(find_value_range_error(perimeters, ConfigValue{true}).has_value());
+    }
 }

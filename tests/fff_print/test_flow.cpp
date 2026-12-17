@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include <algorithm>
 #include <numeric>
+#include <optional>
 #include <sstream>
 
 #include "test_data.hpp" // get access to init_print, etc
@@ -69,7 +71,7 @@ SCENARIO("Extrusion width specifics", "[Flow]") {
     }
 }
 
-SCENARIO(" Bridge flow specifics.", "[Flow]") {
+SCENARIO("Bridge flow specifics.", "[Flow]") {
     TestConfig config;
     config.print.items.opt("bridge_speed").set(99.0);
     config.print.items.opt("bridge_flow_ratio").set(1.0);
@@ -78,22 +80,39 @@ SCENARIO(" Bridge flow specifics.", "[Flow]") {
     // to prevent speeds from being altered
     config.print.items.opt("first_layer_speed").set(FloatOrPercentage{Percentage{100}});
 
-    auto test = [](const TestConfig &config) {
+    const auto test =
+        [](const TestConfig& config,
+           const std::optional<double> expected_bridge_flow_ratio = std::nullopt,
+           const TestMesh mesh                                    = TestMesh::overhang)
+    {
         GCodeReader         parser;
         const double        bridge_speed = config.print.items.opt("bridge_speed").get<double>() * 60.;
         std::vector<double> E_per_mm;
-        parser.parse_buffer(Slic3r::Test::slice({ Slic3r::Test::TestMesh::overhang }, config), 
+        parser.parse_buffer(Slic3r::Test::slice({ mesh }, config),
             [&E_per_mm, bridge_speed](GCodeReader &self, const GCodeReader::GCodeLine &line) {
             if (line.extruding(self) && line.dist_XY(self) > 0) {
                 if (is_approx<double>(line.new_F(self), bridge_speed))
                     E_per_mm.emplace_back(line.dist_E(self) / line.dist_XY(self));
             }
         });
-        const double nozzle_dmr                 = std::get<double>(config.hw_config.tools.front().features.at("nozzle_diameter"));
-        const double filament_dmr               = config.filament.at(0).items.opt("filament_diameter").get<double>();
-        const double bridge_mm_per_mm           = sqr(nozzle_dmr / filament_dmr) * config.print.items.opt("bridge_flow_ratio").get<double>();
-        size_t num_errors = std::count_if(E_per_mm.begin(), E_per_mm.end(), 
-            [bridge_mm_per_mm](double v){ return std::abs(v - bridge_mm_per_mm) > 0.01; });
+
+        REQUIRE(!E_per_mm.empty());
+
+        const double nozzle_dmr =
+            std::get<double>(config.hw_config.tools.front().features.at("nozzle_diameter"));
+        const double filament_dmr =
+            config.filament.at(0).items.opt("filament_diameter").get<double>();
+        const double bridge_flow_ratio = expected_bridge_flow_ratio.value_or(
+            config.print.items.opt("bridge_flow_ratio").get<double>()
+        );
+        const double bridge_mm_per_mm = sqr(nozzle_dmr / filament_dmr) * bridge_flow_ratio;
+
+        const size_t num_errors = std::count_if(
+            E_per_mm.begin(),
+            E_per_mm.end(),
+            [bridge_mm_per_mm](double v) { return std::abs(v - bridge_mm_per_mm) > 0.01; }
+        );
+
         return num_errors == 0;
     };
 
@@ -133,7 +152,77 @@ SCENARIO(" Bridge flow specifics.", "[Flow]") {
                 REQUIRE(test(config));
             }
         }
+        WHEN("bridge_flow_ratio is overridden to 0.5 in filament settings")
+        {
+            config.filament.at(0).overrides.set("bridge_flow_ratio", 0.5);
+            THEN("Output flow follows the filament override.")
+            {
+                REQUIRE(test(config, 0.5));
+            }
+        }
     }
+
+    GIVEN(
+        "A default config with no cooling, a fixed bridge speed and a 20mm cube, where only internal bridges are printed at the bridge speed."
+    )
+    {
+        WHEN("internal_bridge_flow_ratio is set to 0.5")
+        {
+            config.print.items.opt("internal_bridge_flow_ratio").set(0.5);
+            THEN("Output flow follows internal_bridge_flow_ratio.")
+            {
+                REQUIRE(test(config, 0.5, Slic3r::Test::TestMesh::cube_20x20x20));
+            }
+        }
+
+        WHEN("internal_bridge_flow_ratio is zero and bridge_flow_ratio is set to 0.5")
+        {
+            config.print.items.opt("bridge_flow_ratio").set(0.5);
+            THEN("Output flow follows bridge_flow_ratio.")
+            {
+                REQUIRE(test(config, 0.5, Slic3r::Test::TestMesh::cube_20x20x20));
+            }
+        }
+
+        WHEN("internal_bridge_flow_ratio is set to 0.5 and overridden to 1.0 in filament settings")
+        {
+            config.print.items.opt("internal_bridge_flow_ratio").set(0.5);
+            config.filament.at(0).overrides.set("internal_bridge_flow_ratio", 1.0);
+            THEN("Output flow follows the filament override.")
+            {
+                REQUIRE(test(config, 1.0, Slic3r::Test::TestMesh::cube_20x20x20));
+            }
+        }
+
+        WHEN("thick_internal_bridges is disabled and internal_bridge_flow_ratio is set to 2.0")
+        {
+            config.print.items.opt("thick_internal_bridges").set(false);
+            config.print.items.opt("internal_bridge_flow_ratio").set(2.0);
+            config.print.items.opt("layer_height").set(0.1);
+            config.print.items.opt("solid_infill_extrusion_width").set(FloatOrPercentage{0.45});
+
+            THEN("Output flow is the solid infill flow scaled by internal_bridge_flow_ratio.")
+            {
+                const double nozzle_diameter =
+                    std::get<double>(config.hw_config.tools.front().features.at("nozzle_diameter"));
+                const Flow solid_infill_flow = Flow::new_from_config_width(
+                    frSolidInfill,
+                    FloatOrPercentage{0.45},
+                    static_cast<float>(nozzle_diameter),
+                    0.1f
+                );
+
+                // The test expects the flow as a ratio of a thick bridge, which is a round extrusion of the nozzle diameter.
+                const double thick_bridge_cross_section = 0.25 * PI * sqr(nozzle_diameter);
+                REQUIRE(test(
+                    config,
+                    2.0 * solid_infill_flow.mm3_per_mm() / thick_bridge_cross_section,
+                    Slic3r::Test::TestMesh::cube_20x20x20
+                ));
+            }
+        }
+    }
+
     GIVEN("A default config with no cooling and a fixed bridge speed, flow ratio, fixed extrusion width of 0.4mm and an overhang mesh.") {
         WHEN("bridge_flow_ratio is set to 1.0") {
             THEN("Output flow is as expected.") {
@@ -150,7 +239,7 @@ SCENARIO(" Bridge flow specifics.", "[Flow]") {
     }
 }
 
-/// Test the expected behavior for auto-width, 
+/// Test the expected behavior for auto-width,
 /// spacing, etc
 SCENARIO("Flow: Flow math for non-bridges", "[Flow]") {
     GIVEN("Nozzle Diameter of 0.4, a desired width of 1mm and layer height of 0.5") {

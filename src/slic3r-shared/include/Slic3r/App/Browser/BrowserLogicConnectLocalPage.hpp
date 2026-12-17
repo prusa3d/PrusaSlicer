@@ -20,7 +20,10 @@ namespace Slic3r::App::Browser {
 class BrowserLogicConnectLocalPage final : public AbstractConnectPageLogic
 {
 public:
-    explicit BrowserLogicConnectLocalPage(Biz::ProjectInteractor& project_interactor);
+    BrowserLogicConnectLocalPage(
+        Biz::ProjectInteractor& project_interactor,
+        WebNotificationStyleProvider notification_style_provider
+    );
     ~BrowserLogicConnectLocalPage() override;
 
     std::vector<BrowserLogicCommand> on_show_webview_event(bool show) override;

@@ -3,6 +3,7 @@
 #include "Slic3r/App/Scene/Camera.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 namespace Slic3r::App::Scene {
 
@@ -80,7 +81,7 @@ ScenePresenterProjectContext::ScenePresenterProjectContext() :
     plain_selection_root{initialize_node("scaling_global_selection_root", false, *m_scene)}
 {
     m_scene->camera().set_projection_type(
-        AppServices::instance().app_config().get<CameraProjectionType>("camera_projection_type")
+        AppServices::instance().app_config_interactor().get<CameraProjectionType>("camera_projection_type")
     );
 }
 

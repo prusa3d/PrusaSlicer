@@ -5,7 +5,7 @@ namespace Slic3r::App {
 ObservableCategorizer::ObservableCategorizer()
 {
     set_filter_fn(
-        [](const Biz::ConfigItemContext& data)
+        [](const Biz::ConfigItemContext& data, size_t)
         { return data.config_item->def().category != Domain::ConfigItemDef::Category::Hidden; }
     );
     set_group_by_fn(

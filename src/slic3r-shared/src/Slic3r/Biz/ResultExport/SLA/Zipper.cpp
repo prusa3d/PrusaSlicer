@@ -3,7 +3,7 @@
 #include <Slic3r/Log.hpp>
 #include <cstring>
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Exception.hpp"
 #include "Slic3r/Biz/Algorithms/MiniZWrapper.hpp"
 #include "Slic3r/Biz/MiniZErrorTranslation.hpp"

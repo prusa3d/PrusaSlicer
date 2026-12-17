@@ -11,6 +11,13 @@
 #include <set>
 #include <fmt/format.h>
 
+// Like json.dump(indent), but a string that is not valid UTF-8 does not throw: every invalid
+// byte is written as U+FFFD. Config strings come from the user and are not validated.
+static std::string dump_json(const nlohmann::ordered_json& json, int indent = -1)
+{
+    return json.dump(indent, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
 static std::vector<std::string> to_strings(const std::vector<std::string_view>& strings)
 {
     std::vector<std::string> out;
@@ -202,7 +209,7 @@ std::variant<std::string, std::vector<std::string>> value_as_string(const Config
     if (value.is_array()) {
         std::vector<std::string> serialized_elements;
         for (const auto& element : value) {
-            serialized_elements.push_back(trim_quotes(element.dump(-1, ' ', false)));
+            serialized_elements.push_back(trim_quotes(dump_json(element)));
         }
         return serialized_elements;
     } else if (value.is_object()) {
@@ -212,7 +219,7 @@ std::variant<std::string, std::vector<std::string>> value_as_string(const Config
             return is_percentage ? fmt::format("{}%", d_value) : fmt::format("{}", d_value);
         }
     }
-    return trim_quotes(value.dump(-1, ' ', false));
+    return trim_quotes(dump_json(value));
 }
 
 std::string beautify_json(const Domain::BoxOrBoxesVector& box_or_boxes_vector, int indent)
@@ -247,7 +254,7 @@ std::string beautify_json(
     std::vector<std::pair<std::string, int>> keys_with_many_children_and_level;
     find_keys_with_many_children_recursive(complete_json, squash_factor, 1, keys_with_many_children_and_level);
 
-    std::string str = complete_json.dump(indent);
+    std::string str = dump_json(complete_json, indent);
     auto count_indent = [](const std::string& s) -> int { int i=0; while (s[i] == ' ') ++i; return i; };
     std::vector<std::string> lines;
     boost::split(lines, str, boost::is_any_of("\n"));

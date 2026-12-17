@@ -1,11 +1,12 @@
 #include "Slic3r/App/Config/ConfigItemUnitPercentage.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/App/Imgui/ImguiExtension.hpp"
 
 #include <fmt/format.h>
@@ -35,11 +36,13 @@ ConfigItemUnitPercentage::ConfigItemUnitPercentage(
     m_unit1->set_content_padding(4_fpx);
     m_unit1->label_object()->set_font_size(14_fpx);
     m_unit1->set_background_color(Platform::Color::ButtonTransparent);
+    m_unit1->set_tab_stop(false);
     unit_rect->emplace_back<Separator>(Orientation::Vertical);
     m_unit2 = unit_rect->emplace_back<LayoutButton>("2");
     m_unit2->set_content_padding(4_fpx);
     m_unit2->label_object()->set_font_size(14_fpx);
     m_unit2->set_background_color(Platform::Color::ButtonTransparent);
+    m_unit2->set_tab_stop(false);
 
     m_unit1->callbacks().action = [this]
     { set_item_value(Domain::ConfigValue{Domain::FloatOrPercentage{m_validator->value()}}); };

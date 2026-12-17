@@ -6,7 +6,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp>
+#include <Slic3r/Biz/I18N.hpp>
 
 namespace {
 inline std::string string_to_lower(std::string_view input)
@@ -114,7 +114,9 @@ void SearchObservableList::invalidate_source_items()
         for (size_t index = 0; index < cbol_size; ++index) {
             const Domain::ConfigItem* item = cbol->at(index).config_item;
 
-            if (item->def().category == Domain::ConfigItemDef::Category::Hidden) {
+            if (item->def().category == Domain::ConfigItemDef::Category::Hidden
+                || item->def().gui_only)
+            {
                 continue;
             }
             m_source_items.push_back(item);
@@ -147,7 +149,9 @@ void SearchObservableList::invalidate_source_items()
         for (size_t index = 0; index < cbol_size; ++index) {
             const Biz::OverrideItem* item = &cbol->at(index);
 
-            if (item->config_item->def().category == Domain::ConfigItemDef::Category::Hidden) {
+            if (item->config_item->def().category == Domain::ConfigItemDef::Category::Hidden
+                || item->config_item->def().gui_only)
+            {
                 continue;
             }
             m_source_items.push_back(item->config_item);

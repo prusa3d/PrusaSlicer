@@ -20,6 +20,10 @@ public:
     bool
     save_secret(const std::string& opt, const std::string& usr, const std::string& psswd) override
     {
+        if (fail_saving) {
+            return false;
+        }
+
         secrets[opt] = {usr, psswd};
         return true;
     }
@@ -44,6 +48,8 @@ public:
     std::map<std::string, std::pair<std::string, std::string>> secrets;
     /** @brief Makes load_secret() fail, as an unreadable system store does. */
     std::atomic_bool fail_loading{false};
+    /// Makes save_secret() fail, as a system store that can not be written does.
+    std::atomic_bool fail_saving{false};
 };
 
 } // namespace Tests

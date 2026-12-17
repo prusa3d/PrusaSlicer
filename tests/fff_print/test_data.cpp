@@ -259,7 +259,8 @@ Domain::Preset::SelectedPresetMetadata create_dummy_selected_preset_metadata(
         .hw_config = hw_config,
         .tools     = std::vector<Domain::Preset::EvaluatedPresetMetadata>{hw_config.tool_count},
         .materials =
-            std::vector<Domain::Preset::EvaluatedPresetMetadata>{hw_config.material_slot_count()}
+            std::vector<Domain::Preset::EvaluatedPresetMetadata>{hw_config.material_slot_count()},
+        .enabled_extruders = std::vector<bool>(hw_config.material_slot_count(), true)
     };
     return preset_metadata;
 }

@@ -63,6 +63,11 @@ public:
 private:
     void update_effective_value_statuses(const Domain::SlicingId slicing_id);
 
+    const Domain::ConfigItem* find_original_config_item(
+        const Domain::ConfigItem& config_item,
+        const Domain::ConfigBox* original_config_box
+    ) const;
+
     Domain::ConfigBox* m_config_box{nullptr};
     Scene::SceneInteractor* m_scene_interactor{nullptr};
     Slicing::SlicingInteractor* m_slicing_interactor{nullptr};

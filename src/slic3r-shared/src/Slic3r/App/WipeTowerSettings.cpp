@@ -1,6 +1,6 @@
 #include "Slic3r/App/WipeTowerSettings.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/Plater/PlaterGizmosHelper.hpp"
 #include "Slic3r/Math.hpp"
 

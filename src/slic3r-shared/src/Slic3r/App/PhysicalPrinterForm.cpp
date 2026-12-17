@@ -4,11 +4,12 @@
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/IHttp.hpp"
 
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/WarningPanel.hpp"
@@ -22,6 +23,7 @@
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 
 #include <fmt/format.h>
@@ -130,16 +132,11 @@ void PhysicalPrinterForm::set_printer_config(
     const Biz::PhysicalPrinter::PhysicalPrinterConfig& config
 )
 {
-    m_config = config;
+    m_printer = config;
+    m_config  = m_physical_printer_interactor.with_selected_nozzles(config);
 
     clear_test_status();
     update_test_button_state();
-
-    if (!std::holds_alternative<FileSystemExport>(config.payload)
-        && !std::holds_alternative<PrinterUpload>(config.payload))
-    {
-        return;
-    }
 
     m_loading = true;
 
@@ -183,12 +180,21 @@ void PhysicalPrinterForm::set_printer_config(
 
     update_field_visibility();
     update_test_button_state();
-    update_save_button_state();
+    validate_hw_config();
+    update_reported_nozzles();
 }
 
 void PhysicalPrinterForm::on_list_selection_changed(Domain::SelectionId new_selection)
 {
-    update_save_button_state();
+    validate_hw_config();
+    update_reported_nozzles();
+}
+
+void PhysicalPrinterForm::update_reported_nozzles()
+{
+    for (size_t i = 0; i < m_nozzle_list_view->list_item_count(); ++i) {
+        m_nozzle_list_view->item_at(i)->set_reported_nozzle(reported_nozzle(&m_printer, i));
+    }
 }
 
 PhysicalPrinterForm::Callbacks& PhysicalPrinterForm::callbacks()
@@ -254,7 +260,7 @@ void PhysicalPrinterForm::build_form()
     m_name->set_flex_shrink(0);
     m_name->callbacks().text_changed = [this] { update_save_button_state(); };
 
-    emplace_back<Text>(_u8L("Sheet"), Render::ImguiFontType::Bold);
+    m_sheet_label = emplace_back<Text>(_u8L("Sheet"), Render::ImguiFontType::Bold);
     m_combo_sheets =
         emplace_back<Yoga::ComboBoxListViewSelection<Domain::Preset::HwSheetConfigDef>>();
     m_combo_sheets->set_get_name_fn(
@@ -263,21 +269,16 @@ void PhysicalPrinterForm::build_form()
     m_combo_sheets->set_source_list(m_sheet_observable_list.get());
     m_combo_sheets->set_flex_shrink(0);
 
-    // TODO: @zaraka what is point of this callback, the hw_config we create in this form is not yet
-    // set to SelectedPreset, but this call updates SelectedPreset's hw_config's sheet
-    // m_combo_sheets->callbacks().selection_changed = [this](int sheet_index)
-    // {
-    //     if (sheet_index >= 0) {
-    //         m_project_interactor.preset_interactor().select_printer_sheet(
-    //             m_project_interactor.preset_interactor().sheet_items().items().at(sheet_index).id,
-    //             true
-    //         );
-    //     }
-    // };
+    m_combo_sheets->callbacks().selection_changed = [this](int sheet_index)
+    {
+        if (sheet_index >= 0) {
+            m_sheet_observable_list->set_selected_index(sheet_index);
+        }
+    };
 
-    Text* label = emplace_back<Text>(_u8L("Nozzles"), Render::ImguiFontType::Bold);
-    label->set_margin(Margins(0, 10_fpx, 0, 0));
-    label->set_flex_shrink(0);
+    m_nozzles_label = emplace_back<Text>(_u8L("Nozzles"), Render::ImguiFontType::Bold);
+    m_nozzles_label->set_margin(Margins(0, 10_fpx, 0, 0));
+    m_nozzles_label->set_flex_shrink(0);
 
     m_nozzle_list_view =
         emplace_back<NozzleListView>(NozzleListView::ViewFactoryType{m_tool_observable_list.get()});
@@ -288,14 +289,10 @@ void PhysicalPrinterForm::build_form()
 
     m_warning = emplace_back<WarningPanel>();
     m_warning->set_flex_shrink(0);
-    m_warning->set_warning(
-        Biz::_u8L("Invalid combination"),
-        Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
-    );
 
 
     m_add_connection_button = emplace_back<LayoutButton>(
-        Biz::_u8L("Add Connection"),
+        Biz::_u8L("Add connection"),
         Render::Icon::Plus,
         Biz::_u8L("Add network connection to this printer.")
     );
@@ -523,7 +520,7 @@ void PhysicalPrinterForm::build_form()
     m_save_button->set_background_color(Platform::Color::AccentPrimary);
     m_save_button->set_label_font_type(Render::ImguiFontType::Bold);
     m_save_button->callbacks().action = [this] { commit_edits(); };
-    update_save_button_state();
+    validate_hw_config();
 }
 
 void PhysicalPrinterForm::test_edits()
@@ -583,7 +580,7 @@ PhysicalPrinterConfig PhysicalPrinterForm::edited_config(bool update_hw_config) 
         if (config.hw_config.value().technology == Domain::PrinterTechnology::FFF) {
             const auto& selected_sheet_def =
                 m_sheet_observable_list->items().at(m_sheet_observable_list->selected_index());
-            if (config.hw_config->sheet.id == selected_sheet_def.id) {
+            if (config.hw_config->sheet.id != selected_sheet_def.id) {
                 config.hw_config->sheet =
                     Preset::from_def(vendor_bundle.vendor_data, selected_sheet_def);
             }
@@ -612,14 +609,28 @@ PhysicalPrinterConfig PhysicalPrinterForm::edited_config(bool update_hw_config) 
     return config;
 }
 
-bool PhysicalPrinterForm::validate_hw_config_and_update_ui()
+void PhysicalPrinterForm::validate_hw_config()
 {
-    auto config = edited_config(true);
-    bool is_valid = config.hw_config.has_value()
-        && m_project_interactor.preset_interactor()
-               .validate_external_hw_config(config.hw_config.value());
-    m_warning->set_visible(!is_valid);
-    return is_valid;
+    using Biz::Preset::HwConfigValidity;
+    const auto config               = edited_config(true);
+    const HwConfigValidity validity = config.hw_config.has_value() ?
+        m_project_interactor.preset_interactor().validate_external_hw_config(*config.hw_config) :
+        HwConfigValidity::NoPresets;
+
+    m_hw_config_usable = validity != HwConfigValidity::NoPresets;
+    if (validity == HwConfigValidity::NoCommonPrint) {
+        m_warning->set_warning(
+            Biz::_u8L("Limited combination"),
+            Biz::_u8L("Some nozzle combinations may not be used at once.")
+        );
+    } else if (validity == HwConfigValidity::NoPresets) {
+        m_warning->set_warning(
+            Biz::_u8L("Invalid combination"),
+            Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
+        );
+    }
+    m_warning->set_visible(validity != HwConfigValidity::Valid);
+    update_save_button_state();
 }
 
 void PhysicalPrinterForm::update_field_visibility()
@@ -627,15 +638,24 @@ void PhysicalPrinterForm::update_field_visibility()
     const Domain::PrintHostAuthType auth = current_auth_type();
 
     const bool is_local     = std::holds_alternative<FileSystemExport>(m_config.payload);
+    const bool is_upload    = std::holds_alternative<PrinterUpload>(m_config.payload);
     const bool show_api_key = auth == Domain::PrintHostAuthType::ApiKey;
     const bool show_digest  = auth == Domain::PrintHostAuthType::Digest;
+    const bool is_fff       = m_config.hw_config.has_value()
+        && m_config.hw_config->technology == Domain::PrinterTechnology::FFF;
 
-    m_connection_box->set_visible(!is_local);
+    m_sheet_label->set_visible(is_fff);
+    m_combo_sheets->set_visible(is_fff);
+    m_nozzles_label->set_visible(is_fff);
+    m_nozzle_list_view->set_visible(is_fff);
+
+    m_name->set_enabled(!is_connect_printer(m_config));
+    m_connection_box->set_visible(is_upload);
     m_api_key_group->set_visible(show_api_key);
     m_user_group->set_visible(show_digest);
     m_password_group->set_visible(show_digest);
     m_add_connection_button->set_visible(is_local);
-    m_test_button->set_visible(!is_local);
+    m_test_button->set_visible(is_upload);
     m_port_group->set_visible(m_host_type->current_index() == Domain::Repetier - 1);
 }
 
@@ -707,8 +727,7 @@ bool PhysicalPrinterForm::has_valid_name() const
 
 void PhysicalPrinterForm::update_save_button_state()
 {
-    bool is_valid = validate_hw_config_and_update_ui() && has_valid_name();
-    m_save_button->set_enabled(is_valid);
+    m_save_button->set_enabled(m_hw_config_usable && has_valid_name());
 }
 
 void PhysicalPrinterForm::on_connection_test_finished(PrintHostTestResult result)
@@ -772,7 +791,7 @@ void PhysicalPrinterForm::browse_ca_file()
         FileDialogType::Open,
         // TRN Title of the file dialog that picks an HTTPS CA certificate file.
         _u8L("Open CA certificate file"),
-        AppServices::instance().app_config().get<std::string>("last_used_directory"),
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_directory"),
         std::string{},
         Wildcards::generate_wildcards(
             Wildcards::TypeFlag::Certificate | Wildcards::TypeFlag::AllFiles

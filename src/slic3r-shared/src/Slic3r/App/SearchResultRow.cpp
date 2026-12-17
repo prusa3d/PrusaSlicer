@@ -1,11 +1,12 @@
 #include "Slic3r/App/SearchResultRow.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/ButtonGroup.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/App/Config/CategoryUtils.hpp"
 #include "Slic3r/App/Navigator.hpp"
 

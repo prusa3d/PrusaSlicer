@@ -1,7 +1,10 @@
 #include "Slic3r/App/Material/MaterialSelectionRow.hpp"
 
+#include "Slic3r/App/StatusIndicator.hpp"
+
+#include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 using namespace Slic3r::App::Yoga;
 
@@ -15,7 +18,8 @@ MaterialSelectionRow::MaterialSelectionRow(
     FnChecked is_favorite_checked,
     FnClicked on_cog_clicked,
     size_t& material_index,
-    Biz::Preset::PresetInteractor& preset_interactor
+    Biz::Preset::PresetInteractor& preset_interactor,
+    Biz::PhysicalPrinter::PhysicalPrinterInteractor& physical_printer_interactor
 ) :
     Biz::DataObserver<Biz::Preset::PresetItem>(index, data),
     LayoutButton(data.ui_preset_name(), Render::Icon::LightLockClosed),
@@ -24,7 +28,8 @@ MaterialSelectionRow::MaterialSelectionRow(
     m_on_favorite_clicked(on_favorite_clicked),
     m_is_favorite_checked(is_favorite_checked),
     m_on_cog_clicked(on_cog_clicked),
-    m_preset_interactor(preset_interactor)
+    m_preset_interactor(preset_interactor),
+    m_physical_printer_interactor(physical_printer_interactor)
 {
     set_flex_shrink(0);
     set_min_width(30);
@@ -88,7 +93,44 @@ MaterialSelectionRow::MaterialSelectionRow(
         on_data_update();
     };
 
+    m_status = emplace_back<StatusIndicator>();
+
     update_buttons_visibility();
+    update_status_indicator();
+}
+
+void MaterialSelectionRow::update_status_indicator()
+{
+    const auto preset_type = [this]
+    {
+        const auto& selected = m_preset_interactor.selected_printer_preset();
+        const auto* type =
+            m_preset_interactor
+                .get_material_preset(
+                    selected.hw_config.id,
+                    selected.printer.id,
+                    selected.print.id,
+                    m_material_index,
+                    m_state->id
+                )
+                .first.get()
+                .config_box()
+                .items.find("filament_type");
+        return type != nullptr ? type->get<std::string>() : std::string{};
+    };
+    const Biz::PhysicalPrinter::LoadedMaterial loaded = Biz::PhysicalPrinter::loaded_material(
+        m_physical_printer_interactor.selected_physical_printer_data(),
+        m_material_index
+    );
+    const bool is_loaded =
+        loaded.matdb_uuid.empty() && !loaded.type.empty() && preset_type() == loaded.type;
+    m_status->set_status(
+        is_loaded ? std::optional{StatusIndicator::Status::Success} : std::nullopt
+    );
+    set_draw_flags(
+        is_loaded ? ImDrawFlags_RoundCornersAll & ~ImDrawFlags_RoundCornersTopRight :
+                    ImDrawFlags_RoundCornersAll
+    );
 }
 
 void MaterialSelectionRow::on_data_update()
@@ -102,6 +144,7 @@ void MaterialSelectionRow::on_data_update()
         m_is_favorite_checked(m_index) ? Render::Icon::StarSolid : Render::Icon::Star
     );
     update_buttons_visibility();
+    update_status_indicator();
 }
 
 void MaterialSelectionRow::checked_updated_internal()

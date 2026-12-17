@@ -10,7 +10,7 @@
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 #include "Slic3r/App/PhysicalPrinterForm.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -55,8 +55,7 @@ static bool matches_search(
     const auto contains = [&needle](const std::string& text)
     { return to_lower(text).find(needle) != std::string::npos; };
 
-    return contains(entry.preset_name)
-        || contains(config.name)
+    return contains(config.name)
         || contains(config.short_name)
         || contains(config.model.base_model)
         || contains(vendor_name);
@@ -147,13 +146,13 @@ ItemPtr AddPrinterPanel::create_printer_family(
                 Biz::PhysicalPrinter::PhysicalPrinterConfig{
                     Biz::PhysicalPrinter::FileSystemExport{},
                     std::string{},
-                    entry->preset_name,
+                    entry->printer_config.short_name,
                     std::string{},
                     entry->printer_config
                 }
             );
             m_printer_image->set_image(get_thumbnail(entry->printer_config));
-            m_printer_name->set_text(entry->preset_name);
+            m_printer_name->set_text(entry->printer_config.short_name);
             m_stack_layout->set_current_index(1);
         };
 
@@ -405,8 +404,7 @@ void AddPrinterPanel::rebuild_printer_families()
                 // .tools          = m_project_interactor.preset_interactor().get_tool_items(config),
                 // .sheets         = m_project_interactor.preset_interactor().get_sheet_items(config)
                 // },
-                .printer_config = config,
-                .preset_name    = evaluated.preset.name
+                .printer_config = config
             };
 
             const auto family_it{std::ranges::find_if(

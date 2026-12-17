@@ -125,6 +125,7 @@ enum class UndoSnapshotType
     ReplaceWithStl,
     ReloadFromDisk,
     EditVirtualExtruders,
+    EditExtruders,
     ReorderVolumes,
 };
 

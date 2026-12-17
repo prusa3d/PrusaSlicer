@@ -59,8 +59,10 @@ ExtruderIdButton::ExtruderIdButton(
     TransparentLabeledButton(std::to_string(index + 1)),
     m_button_group(button_group),
     m_project_interactor(project_interactor),
-    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this)
+    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this),
+    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
+    on_data_update();
     update_color_from_slots(project_interactor.project_settings_interactor().get_colors(
         project_interactor.selected_project_id(),
         project_interactor.selected_config_container_id()
@@ -93,6 +95,20 @@ void ExtruderIdButton::on_colors_changed(
     update_color_from_slots(colors);
 }
 
+void ExtruderIdButton::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    on_data_update();
+}
+
+void ExtruderIdButton::on_data_update()
+{
+    set_visible(
+        m_project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(
+            m_index
+        )
+    );
+}
+
 void ExtruderIdButton::update_color_from_slots(const std::vector<Domain::ColorRGB>& colors)
 {
     if (m_index < colors.size()) {
@@ -109,6 +125,7 @@ void ExtruderIdButton::update_color_from_slots(const std::vector<Domain::ColorRG
 
 ExtruderIdButtonGroup::
     ExtruderIdButtonGroup(Biz::ProjectInteractor& project_interactor, bool auto_enabled) :
+    m_project_interactor(project_interactor),
     m_auto_enabled(auto_enabled),
     m_button_group(std::make_shared<Yoga::ButtonGroup>())
 {
@@ -138,7 +155,11 @@ ExtruderIdButtonGroup::
 void ExtruderIdButtonGroup::set_selected_extruder(int extruder_id)
 {
     m_selected_extruder_out_of_range =
-        extruder_id > static_cast<int>(m_list_view->list_item_count());
+        extruder_id > static_cast<int>(m_list_view->list_item_count())
+        || (extruder_id > 0
+            && !m_project_interactor.preset_interactor()
+                    .selected_printer_preset()
+                    .is_extruder_enabled(extruder_id - 1));
     if (extruder_id == 0) {
         if (m_auto_enabled) {
             m_auto_button->set_checked(true);

@@ -9,7 +9,7 @@
 #include "Slic3r/Domain/ConfigContainer.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App::ObjectList {
 

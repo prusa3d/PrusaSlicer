@@ -7,7 +7,7 @@
 
 #include "Slic3r/Biz/PrintToolConfigBoxInteractor.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp>
+#include <Slic3r/Biz/I18N.hpp>
 
 using namespace Slic3r::App::Yoga;
 
@@ -41,7 +41,7 @@ PrintToolSubcategoryItem::PrintToolSubcategoryItem(
     );
 
     m_rows_filter_list->set_filter_fn(
-        [this](const Biz::PrintToolItem& item) -> bool
+        [this](const Biz::PrintToolItem& item, size_t) -> bool
         {
             return item.print_item->def().option_group == m_option_group
                 && item.print_item->def().category == m_category;

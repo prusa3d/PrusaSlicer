@@ -351,19 +351,37 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
 
     def = defs.add("bridge_flow_ratio", typeid(double));
     def->location = Print;
-    def->overrides_in = Locations{ Tool, Object, Volume, MacroSlotOverrides };
+    def->overrides_in = Locations{ Tool, Filament, Object, Volume, MacroSlotOverrides };
     def->label = L("Bridge flow ratio");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
     def->order = 3;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("This factor affects the amount of plastic for bridging. "
+                   "Internal bridges use it too when the internal bridge flow ratio is zero. "
                    "You can decrease it slightly to pull the extrudates and prevent sagging, "
                    "although default settings are usually good and you should experiment "
                    "with cooling (use a fan) before tweaking this.");
-    def->min = 0.;
+    def->min = 0.01;
     def->max = 2.;
     def->init_fn = init_with(1.);
+
+    def               = defs.add("internal_bridge_flow_ratio", typeid(double));
+    def->location     = Print;
+    def->overrides_in = Locations{Tool, Filament, Object, Volume, MacroSlotOverrides};
+    def->label        = L("Internal bridge flow ratio");
+    def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
+    def->category     = ConfigItemDef::Category::Print_Infill;
+    def->order        = 4;
+    def->gui_type     = ConfigItemDef::GUIType::textfield;
+    def->tooltip      = L(
+        "This factor affects the amount of plastic for internal bridges, "
+             "which are the first solid layers printed over sparse infill. "
+             "Set to zero to use the bridge flow ratio."
+    );
+    def->min     = 0.;
+    def->max     = 2.;
+    def->init_fn = init_with(0.);
 
     def = defs.add("top_one_perimeter_type", typeid(EnumWrapper));
     def->location = Print;
@@ -867,7 +885,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("This end procedure is inserted at the end of the output file, before the printer end gcode (and "
-                   "before any toolchange from this filament in case of multimaterial printers). "
+                   "before any toolchange from this filament in case of multi-material printers). "
                    "Note that you can use placeholder variables for all PrusaSlicer settings. "
                    "If you have multiple extruders, the gcode is processed in extruder order.");
     def->multiline = true;
@@ -881,7 +899,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Ensure vertical shell thickness");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 7;
+    def->order = 8;
     def->gui_type = ConfigItemDef::GUIType::combobox;
     def->tooltip = L("Add solid infill near sloping surfaces to guarantee the vertical shell thickness "
                    "(top+bottom solid layers).");
@@ -966,7 +984,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("This separate setting will affect the speed of external perimeters (the visible ones). "
                    "If expressed as percentage (for example: 80%) it will be calculated "
-                   "on the perimeters speed setting above. Set to zero for auto.");
+                   "on the perimeters speed setting above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage(Percentage{50.}));
@@ -1187,12 +1205,11 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
     def->label = L("Max volumetric speed");
+    def->order = 0;
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Maximum volumetric speed allowed for this filament. Limits the maximum volumetric "
-                   "speed of a print to the minimum of print and filament volumetric speed. "
-                   "Set to zero for no limit.");
+    def->tooltip = L("Maximum volumetric speed allowed for this filament. Set to zero for no limit.");
     def->units = {L("mm³/s")};
     def->min = 0;
     def->init_fn = init_with(0.);
@@ -1203,7 +1220,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Max non-crossing infill speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
-    def->order = 1;
+    def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Maximum speed allowed for this filament while printing infill without "
                      "any self intersections in a single layer. "
@@ -1218,7 +1235,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Max crossing infill speed");
     def->option_group = ConfigItemDef::OptionGroup::Filament_Overrides_PrintSpeedOverride;
     def->category = ConfigItemDef::Category::Filament_Overrides;
-    def->order = 0;
+    def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Maximum speed allowed for this filament while printing infill with "
                      "self intersections in a single layer. "
@@ -1430,12 +1447,12 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming", typeid(bool));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Enable ramming for multitool setups");
+    def->label = L("Enable ramming for multi-tool setups");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Perform ramming when using multitool printer (i.e. when the 'Single extruder multimaterial' in Printer settings is unchecked). "
+    def->tooltip = L("Perform ramming when using multi-tool printer (i.e. when the 'Single-extruder multi-material' in Printer settings is unchecked). "
                      "When checked, a small amount of filament is rapidly extruded on the wipe tower just before the toolchange. "
                      "This option is only used when the wipe tower is enabled.");
     def->init_fn = init_with(false);
@@ -1443,7 +1460,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming_volume", typeid(double));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Multitool ramming volume");
+    def->label = L("Multi-tool ramming volume");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 1;
@@ -1456,7 +1473,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def = defs.add("filament_multitool_ramming_flow", typeid(double));
     def->location = Filament;
     def->overrides_in = Locations{ MacroSlotOverrides };
-    def->label = L("Multitool ramming flow");
+    def->label = L("Multi-tool ramming flow");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming;
     def->category = ConfigItemDef::Category::Filament_MultiMaterial;
     def->order = 2;
@@ -1657,7 +1674,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Fill angle");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 4;
+    def->order = 5;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Default base angle for infill orientation. Cross-hatching will be applied to this. "
                    "Bridges will be infilled using the best direction PrusaSlicer can detect, so this setting "
@@ -2041,7 +2058,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Fill gaps");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 6;
+    def->order = 7;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Enables filling of gaps between perimeters and between the inner most perimeters and infill.");
     def->init_fn = init_with(true);
@@ -2110,7 +2127,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->tooltip = L("Selects whether labels should be exported at object boundaries and in what format.\n"
                      "OctoPrint = comments to be consumed by OctoPrint CancelObject plugin.\n"
                      "Firmware = firmware specific G-code (it will be chosen based on firmware flavor and it can end up to be empty).\n\n"
-                     "This settings is NOT compatible with Single extruder multi material setup and Wipe into object / Wipe into infill.");
+                     "This settings is NOT compatible with Single-extruder multi-material setup and Wipe into object / Wipe into infill.");
     def->init_fn = init_with(
         LabelObjectsStyle::Disabled,
         {{int(LabelObjectsStyle::Disabled), "disabled", L("Disabled")},
@@ -2368,7 +2385,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_Speed;
     def->order = 3;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Speed for printing the internal fill. Set to zero for auto.");
+    def->tooltip = L("Speed for printing the internal fill.");
     def->units = {L("mm/s")};
     def->aliases = { "print_feed_rate", "infill_feed_rate" };
     def->min = 0;
@@ -2424,7 +2441,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 7;
     def->tooltip = L("Interlocking depth of a segmented region. It will be ignored if "
                        "\"mmu_segmented_region_max_width\" is zero or if \"mmu_segmented_region_interlocking_depth\""
-                       "is bigger then \"mmu_segmented_region_max_width\". Zero disables this feature.");
+                       " is bigger than \"mmu_segmented_region_max_width\". Zero disables this feature.");
     def->units = {L("mm")};
     def->min = 0;
     def->gui_type = ConfigItemDef::GUIType::textfield;
@@ -2438,7 +2455,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_LayersSurfaces;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Enable ironing of the top layers with the hot print head for smooth surface");
+    def->tooltip = L("Enable ironing of the top layers with the hot print head for smooth surface.");
     def->init_fn = init_with(false);
 
     def           = defs.add("interlocking_beam", typeid(bool));
@@ -2606,7 +2623,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Printer_General;
     def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("The firmware supports stealth mode");
+    def->tooltip = L("The firmware supports stealth mode.");
     def->init_fn = init_with(true);
 
     def = defs.add("binary_gcode", typeid(bool));
@@ -2717,6 +2734,30 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
         }
     }
 
+    {
+        using enum ConfigItemDef::OptionGroup;
+        const std::pair<const char*, ConfigItemDef::OptionGroup> label_groups[] = {
+            {"feedrates", Printer_MachineLimits_MaximumFeedrates},
+            {"accelerations", Printer_MachineLimits_MaximumAccelerations},
+            {"jerk", Printer_MachineLimits_JerkLimits},
+            {"junction_deviation", Printer_MachineLimits_JunctionDeviation},
+            {"min_feedrates", Printer_MachineLimits_MinimumFeedrates},
+        };
+        for (const auto& [name, option_group] : label_groups) {
+            def = defs.add(
+                std::string{"_machine_limits_label_"} + name,
+                typeid(std::vector<std::string>)
+            );
+            def->location     = Printer;
+            def->option_group = option_group;
+            def->order        = -1;
+            def->category     = ConfigItemDef::Category::Printer_MachineLimits;
+            def->gui_type     = ConfigItemDef::GUIType::labels;
+            def->gui_only     = true;
+            def->init_fn      = init_with(std::vector<std::string>{L("Normal"), L("Stealth")});
+        }
+    }
+
     // M205 S... [mm/sec]
     def = defs.add("machine_min_extruding_rate", typeid(std::vector<double>));
     def->location = Printer;
@@ -2818,35 +2859,6 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
                    "is 75% of the extrusion width to achieve reasonable inter-layer adhesion. "
                    "If set to 0, layer height is limited to 75% of the nozzle diameter.");
     def->units = {L("mm")};
-    def->min = 0;
-    def->init_fn = init_with(0.);
-
-    def = defs.add("max_print_speed", typeid(double));
-    def->location = Print;
-    def->overrides_in = Locations{ Tool, MacroSlotOverrides };
-    def->label = L("Max print speed");
-    def->option_group = ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed;
-    def->category = ConfigItemDef::Category::Print_Speed;
-    def->order = 0;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("When setting other speed settings to 0 PrusaSlicer will autocalculate the optimal speed "
-                   "in order to keep constant extruder pressure. This experimental setting is used "
-                   "to set the highest print speed you want to allow.");
-    def->units = {L("mm/s")};
-    def->min = 1;
-    def->init_fn = init_with(80.);
-
-    def = defs.add("max_volumetric_speed", typeid(double));
-    def->location = Print;
-    def->overrides_in = Locations{ Tool, MacroSlotOverrides };
-    def->label = L("Max volumetric speed");
-    def->option_group = ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed;
-    def->category = ConfigItemDef::Category::Print_Speed;
-    def->order = 1;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This experimental setting is used to set the maximum volumetric speed your "
-                   "extruder supports.");
-    def->units = {L("mm³/s")};
     def->min = 0;
     def->init_fn = init_with(0.);
 
@@ -2963,7 +2975,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Only retract when crossing perimeters");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 5;
+    def->order = 6;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Disables retraction when the travel path does not exceed the upper layer's perimeters "
                    "(and thus any ooze will be probably invisible).");
@@ -3092,7 +3104,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_Speed;
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("Speed for perimeters (contours, aka vertical shells). Set to zero for auto.");
+    def->tooltip = L("Speed for perimeters (contours, aka vertical shells).");
     def->units = {L("mm/s")};
     def->aliases = { "perimeter_feed_rate" };
     def->min = 0;
@@ -3737,7 +3749,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("This separate setting will affect the speed of perimeters having radius <= 6.5mm "
                    "(usually holes). If expressed as percentage (for example: 80%) it will be calculated "
-                   "on the perimeters speed setting above. Set to zero for auto.");
+                   "on the perimeters speed setting above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage{15.});
@@ -3749,7 +3761,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Solid infill threshold area");
     def->option_group = ConfigItemDef::OptionGroup::Print_Infill_Advanced;
     def->category = ConfigItemDef::Category::Print_Infill;
-    def->order = 6;
+    def->order = 7;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->tooltip = L("Force solid infill for regions having a smaller area than the specified threshold.");
     def->units = {L("mm²")};
@@ -3811,7 +3823,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->gui_type = ConfigItemDef::GUIType::unit_or_percentage;
     def->tooltip = L("Speed for printing solid regions (top/bottom/internal horizontal shells). "
                    "This can be expressed as a percentage (for example: 80%) over the default "
-                   "infill speed above. Set to zero for auto.");
+                   "infill speed above.");
     def->units = {L("mm/s"), L("%")};
     def->aliases = { "solid_infill_feed_rate" };
     def->min = 0;
@@ -3918,18 +3930,22 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->height = 12;
     def->init_fn = init_with("; Filament gcode\n");
 
-    def = defs.add("color_change_gcode", typeid(std::string));
-    def->location = Printer;
-    def->label = L("Color change G-code");
-    def->category = ConfigItemDef::Category::Printer_CustomGCode;
+    def               = defs.add("color_change_gcode", typeid(std::string));
+    def->location     = Printer;
+    def->label        = L("Color change G-code");
+    def->category     = ConfigItemDef::Category::Printer_CustomGCode;
     def->option_group = ConfigItemDef::OptionGroup::Printer_CustomGCode;
-    def->order = 7;
-    def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This G-code will be used as a code for the color change");
-    def->multiline = true;
+    def->order        = 7;
+    def->gui_type     = ConfigItemDef::GUIType::textfield;
+    def->tooltip      = L(
+        "This G-code will be used as a code for the color change. Placeholder variables {color_change_extruder} "
+             "(zero-based index of the extruder) and {color_change_color} (color of the new filament as \"#RRGGBB\") "
+             "can be used. Use {color_to_int(color_change_color)} to get the color as an RGB integer."
+    );
+    def->multiline  = true;
     def->full_width = true;
-    def->height = 12;
-    def->init_fn = init_with("M600");
+    def->height     = 12;
+    def->init_fn    = init_with("M600");
 
     def = defs.add("pause_print_gcode", typeid(std::string));
     def->location = Printer;
@@ -3938,7 +3954,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 8;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->label = L("Pause print G-code");
-    def->tooltip = L("This G-code will be used as a code for the pause print");
+    def->tooltip = L("This G-code will be used as a code for the pause print.");
     def->multiline = true;
     def->full_width = true;
     def->height = 12;
@@ -3951,7 +3967,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->option_group = ConfigItemDef::OptionGroup::Printer_CustomGCode;
     def->order = 9;
     def->gui_type = ConfigItemDef::GUIType::textfield;
-    def->tooltip = L("This G-code will be used as a custom code");
+    def->tooltip = L("This G-code will be used as a custom code.");
     def->multiline = true;
     def->full_width = true;
     def->height = 12;
@@ -3963,7 +3979,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Printer_General;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Single extruder multi material");
+    def->label = L("Single-extruder multi-material");
     def->tooltip = L("The printer multiplexes filaments into a single hot end.");
     def->init_fn = init_with(false);
 
@@ -4250,7 +4266,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::i_enum_open;
     def->tooltip = L("Number of interface layers to insert between the object(s) and support material. "
-                     "Set to -1 to use support_material_interface_layers");
+                     "Set to -1 to use support_material_interface_layers.");
     def->units = {L("layers")};
     def->min = -1;
     def->choices = {
@@ -4583,7 +4599,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Nozzle other layers");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialTemperatures_NozzleTemperature;
     def->category = ConfigItemDef::Category::Filament_MaterialTemperatures;
-    def->order = 2;
+    def->order = 1;
     def->gui_type = ConfigItemDef::GUIType::spinbox;
     def->tooltip = L("Nozzle temperature for layers after the first one. Set this to zero to disable "
                      "temperature control commands in the output G-code.");
@@ -4597,13 +4613,32 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Print;
     def->compatibility_rule = CompatibilityRule::IgnoreOverrides;
     def->overrides_in = Locations{ Tool, Object, MacroSlotOverrides };
-    def->label = L("Thick bridges");
+    def->label = L("Thick external bridges");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
     def->order = 4;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("If enabled, bridges are more reliable, can bridge longer distances, but may look worse. "
+    def->tooltip = L("If enabled, external bridges are printed with round extrusions of the nozzle "
+                     "diameter scaled by the bridge flow ratio. They are more reliable, "
+                     "can bridge longer distances, but may look worse. "
                      "If disabled, bridges look better but are reliable just for shorter bridged distances.");
+    def->init_fn = init_with(true);
+
+    def                     = defs.add("thick_internal_bridges", typeid(bool));
+    def->location           = Print;
+    def->compatibility_rule = CompatibilityRule::IgnoreOverrides;
+    def->overrides_in       = Locations{Tool, Object, MacroSlotOverrides};
+    def->label              = L("Thick internal bridges");
+    def->option_group       = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
+    def->category           = ConfigItemDef::Category::Print_WallsPerimeters;
+    def->order              = 5;
+    def->gui_type           = ConfigItemDef::GUIType::checkbox;
+    def->tooltip            = L(
+        "If enabled, internal bridges (the first solid layers printed over "
+                   "sparse infill) are printed with round extrusions of the nozzle diameter "
+                   "scaled by the flow ratio, which makes them more reliable. "
+                   "If disabled, they are printed with the regular layer height."
+    );
     def->init_fn = init_with(true);
 
     def = defs.add("thin_walls", typeid(bool));
@@ -4612,7 +4647,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Detect thin walls");
     def->option_group = ConfigItemDef::OptionGroup::Print_WallsPerimeters_WallsQuality;
     def->category = ConfigItemDef::Category::Print_WallsPerimeters;
-    def->order = 5;
+    def->order = 6;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("Detect single-width walls (parts where two extrusions don't fit and we need "
                    "to collapse them into a single trace).");
@@ -4663,8 +4698,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->tooltip = L("Speed for printing top solid layers (it only applies to the uppermost "
                    "external layers and not to their internal solid layers). You may want "
                    "to slow down this to get a nicer surface finish. This can be expressed "
-                   "as a percentage (for example: 80%) over the solid infill speed above. "
-                   "Set to zero for auto.");
+                   "as a percentage (for example: 80%) over the solid infill speed above.");
     def->units = {L("mm/s"), L("%")};
     def->min = 0;
     def->init_fn = init_with(FloatOrPercentage{15.});
@@ -4758,7 +4792,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->order = 4;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
     def->tooltip = L("If your firmware requires relative E values, check this, "
-                   "otherwise leave it unchecked. Most firmwares use absolute values.");
+                   "otherwise leave it unchecked. Most firmware uses absolute values.");
     def->init_fn = init_with(false);
 
     def = defs.add("use_volumetric_e", typeid(bool));
@@ -4817,7 +4851,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
     def->order = 0;
     def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->tooltip = L("Multi material printers may need to prime or purge extruders on tool changes. "
+    def->tooltip = L("Multi-material printers may need to prime or purge extruders on tool changes. "
                    "Extrude the excess material into the wipe tower.");
     def->init_fn = init_with(false);
 
@@ -4825,7 +4859,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->location = Project;
     def->category = ConfigItemDef::Category::Hidden;
     def->label = L("Purging volumes - matrix");
-    def->tooltip = L("This matrix describes volumes (in cubic milimetres) required to purge the"
+    def->tooltip = L("This matrix describes volumes (in cubic millimeters) required to purge the"
                      " new filament on the wipe tower for any given pair of tools.");
     def->init_fn = init_with(std::vector
                 {   0., 140., 140., 140., 140.,
@@ -4945,25 +4979,35 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->min     = 0;
     def->init_fn = init_with(0.125);
 
-    def = defs.add("wipe_into_infill", typeid(bool));
-    def->location = Volume;
-    def->category = ConfigItemDef::Category::Volume_WipeOptions;
-    def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Wipe into this object's infill");
-    def->tooltip = L("Purging after toolchange will be done inside this object's infills. "
-                     "This lowers the amount of waste but may result in longer print time "
-                     " due to additional travel moves.");
-    def->init_fn = init_with(false);
+    def               = defs.add("wipe_into_infill", typeid(bool));
+    def->location     = Print;
+    def->overrides_in = Locations{Object, Volume};
+    def->category     = ConfigItemDef::Category::Print_MultiMaterial;
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions;
+    def->order        = 0;
+    def->gui_type     = ConfigItemDef::GUIType::checkbox;
+    def->label        = L("Wipe into infill");
+    def->tooltip      = L(
+        "Purging after a toolchange will be done inside the objects' infill. "
+        "This lowers the amount of waste but may result in longer print time "
+        "due to additional travel moves."
+    );
+    def->init_fn      = init_with(false);
 
-    def = defs.add("wipe_into_objects", typeid(bool));
-    def->location = Object;
-    def->category = ConfigItemDef::Category::Volume_WipeOptions;
-    def->gui_type = ConfigItemDef::GUIType::checkbox;
-    def->label = L("Wipe into this object");
-    def->tooltip = L("Object will be used to purge the nozzle after a toolchange to save material "
-                     "that would otherwise end up in the wipe tower and decrease print time. "
-                     "Colours of the objects will be mixed as a result.");
-    def->init_fn = init_with(false);
+    def               = defs.add("wipe_into_objects", typeid(bool));
+    def->location     = Print;
+    def->overrides_in = Locations{Object};
+    def->category     = ConfigItemDef::Category::Print_MultiMaterial;
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions;
+    def->order        = 1;
+    def->gui_type     = ConfigItemDef::GUIType::checkbox;
+    def->label        = L("Wipe into objects");
+    def->tooltip      = L(
+        "Objects will be used to purge the nozzle after a toolchange to save material "
+        "that would otherwise end up in the wipe tower and to decrease print time. "
+        "Colors of the objects will be mixed as a result."
+    );
+    def->init_fn      = init_with(false);
 
     def = defs.add("wipe_tower_bridging", typeid(double));
     def->location = Print;
@@ -5158,7 +5202,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Idle temperature");
     def->option_group = ConfigItemDef::OptionGroup::Filament_MaterialTemperatures_NozzleTemperature;
     def->category = ConfigItemDef::Category::Filament_MaterialTemperatures;
-    def->order = 1;
+    def->order = 2;
     def->gui_type = ConfigItemDef::GUIType::spinbox;
     def->tooltip = L("Nozzle temperature when the tool is currently not used in multi-tool setups."
                      "This is only used when 'Ooze prevention' is active in Print settings.");

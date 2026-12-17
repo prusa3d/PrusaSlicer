@@ -1,6 +1,6 @@
 #include "Slic3r/Biz/Emboss/TextPresetManager.hpp"
 #include "Slic3r/Biz/CerealUtils.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 #include <Slic3r/App/AppServices.hpp> // singleton for dialog
 #include <fast_float.h>
@@ -92,7 +92,7 @@ void TextPresetManager::save_preset_as() {
     {
         std::string name = dlg_manager.show_input_dialog(
             _u8L("New preset name") + ':',
-            _u8L("Type unique preset name to save current settings"),
+            _u8L("Type unique preset name to save current settings."),
             get_preset().emboss_style.descriptor.name
         );
         if (name.empty())
@@ -126,7 +126,7 @@ void TextPresetManager::rename_preset()
     {
         std::string name = dlg_manager.show_input_dialog(
             _u8L("Rename preset") + ':',
-            _u8L("Type unique preset name to save current settings"),
+            _u8L("Type unique preset name to save current settings."),
             get_preset().emboss_style.descriptor.name
         );
         if (name.empty())

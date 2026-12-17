@@ -1,4 +1,7 @@
+#include <algorithm>
 #include <iostream>
+#include <set>
+#include <vector>
 #include <catch2/catch_test_macros.hpp>
 
 #include "Slic3r/Biz/Preset/PresetCollectionEvaluator.hpp"
@@ -58,7 +61,7 @@ features:
         loader.load_from_string(yaml);
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 1);
         const auto& p = evals.front();
         REQUIRE(p.id == "*common*");
@@ -103,7 +106,7 @@ variants:
         {
             Expr::ValueMap overrides;
             overrides["tool.nozzle_high_flow"] = nozzle_high_flow;
-            auto evals                         = eval.eval_preset({overrides}, false);
+            auto evals                         = eval.eval_preset(overrides, {}, false);
             REQUIRE(evals.size() == 1);
             const auto& p = evals.front();
             REQUIRE(p.id == "*common*");
@@ -141,7 +144,7 @@ variants:
         loader.load_from_string(yaml);
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 2);
 
         for (const auto& [
@@ -197,7 +200,7 @@ features:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 2);
         auto it = std::find_if(evals.begin(), evals.end(), [](const auto& p){ return p.name == "Printer"; });
         REQUIRE(it != evals.end());
@@ -265,7 +268,7 @@ variants:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 4 + 2);
         for (const auto& [name, expected_d, expected_f] : {
             std::make_tuple("PrinterA@A", 1, 1),
@@ -343,7 +346,7 @@ variants:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 2 + 1);
         for (const auto& [name, expected_d] : {
             std::make_tuple("Printer", 1),
@@ -465,7 +468,7 @@ variants:
             {"tool.nozzle_high_flow", true},
         };
 
-        auto evals = eval.eval_preset({values}, false);
+        auto evals = eval.eval_preset(values, {}, false);
         REQUIRE(evals.size() == 3 + 2);
 
         auto it = std::find_if(evals.begin(), evals.end(), [](const auto& p){ return p.name == "Printer"; });
@@ -557,7 +560,7 @@ features:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 2 + 2 + 2 * 2);
         for (const auto& [name, expected_d, expected_f] : {
             std::make_tuple("Printer@A", 1, 1),
@@ -606,7 +609,7 @@ inherits:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         REQUIRE(evals.size() == 2);
         for (const auto& epc : evals) {
             REQUIRE(epc.name == "*common*");
@@ -641,7 +644,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 0);
     }
 
@@ -681,7 +684,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 0);
     }
 
@@ -722,7 +725,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 1);
     }
 
@@ -761,7 +764,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 1);
         REQUIRE(evals[0].name == "*common2*");
     }
@@ -795,7 +798,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 2);
         REQUIRE(evals[0].values.find("x") == evals[0].values.end());
         REQUIRE(evals[1].values.find("x") == evals[1].values.end());
@@ -831,7 +834,7 @@ values:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({{{"a", 2.0}}}, false);
+        auto evals = eval.eval_preset({{"a", 2.0}}, {}, false);
         REQUIRE(evals.size() == 1);
     }
 
@@ -867,7 +870,7 @@ features:
         }
         auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
 
-        auto evals = eval.eval_preset({}, false);
+        auto evals = eval.eval_preset({}, {}, false);
         auto it = std::find_if(evals.begin(), evals.end(), [](const auto& p){ return p.name == "Printer"; });
         const auto& cp = std::get<std::string>(it->values.at("custom_parameters_printer"));
         auto json = nlohmann::json::parse(cp);
@@ -959,7 +962,7 @@ variants:
         for (auto& [input, expected_output] : params) {
             INFO("nozzle_diameter: " << input.nozzle_diameter);
             INFO("nozzle_high_flow: " << input.nozzle_high_flow);
-            auto evals = eval.eval_preset({{{"nozzle_diameter", input.nozzle_diameter}, {"nozzle_high_flow", input.nozzle_high_flow}}}, true);
+            auto evals = eval.eval_preset({{"nozzle_diameter", input.nozzle_diameter}, {"nozzle_high_flow", input.nozzle_high_flow}}, {}, true);
             auto it = std::find_if(evals.begin(), evals.end(), [](const auto& p){ return p.name == "Printer"; });
 
             REQUIRE(it != evals.end());
@@ -977,5 +980,252 @@ variants:
             REQUIRE(it->conditions.size() == expected_output.cond_count);
             REQUIRE(it->negative_conditions.size() == expected_output.neg_cond_count);
         }
+    }
+
+    SECTION("condition gathering in all_matches mode")
+    {
+        // Every variant that matches becomes a preset of its own, so a variant is described by
+        // its own condition only: neither the siblings that matched nor the ones that failed
+        // in front of it say anything about it.
+        const char* yaml = R"(
+kind: printer
+id: 'root'
+match_mode: all_matches
+variants:
+  - condition: a
+    id: 'A'
+    name: 'A'
+  - condition: b
+    id: 'B'
+    name: 'B'
+  - condition: c
+    id: 'C'
+    name: 'C'
+  - id: 'D'
+    name: 'D'
+)";
+
+        IO::PresetLoader loader;
+        loader.load_from_string(yaml);
+        auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
+
+        auto evals = eval.eval_preset({{"a", true}, {"b", false}, {"c", true}}, {}, false);
+        REQUIRE(evals.size() == 3);
+
+        const auto find = [&evals](const std::string& id) {
+            auto it = std::ranges::find_if(evals, [&id](const auto& p) { return p.id == id; });
+            REQUIRE(it != evals.end());
+            return it;
+        };
+
+        const auto a = find("A");
+        REQUIRE(a->conditions.size() == 1);
+        REQUIRE(*a->conditions.front() == "a");
+        REQUIRE(a->negative_conditions.empty());
+
+        const auto c = find("C");
+        REQUIRE(c->conditions.size() == 1);
+        REQUIRE(*c->conditions.front() == "c");
+        REQUIRE(c->negative_conditions.empty());
+
+        const auto d = find("D");
+        REQUIRE(d->conditions.empty());
+        REQUIRE(d->negative_conditions.empty());
+    }
+
+    SECTION("condition gathering in all_matches mode when no variant matches")
+    {
+        const char* yaml = R"(
+kind: printer
+id: 'root'
+match_mode: all_matches
+variants:
+  - condition: a
+    id: 'A'
+    name: 'A'
+  - condition: b
+    id: 'B'
+    name: 'B'
+  - condition: c
+    id: 'C'
+    name: 'C'
+)";
+
+        IO::PresetLoader loader;
+        loader.load_from_string(yaml);
+        auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
+
+        auto evals = eval.eval_preset({{"a", false}, {"b", false}, {"c", false}}, {}, false);
+
+        // The node itself is what is left, and it is there because every variant failed.
+        REQUIRE(evals.size() == 1);
+        const auto& p = evals.front();
+        REQUIRE(p.id == "root");
+        REQUIRE(p.conditions.empty());
+        REQUIRE(p.negative_conditions.size() == 3);
+        REQUIRE(*p.negative_conditions[0] == "a");
+        REQUIRE(*p.negative_conditions[1] == "b");
+        REQUIRE(*p.negative_conditions[2] == "c");
+    }
+
+    SECTION("condition gathering in first match mode keeps the failed siblings")
+    {
+        const char* yaml = R"(
+kind: printer
+id: 'root'
+variants:
+  - condition: a
+    id: 'A'
+    name: 'A'
+  - condition: b
+    id: 'B'
+    name: 'B'
+  - condition: c
+    id: 'C'
+    name: 'C'
+  - id: 'D'
+    name: 'D'
+)";
+
+        IO::PresetLoader loader;
+        loader.load_from_string(yaml);
+        auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
+
+        {
+            // C is reached only because A and B failed.
+            auto evals = eval.eval_preset({{"a", false}, {"b", false}, {"c", true}}, {}, false);
+            REQUIRE(evals.size() == 1);
+            const auto& p = evals.front();
+            REQUIRE(p.id == "C");
+            REQUIRE(p.conditions.size() == 1);
+            REQUIRE(*p.conditions.front() == "c");
+            REQUIRE(p.negative_conditions.size() == 2);
+            REQUIRE(*p.negative_conditions[0] == "a");
+            REQUIRE(*p.negative_conditions[1] == "b");
+        }
+        {
+            auto evals = eval.eval_preset({{"a", false}, {"b", false}, {"c", false}}, {}, false);
+            REQUIRE(evals.size() == 1);
+            const auto& p = evals.front();
+            REQUIRE(p.id == "D");
+            REQUIRE(p.conditions.empty());
+            REQUIRE(p.negative_conditions.size() == 3);
+        }
+    }
+
+    SECTION("conditions over a list of tools")
+    {
+        const char* yaml = R"(
+kind: printer
+id: 'root'
+match_mode: all_matches
+variants:
+  - condition: tool.x == 1
+    id: 'bare_first'
+    name: 'bare_first'
+  - condition: tool.x == 2
+    id: 'bare_second'
+    name: 'bare_second'
+  - condition: any_tool(tool.x == 2)
+    id: 'any_second'
+    name: 'any_second'
+  - condition: any_tool(tool.x == 3)
+    id: 'any_missing'
+    name: 'any_missing'
+  - condition: any_tool(tool.x == 1 and tool.y)
+    id: 'first_with_y'
+    name: 'first_with_y'
+  - condition: any_tool(tool.x == 2 and tool.y)
+    id: 'second_with_y'
+    name: 'second_with_y'
+  - condition: any_tool(tool.x == 1) and any_tool(tool.y)
+    id: 'first_and_some_y'
+    name: 'first_and_some_y'
+  - condition: any_tool(tool.x == 2 and printer.z)
+    id: 'outside_value'
+    name: 'outside_value'
+  - condition: not any_tool(tool.y)
+    id: 'no_y'
+    name: 'no_y'
+  - condition: any_tool(not tool.y)
+    id: 'some_not_y'
+    name: 'some_not_y'
+)";
+
+        IO::PresetLoader loader;
+        loader.load_from_string(yaml);
+        auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
+
+        const std::vector<Expr::ValueMap> tools{
+            {{"tool.x", 1.0}, {"tool.y", false}},
+            {{"tool.x", 2.0}, {"tool.y", true}},
+        };
+        // Outside of any_tool(...), the caller decides what `tool.*` is; here the first tool.
+        Expr::ValueMap values = tools.front();
+        values["printer.z"] = true;
+
+        auto evals = eval.eval_preset(values, {{"tool", tools}}, true);
+
+        std::set<std::string> ids;
+        for (const auto& p : evals)
+            ids.insert(p.id);
+
+        REQUIRE(ids == std::set<std::string>{
+            "bare_first",       // the map passed next to the lists
+            "any_second",       // true thanks to the second element
+            "second_with_y",    // one element fulfils both parts
+            "first_and_some_y", // two calls, each fulfilled by another element
+            "outside_value",    // values from outside stay visible
+            "some_not_y",       // "some tool is not y" is not "no tool is y"
+        });
+
+        // An empty list gives false, whatever the expression.
+        auto evals_no_tools = eval.eval_preset(values, {{"tool", {}}}, true);
+        std::set<std::string> ids_no_tools;
+        for (const auto& p : evals_no_tools)
+            ids_no_tools.insert(p.id);
+        REQUIRE(ids_no_tools == std::set<std::string>{"bare_first", "no_y"});
+    }
+
+    SECTION("a condition that cannot be evaluated drops its root preset only")
+    {
+        const char* yaml = R"(
+kind: printer
+id: 'unknown_list'
+name: 'unknown_list'
+condition: any_wheel(wheel.x == 1)
+---
+kind: printer
+id: 'not_bool'
+name: 'not_bool'
+condition: any_tool(tool.x)
+---
+kind: printer
+id: 'two_arguments'
+name: 'two_arguments'
+condition: any_tool(tool.x == 1, tool.x == 2)
+---
+kind: printer
+id: 'nested_bad_variant'
+name: 'nested_bad_variant'
+variants:
+  - condition: any_tool()
+    values:
+      a: 1
+---
+kind: printer
+id: 'good'
+name: 'good'
+condition: any_tool(tool.x == 1)
+)";
+
+        IO::PresetLoader loader;
+        loader.load_from_string(yaml);
+        auto eval = create_evaluator(loader, PresetKind::FdmPrinter);
+
+        const std::vector<Expr::ValueMap> tools{{{"tool.x", 1.0}}};
+        auto evals = eval.eval_preset({}, {{"tool", tools}}, true);
+        REQUIRE(evals.size() == 1);
+        REQUIRE(evals.front().id == "good");
     }
 }

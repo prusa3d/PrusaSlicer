@@ -63,6 +63,8 @@ private:
 
     Yoga::Text* m_label_preset_name{nullptr};
     Yoga::LayoutButton* m_revert_button{nullptr};
+    Yoga::LayoutButton* m_save_button{nullptr};
+    Yoga::LayoutButton* m_remove_button{nullptr};
 };
 
 } // namespace Slic3r::App

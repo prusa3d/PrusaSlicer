@@ -40,6 +40,12 @@ void HeightRangeControl::render(const Vec2f& pos, const Vec2f& size)
     this->render_item_end(pos, size);
 }
 
+void HeightRangeControl::set_height_ranges(const HeightRangeEntries& height_ranges)
+{
+    LayerHeightProfileControl::set_height_ranges(height_ranges);
+    m_drag_mode = DragMode::None;
+}
+
 HeightRangeControl::ZRange HeightRangeControl::compute_dragged_height_range(
     const float mouse_y,
     const Vec2f& pos,

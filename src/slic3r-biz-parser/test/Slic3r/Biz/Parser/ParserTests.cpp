@@ -103,6 +103,56 @@ TEST_CASE("Placeholder parser scripting", "[PlaceholderParser]") {
     SECTION("math: interpolate_table(13, (0, 0), (20, 20), (30, 20))") { REQUIRE(std::stod(parser.process("{interpolate_table(13, (0, 0), (20, 20), (30, 20))}")) == Approx(13.)); }
     SECTION("math: interpolate_table(25, (0, 0), (20, 20), (30, 20))") { REQUIRE(std::stod(parser.process("{interpolate_table(25, (0, 0), (20, 20), (30, 20))}")) == Approx(20.)); }
 
+    SECTION("math: color_to_int(\"#FF0000\")")
+    {
+        REQUIRE(parser.process("{color_to_int(\"#FF0000\")}") == "16711680");
+    }
+    SECTION("math: color_to_int(\"#ff0000\")")
+    {
+        REQUIRE(parser.process("{color_to_int(\"#ff0000\")}") == "16711680");
+    }
+    SECTION("math: color_to_int(\"#000000\")")
+    {
+        REQUIRE(parser.process("{color_to_int(\"#000000\")}") == "0");
+    }
+    SECTION("math: color_to_int(\"#FFFFFF\")")
+    {
+        REQUIRE(parser.process("{color_to_int(\"#FFFFFF\")}") == "16777215");
+    }
+    SECTION("math: color_to_int(variable)")
+    {
+        parser.set("color_change_color", std::string{"#0000FF"});
+        REQUIRE(parser.process("{color_to_int(color_change_color)}") == "255");
+    }
+    SECTION("math: color_to_int(\"\") throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(\"\")}"));
+    }
+    SECTION("math: color_to_int(\"FF0000\") throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(\"FF0000\")}"));
+    }
+    SECTION("math: color_to_int(\"#FF000\") throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(\"#FF000\")}"));
+    }
+    SECTION("math: color_to_int(\"#FF00GG\") throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(\"#FF00GG\")}"));
+    }
+    SECTION("math: color_to_int(\"#FF0000FF\") throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(\"#FF0000FF\")}"));
+    }
+    SECTION("math: color_to_int(5) throws")
+    {
+        REQUIRE_THROWS(parser.process("{color_to_int(5)}"));
+    }
+    SECTION("math: color_to_int in a skipped block")
+    {
+        REQUIRE(parser.process("{if false}{color_to_int(\"bad\")}{endif}") == "");
+    }
+
     // Test the boolean expression parser.
     auto boolean_expression = [&parser](const std::string& templ) { return parser.evaluate_boolean_expression(templ, parser.config()); };
 

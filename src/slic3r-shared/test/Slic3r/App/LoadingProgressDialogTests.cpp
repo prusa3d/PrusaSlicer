@@ -8,7 +8,7 @@
 #include "Slic3r/Biz/Platform/TimerQueue.hpp"
 #include "Slic3r/TestUtils/DispatchUtils.hpp"
 
-#include "Yoga/ImGuiFixture.hpp"
+#include <Slic3r/App/Yoga/TestUtils/ImGuiFixture.hpp>
 
 #include <atomic>
 #include <chrono>

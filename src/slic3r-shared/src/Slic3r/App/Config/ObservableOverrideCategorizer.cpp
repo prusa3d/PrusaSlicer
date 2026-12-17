@@ -34,7 +34,7 @@ void ObservableOverrideCategorizer::set_ignored_categories(
 ObservableOverrideCategorizer::ObservableOverrideCategorizer()
 {
     set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         {
             if (std::ranges::find(m_def_categories, item.config_item->def().category)
                 != m_def_categories.end())

@@ -25,6 +25,14 @@ struct RuntimePresets
     using HwConfigPrinterKey = std::tuple<std::string, std::string>;
     using HwConfingPrinterPrintKey = std::tuple<std::string, std::string, std::string>;
 
+    /**
+     * @brief Vendor bundles by id
+     */
+    Domain::Preset::VendorBundles vendor_bundles;
+
+    /**
+     * @brief Printer Hw Configs by id
+     */
     Domain::Preset::PrinterConfigs printer_configs;
 
     /**

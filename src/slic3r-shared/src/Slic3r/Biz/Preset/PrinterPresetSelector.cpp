@@ -1,7 +1,7 @@
 #include "Slic3r/Biz/Preset/PrinterPresetSelector.hpp"
 
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 
 #include "Slic3r/Log.hpp"

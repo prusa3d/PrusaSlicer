@@ -5,7 +5,7 @@
 #include <Slic3r/App/libvgcode/FdmViewer.hpp>
 #include <Slic3r/App/libvgcode/ColorRange.hpp>
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include <Slic3r/Biz/libpgcode/Utils.hpp>
 
 #include "Slic3r/LegacyFormat.hpp"

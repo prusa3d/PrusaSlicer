@@ -1,14 +1,14 @@
-#version 100
+#version 300 es
 
 uniform mat4 projection_view_model_matrix;
 uniform mat3 view_normal_matrix;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
-attribute vec2 v_tex_coord;
+in vec3 v_position;
+in vec3 v_normal;
+in vec2 v_tex_coord;
 
-varying vec3 eye_normal;
-varying vec2 tex_coord;
+out vec3 eye_normal;
+out vec2 tex_coord;
 
 void main()
 {

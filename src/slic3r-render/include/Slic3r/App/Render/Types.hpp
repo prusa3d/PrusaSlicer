@@ -33,17 +33,19 @@ enum class FramebufferTarget {
 };
 
 enum class TextureTarget {
-    Texture1D,
     Texture2D,
     Texture3D,
-    Texture1DArray,
     Texture2DArray,
-    TextureRectangle, 
     TextureCubeMap,
+#if !SLIC3R_OPENGL_ES
+    Texture1D,
+    Texture1DArray,
+    TextureRectangle,
     TextureCubeMapArray,
     TextureBuffer,
     Texture2DMultisample,
-    Texture2DMultisampleArray
+    Texture2DMultisampleArray,
+#endif
 };
 
 enum class BufferUsage {
@@ -78,18 +80,20 @@ enum class TextureMagFilter
 enum class TextureWrap
 {
     ClampToEdge,
-    ClampToBorder,
     Repeat,
     MirroredRepeat,
+#if !SLIC3R_OPENGL_ES
+    ClampToBorder,
     MirrorClampToEdge,
+#endif
 };
 
 struct Rect
 {
-    int x;
-    int y;
-    int width;
-    int height;
+    int x{0};
+    int y{0};
+    int width{0};
+    int height{0};
 
     static Rect from(int x, int y, const ScreenInfo& screen);
 };
@@ -152,6 +156,9 @@ enum class ShaderType
 {
     Vertex,
     Fragment,
+
+    // The following shader types are not supported in OpenGL ES 3.0. We keep them
+    // in the enum for simplicity, but they are flagged as invalid in Shader_gl.cpp.
     Geometry,
     TessEvaluation,
     TessControl,

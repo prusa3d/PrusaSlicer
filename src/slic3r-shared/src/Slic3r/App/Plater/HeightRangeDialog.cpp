@@ -14,7 +14,7 @@
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/Biz/Expr/Eval.hpp"
 #include "Slic3r/Biz/Expr/Parser.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
 #include "Slic3r/Domain/Config.hpp"
 
@@ -22,6 +22,7 @@
 #include <imgui/imgui.h>
 #include <map>
 #include <ranges>
+#include <utility>
 
 using namespace Slic3r;
 using namespace Slic3r::App::Yoga;
@@ -441,10 +442,12 @@ void HeightRangeDialog::init_layer_height_profile_control()
     m_layer_height_profile_control->callbacks().height_range_drag_ended =
         [this](const size_t range_index, const double final_min_z, const double final_max_z)
     {
-        if (m_dragged_height_range.has_value()) {
+        // The callback can replace the height ranges, which resets the dragged range.
+        const std::optional<LayerHeightRange> dragged_height_range =
+            std::exchange(m_dragged_height_range, std::nullopt);
+        if (dragged_height_range.has_value()) {
             m_callbacks
-                .height_range_drag_ended(m_dragged_height_range.value(), final_min_z, final_max_z);
-            m_dragged_height_range.reset();
+                .height_range_drag_ended(dragged_height_range.value(), final_min_z, final_max_z);
         }
     };
 
@@ -516,6 +519,7 @@ void HeightRangeDialog::update_height_ranges(
     const Domain::LayerConfigRanges& layer_config_ranges
 )
 {
+    m_dragged_height_range.reset();
     m_layer_height_profile_control->set_height_ranges(height_range_entries);
 
     for (HeightRangeRow* item : m_height_range_rows) {

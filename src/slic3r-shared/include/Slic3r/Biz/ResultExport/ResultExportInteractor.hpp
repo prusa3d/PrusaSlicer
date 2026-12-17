@@ -2,6 +2,7 @@
 
 #include "Slic3r/Biz/Platform/IMainThreadDispatcher.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobManager.hpp"
+#include "Slic3r/Biz/ResultExport/IResultExportListener.hpp"
 #include "Slic3r/Biz/ResultExport/ResultExportDataFinalizer.hpp"
 
 #include <boost/filesystem.hpp>
@@ -11,7 +12,9 @@ namespace Slic3r::Biz::ResultExport {
 
 class PrintHostJobManager;
 
-class ResultExportInteractor : public IResultExportBinarizeListener
+class ResultExportInteractor :
+    public IResultExportBinarizeListener,
+    public WithListeners<IResultExportListener>
 {
 public:
     ResultExportInteractor(Platform::IMainThreadDispatcher& dispatcher);
@@ -26,7 +29,10 @@ public:
     void perform(PhysicalPrinter::PhysicalPrinterConfig config, PrintHost::PrintHostJobData data);
 
     void on_result_export_binarize_success(PhysicalPrinter::PhysicalPrinterConfig config, PrintHost::PrintHostJobData data) override;
-    void on_result_export_binarize_fail(const std::string& msg) override;
+    void on_result_export_binarize_fail(
+        const boost::filesystem::path& destination_path,
+        const std::string& msg
+    ) override;
 
 private:
     PrintHost::PrintHostJobManager m_print_host_job_manager;

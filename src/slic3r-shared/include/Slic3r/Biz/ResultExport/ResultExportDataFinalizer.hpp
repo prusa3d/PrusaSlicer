@@ -25,7 +25,7 @@ private:
     Platform::IMainThreadDispatcher &m_dispatcher;
 
     void dispatch_success(PhysicalPrinter::PhysicalPrinterConfig config, PrintHost::PrintHostJobData data);
-    void dispatch_fail(const std::string& message);
+    void dispatch_fail(const boost::filesystem::path& destination_path, const std::string& message);
 };
 
 }

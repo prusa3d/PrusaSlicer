@@ -85,7 +85,10 @@ ServiceConfig::ServiceConfig() :
     m_media_url("https://media.printables.com"),
     m_preset_repo_url("https://preset-repo-api.prusa3d.com"),
     m_printables_url("https://www.printables.com"),
-    m_plugin_marketplace_url("https://plugin-marketplace.prusa3d.com/?webview=1")
+    m_plugin_marketplace_url("https://plugin-marketplace.prusa3d.com/?webview=1"),
+    m_app_version_url("https://slicer-assets.prusa3d.com/app/prusaslicer-releases.json"),
+    m_app_download_page_url("https://www.prusa3d.com/slicerweb"),
+    m_app_releases_page_url("https://github.com/prusa3d/PrusaSlicer/releases")
 {
 #ifdef SLIC3R_REPO_URL
     m_preset_repo_url = SLIC3R_REPO_URL;
@@ -113,6 +116,7 @@ ServiceConfig::ServiceConfig() :
     update_url_from_env(m_preset_repo_url, "PRUSA_PRESET_REPO_URL", all_domains);
     update_url_from_env(m_printables_url, "PRUSA_PRINTABLES_URL", all_domains);
     update_url_from_env(m_plugin_marketplace_url, "PRUSA_PLUGIN_MARKETPLACE_URL", all_domains);
+    update_url_from_env(m_app_version_url, "PRUSA_APP_VERSION_URL", all_domains);
 
     update_from_env(m_account_client_id, "PRUSA_ACCOUNT_CLIENT_ID", false);
 

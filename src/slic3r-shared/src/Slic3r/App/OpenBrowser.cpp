@@ -6,7 +6,7 @@
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/Localization.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <fmt/format.h>
 
@@ -87,7 +87,7 @@ void open_browser(OpenBrowserParams params)
         append_query_param(params.url, "lng=" + current_language_code_safe());
     }
 
-    AppConfig& app_config          = AppServices::instance().app_config();
+    AppConfigInteractor& app_config          = AppServices::instance().app_config_interactor();
     IDialogManager& dialog_manager = AppServices::instance().dialog_manager();
     HyperlinkPolicy policy         = params.skip_confirmation ?
         HyperlinkPolicy::AlwaysOpen :
@@ -106,12 +106,9 @@ void open_browser(OpenBrowserParams params)
         auto state = std::make_shared<AskState>();
         auto persist_policy = [](bool launch)
         {
-            AppConfig& app_config     = AppServices::instance().app_config();
-            Domain::EnumWrapper value = app_config.get<Domain::EnumWrapper>("open_hyperlink_policy");
-            value.set(launch ? HyperlinkPolicy::AlwaysOpen : HyperlinkPolicy::NeverOpen);
-            AppServices::instance().app_config_interactor().set_item_value(
+            AppServices::instance().app_config_interactor().set(
                 "open_hyperlink_policy",
-                Domain::ConfigValue(value)
+                launch ? HyperlinkPolicy::AlwaysOpen : HyperlinkPolicy::NeverOpen
             );
         };
         dialog_manager.show_rich_yesno_dialog(
@@ -152,7 +149,7 @@ void open_browser(OpenBrowserParams params)
 
 bool hyperlinks_allowed()
 {
-    return AppServices::instance().app_config().get<HyperlinkPolicy>("open_hyperlink_policy") !=
+    return AppServices::instance().app_config_interactor().get<HyperlinkPolicy>("open_hyperlink_policy") !=
         HyperlinkPolicy::NeverOpen;
 }
 

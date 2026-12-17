@@ -83,7 +83,7 @@ public:
 
 protected:
     virtual void update_view_full_range() = 0;
-    float encoded_color(const Domain::ColorRGB& color);
+    float encoded_color(const Domain::ColorRGB& color) const;
 
 protected:
     //

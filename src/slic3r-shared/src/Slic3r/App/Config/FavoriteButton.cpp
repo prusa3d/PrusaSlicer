@@ -1,13 +1,14 @@
 #include "Slic3r/App/Config/FavoriteButton.hpp"
 #include "Slic3r/App/Yoga/Item.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App {
 
 FavoriteButton::FavoriteButton() : LayoutButton(std::string(), Render::Icon::Star)
 {
     set_object_name("FavoriteButton");
+    set_tab_stop(false);
     set_min_width(16);
     set_min_height(16);
     set_content_padding(0.f);

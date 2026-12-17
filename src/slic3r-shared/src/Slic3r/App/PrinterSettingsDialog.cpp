@@ -3,7 +3,7 @@
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Icon.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
@@ -20,7 +20,6 @@
 #include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 #include "Slic3r/App/PhysicalPrinterForm.hpp"
-#include "Slic3r/App/WarningPanel.hpp"
 #include "Slic3r/App/PrinterSearchFunction.hpp"
 
 #include <algorithm>
@@ -42,7 +41,6 @@ PrinterSettingsDialog::PrinterSettingsDialog(
     Navigator& navigator
 ) :
     Dialog({"Printers"}, "PrinterSettingsDialog"),
-    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this),
     m_selected_project_changed_listener_scope(project_interactor, *this),
     m_project_interactor(project_interactor),
     m_navigator(navigator),
@@ -79,24 +77,6 @@ PrinterSettingsDialog::PrinterSettingsDialog(
     m_stack_layout->set_current_index(0);
 }
 
-void PrinterSettingsDialog::on_config_container_selection_changed(
-    SelectionId project_id,
-    SelectionId config_container_id
-)
-{
-    this->update_warning();
-}
-
-void PrinterSettingsDialog::on_preset_bundles_reloaded()
-{
-    update_warning();
-}
-
-void PrinterSettingsDialog::update_warning()
-{
-    m_warning->set_visible(m_project_interactor.preset_interactor().has_invalid_hw_config());
-}
-
 void PrinterSettingsDialog::on_selected_project_changed_final(size_t index)
 {
     if (index == Domain::INVALID_ID) {
@@ -112,13 +92,12 @@ void PrinterSettingsDialog::select_page_settings(
     const PhysicalPrinter::PhysicalPrinterConfig& printer
 )
 {
-    // Runtime printers are not configurable
-    if (printer.is_runtime) {
+    // Runtime printers and Connect printers of an unknown model are not configurable
+    if (printer.is_runtime || PhysicalPrinter::has_unresolved_model(printer)) {
         return;
     }
     m_physical_printer_form->set_printer_config(printer);
     update_settings_data(printer);
-    update_warning();
     m_stack_layout->set_current_index(1);
 }
 
@@ -134,11 +113,11 @@ void PrinterSettingsDialog::create_page_list()
     m_page_list->set_padding(Paddings{Padding, 10_fpx, Padding, Padding});
 
     m_printer_filter_type = static_cast<PrinterFilter>(
-        AppServices::instance().app_config().get<int>("last_printer_settings_dialog_filter")
+        AppServices::instance().app_config_interactor().get<int>("last_printer_settings_dialog_filter")
     );
 
     std::vector<std::string> filter_btn_names{_u8L("All"), _u8L("Local")};
-    if (AppServices::instance().app_config().is_account_service_enabled()) {
+    if (AppServices::instance().app_config_interactor().is_account_service_enabled()) {
         filter_btn_names.push_back(_u8L("Connect"));
     } else if (m_printer_filter_type == PrinterFilter::Connect) {
         m_printer_filter_type = PrinterFilter::All;
@@ -163,15 +142,15 @@ void PrinterSettingsDialog::create_page_list()
         const auto it = std::ranges::find(m_printer_filter_buttons, current_checked);
         m_printer_filter_type =
             static_cast<PrinterFilter>(std::distance(m_printer_filter_buttons.begin(), it));
-        AppServices::instance().app_config_interactor().set_item_value(
+        AppServices::instance().app_config_interactor().set(
             "last_printer_settings_dialog_filter",
-            Domain::ConfigValue{static_cast<int>(m_printer_filter_type)}
+            static_cast<int>(m_printer_filter_type)
         );
         m_printer_filter->invalidate();
     };
 
     m_printer_filter->set_filter_fn(
-        [this](const PhysicalPrinter::PhysicalPrinterConfig& printer) -> bool
+        [this](const PhysicalPrinter::PhysicalPrinterConfig& printer, size_t) -> bool
         {
             const bool is_connect = PhysicalPrinter::is_connect_printer(printer);
             switch (m_printer_filter_type) {
@@ -322,19 +301,11 @@ void PrinterSettingsDialog::create_page_settings()
             close_action();
         }
     };
-
-    m_warning = m_page_settings->emplace_back<WarningPanel>();
-    m_warning->set_flex_shrink(0);
-    m_warning->set_warning(
-        Biz::_u8L("Invalid combination"),
-        Biz::_u8L("Selected nozzles cannot be used together on any layer height.")
-    );
 }
 
 void PrinterSettingsDialog::on_about_to_show()
 {
     m_stack_layout->set_current_index(0);
-    update_warning();
 }
 
 void PrinterSettingsDialog::update_settings_data(

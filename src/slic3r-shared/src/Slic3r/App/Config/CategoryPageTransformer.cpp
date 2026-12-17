@@ -1,7 +1,7 @@
 #include "Slic3r/App/Config/CategoryPageTransformer.hpp"
 #include "Slic3r/App/Config/CategoryUtils.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App {
 

@@ -9,13 +9,14 @@
 // file open dialog
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp> // last open project directory
+#include <Slic3r/App/AppConfigInteractor.hpp>
 #include <Slic3r/App/IDialogManager.hpp>
 #include <Slic3r/App/Wildcards.hpp>
 
 #include <Slic3r/Assert.hpp>
 #include <Slic3r/Domain/Point.hpp>
 #include <Slic3r/Domain/ModelObject.hpp> // add volume into object
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include <Slic3r/Biz/Emboss/EmbossJob.hpp> // embossing jobs
 #include <Slic3r/Biz/Emboss/SvgShapeProvider.hpp>
 #include <Slic3r/Biz/Emboss/NSVGUtils.hpp>
@@ -23,6 +24,7 @@
 #include <Slic3r/Biz/Algorithms/ExPolygonsWithId.hpp>
 #include <Slic3r/Biz/Algorithms/Point.hpp>
 #include "Slic3r/Biz/IMessageDialogProvider.hpp"
+#include "Slic3r/Biz/Utils/LocalPath.hpp"
 
 #include <boost/nowide/fstream.hpp> // Save SVG file
 #include <fmt/format.h>
@@ -273,10 +275,10 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
         ProjectContext& proj_ctx   = m_proj_ctxs->selected();
         Domain::EmbossShape& shape = proj_ctx.shape;
         shape.svg_file->path       = file_path;
-        shape.svg_file->file_data  = {}; // force to reload file data
         const Scale& scale         = proj_ctx.volume_scale;
+        // The path was chosen by the user (file dialog or reload button), read it here (PD-31239).
         Biz::Emboss::ReadShapeResult res =
-            Biz::Emboss::read_shape_from_file(shape, scale.width, scale.height);
+            Biz::Emboss::read_shape_from_disk(shape, scale.width, scale.height);
         if (res != Biz::Emboss::ReadShapeResult::success) {
             // revert changes of shape from volume
             shape = *get_selected_volume(m_project_interactor).emboss_shape; // copy back
@@ -294,7 +296,7 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
     {
         ProjectContext& proj_ctx     = m_proj_ctxs->selected();
         const std::string& file_path = proj_ctx.shape.svg_file->path;
-        if (file_path.empty())
+        if (file_path.empty() || !Biz::Utils::is_local_path(file_path))
             return; // button should be disabled
         set_svg_filepath(file_path);
     };
@@ -315,7 +317,7 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
             _u8L("Change '.svg' file"),
             m_project_interactor.project_dir(
                 m_project_interactor.selected_project_id(),
-                AppServices::instance().app_config().get<std::string>("last_used_directory")
+                AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
             ),
             "",
             Wildcards::generate_wildcards(Wildcards::TypeFlag::Svg),
@@ -366,7 +368,7 @@ GizmoWindowPtr SvgGizmo::release_ui_window()
             _u8L("Save as '.svg' file"),
             m_project_interactor.project_dir(
                 m_project_interactor.selected_project_id(),
-                AppServices::instance().app_config().get<std::string>("last_used_directory")
+                AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
             ),
             "",
             Wildcards::generate_wildcards(Wildcards::TypeFlag::Svg),
@@ -489,6 +491,10 @@ get_selected_svg_volume(const Domain::Project& project, const Domain::ElementRef
 
     if (volume_ptr->text_configuration.has_value())
         return nullptr; // selected volume is text
+
+    if (!volume_ptr->emboss_shape->svg_file.has_value() ||
+        volume_ptr->emboss_shape->svg_file->file_data == nullptr)
+        return nullptr; // nothing to edit, e.g. the SVG was missing in the loaded project (PD-31239)
 
     return volume_ptr;
 }
@@ -618,7 +624,11 @@ void update_svg_dialog(
     dialog.set_warning(proj_ctx.warning_tooltip);
     const Domain::EmbossShape& shape = proj_ctx.shape;
     dialog.set_shape(shape);
-    dialog.set_enable_reload_from_disk(!shape.svg_file->path.empty());
+    // The path may come from a project file: it is only read on explicit user request and never when its access
+    // may connect to a remote server (PD-31239).
+    dialog.set_enable_reload_from_disk(
+        !shape.svg_file->path.empty() && Biz::Utils::is_local_path(shape.svg_file->path)
+    );
 
     // Update dialog data
     const Domain::EmbossProjection& projection = shape.projection;
@@ -822,7 +832,7 @@ std::string create_shape_warnings(const Domain::EmbossShape& shape, float min_sc
         size_t index = 0;
         add_warning(
             index,
-            _u8L("Final shape constains selfintersection or multiple points with same coordinate.")
+            _u8L("Final shape contains self-intersection or multiple points with the same coordinates.")
         );
     }
 

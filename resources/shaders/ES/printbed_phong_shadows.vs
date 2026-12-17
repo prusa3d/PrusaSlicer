@@ -1,18 +1,18 @@
-#version 100
+#version 300 es
 
 uniform mat4 view_model_matrix;
 uniform mat4 projection_matrix;
 uniform mat3 view_normal_matrix;
 uniform mat4 light_matrix;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
-attribute vec2 v_tex_coord;
+in vec3 v_position;
+in vec3 v_normal;
+in vec2 v_tex_coord;
 
-varying vec3 eye_position;
-varying vec3 eye_normal;
-varying vec4 light_position;
-varying vec2 tex_coord;
+out vec3 eye_position;
+out vec3 eye_normal;
+out vec4 light_position;
+out vec2 tex_coord;
 
 void main()
 {

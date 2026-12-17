@@ -1,13 +1,14 @@
 #include "Slic3r/App/PrinterAdvancedSettingsDialog.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/PrinterSettingsDialog.hpp"
+#include "Slic3r/App/UserPresetRemoval.hpp"
 #include <Slic3r/App/AppServices.hpp>
 #include "Slic3r/App/IDialogManager.hpp"
 
@@ -42,8 +43,9 @@ PrinterAdvancedSettingsDialog::PrinterAdvancedSettingsDialog(
         )
     );
 
-    m_dirty_categorizer->set_filter_fn([](const Biz::ConfigItemContext& data)
-                                       { return data.is_dirty(); });
+    m_dirty_categorizer->set_filter_fn(
+        [](const Biz::ConfigItemContext& data, size_t) { return data.is_dirty(); }
+    );
     m_dirty_categorizer->set_group_by_fn(
         [](const Biz::ConfigItemContext& data,
            std::unordered_set<Domain::ConfigItemDef::Category>& seen_keys) -> bool
@@ -108,13 +110,26 @@ PrinterAdvancedSettingsDialog::PrinterAdvancedSettingsDialog(
             Domain::Preset::PresetKind::FdmPrinter
         );
     };
-    add_footer_button(_u8L("Save preset"))->callbacks().action = [&]
+    m_save_button               = add_footer_button(_u8L("Save preset"));
+    m_save_button->set_enabled(m_project_interactor->preset_interactor().can_save_user_preset());
+    m_save_button->callbacks().action = [&]
     {
         m_project_interactor->preset_interactor().save_user_preset(
             Domain::Preset::PresetKind::FdmPrinter,
             0
         );
     };
+    m_remove_button = add_footer_button(_u8L("Remove preset"));
+    m_remove_button->callbacks().action = [this]
+    {
+        remove_user_preset_with_confirmation(
+            m_navigator,
+            m_project_interactor->preset_interactor(),
+            Domain::Preset::PresetKind::FdmPrinter,
+            0
+        );
+    };
+    m_remove_button->set_visible(false);
 }
 
 void PrinterAdvancedSettingsDialog::on_list_selection_changed(Domain::SelectionId new_selection)
@@ -126,7 +141,7 @@ void PrinterAdvancedSettingsDialog::on_list_selection_changed(Domain::SelectionI
     const Biz::Preset::PresetItem& preset_item =
         m_project_interactor->preset_interactor().printer_presets().items().at(new_selection);
 
-    m_label_preset_name->set_text(preset_item.ui_hw_config_name());
+    m_label_preset_name->set_text(preset_item.name);
 
     update_ui_state();
 }
@@ -157,6 +172,11 @@ void PrinterAdvancedSettingsDialog::update_ui_state(const Domain::ConfigItem* ch
     m_revert_button->set_visible(
         m_project_interactor->preset_interactor().printer_cbi().config_box_list().lock()->is_dirty()
     );
+    m_save_button->set_enabled(m_project_interactor->preset_interactor().can_save_user_preset());
+    m_remove_button->set_visible(m_project_interactor->preset_interactor().is_user_preset_selected(
+        Domain::Preset::PresetKind::FdmPrinter,
+        0
+    ));
 
     auto& category_page_transformer = m_config_tabs.front()->category_page_transformer;
     Domain::PrinterTechnology pt =

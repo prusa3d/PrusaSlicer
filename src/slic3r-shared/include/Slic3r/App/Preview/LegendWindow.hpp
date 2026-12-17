@@ -22,6 +22,7 @@ private:
     void update_show_time_estimate(const libvgcode::FdmViewer& viewer);
 
 private:
+    libvgcode::FdmViewer* m_viewer{ nullptr };
     Legend* m_legend{ nullptr };
     Yoga::ComboBox* m_type_selector{ nullptr };
     // Maps a combo box index to the ViewType it represents; the combo omits LayerTime* entries

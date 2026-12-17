@@ -185,10 +185,11 @@ void Control::set_higher_pos(const int higher_pos)
 
 void Control::set_selection_span(const int lower_pos, const int higher_pos)
 {
-    m_lower_pos = std::max(lower_pos, m_min_pos);
+    m_lower_pos  = std::max(lower_pos, m_min_pos);
     m_higher_pos = std::max(std::min(higher_pos, m_max_pos), m_lower_pos);
-    if (m_lower_pos < m_higher_pos)
-        m_combine_thumbs = false;
+    if (m_lower_pos < m_higher_pos) {
+        this->set_combine_thumbs(false);
+    }
 }
 
 void Control::set_max_pos(const int max_pos)
@@ -247,9 +248,21 @@ void Control::correct_higher_pos()
         m_lower_pos = m_higher_pos;
 }
 
+void Control::set_combine_thumbs(const bool combine)
+{
+    if (m_combine_thumbs == combine) {
+        return;
+    }
+
+    m_combine_thumbs = combine;
+    if (m_callbacks.combine_thumbs_changed) {
+        m_callbacks.combine_thumbs_changed(m_combine_thumbs);
+    }
+}
+
 void Control::combine_thumbs(bool combine)
 {
-    m_combine_thumbs = combine;
+    this->set_combine_thumbs(combine);
     if (combine) {
         m_selection = SelectedSlider::Higher;
         correct_higher_pos();

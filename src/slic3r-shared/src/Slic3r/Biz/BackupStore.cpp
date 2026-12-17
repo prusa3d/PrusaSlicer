@@ -8,13 +8,15 @@
 #include "Slic3r/Log.hpp"
 #include "Slic3r/Directories.hpp"
 
+#include <ctime>
+#include <functional>
 #include <random>
 
 namespace Slic3r::Biz {
 
 namespace {
 /**
- * @warning these generated ids are not guarenteed to be unique between several Slicers
+ * @warning these generated ids are not guaranteed to be unique between several Slicers
  */
 [[nodiscard]] std::string generate_id(std::size_t length = 6)
 {
@@ -36,106 +38,128 @@ namespace {
         return uid;
     }
 }
-} // namespace
 
 constexpr const char* JOB_NAME = "BackupJob";
+
+void for_each_file(const boost::filesystem::path& directory, const std::function<void(const boost::filesystem::path&)>& fn)
+{
+    boost::system::error_code ec;
+    for (boost::filesystem::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+        boost::system::error_code status_ec;
+        if (boost::filesystem::is_regular_file(it->path(), status_ec)) {
+            fn(it->path());
+        }
+    }
+    if (ec) {
+        SPDLOG_WARN("Cannot list backup directory {}: {}", directory.string(), ec.message());
+    }
+}
+
+void remove_file(const boost::filesystem::path& path)
+{
+    boost::system::error_code ec;
+    if (!boost::filesystem::remove(path, ec)) {
+        SPDLOG_WARN("Could not remove backup {}: {}", path.string(), ec ? ec.message() : "not found");
+    }
+}
 
 struct BackupProjectsJobData
 {
     std::string slic3r_id;
-    std::unordered_set<std::string> running_slic3r_uuids;
     boost::filesystem::path dest_directory;
     std::vector<std::pair<std::string, Domain::Project>> projects;
     std::vector<std::string> unsaved_project_prefixes;
 };
 
-BackupProjectsJobData
+struct WrittenBackup
+{
+    std::string project_uuid;
+    std::string filename;
+};
+
+struct BackupProjectsJobResult
+{
+    std::vector<std::string> failed_project_uuids;
+    std::string error;
+};
+
+BackupProjectsJobResult
 perform_job(Biz::JThread::StopToken stop_token, BackupProjectsJobData&& job_data)
 {
-    if (!boost::filesystem::is_directory(job_data.dest_directory)) {
-        SPDLOG_WARN(
-            "Cannot backup, directory {} does not exists",
-            job_data.dest_directory.string()
-        );
-        return std::move(job_data);
+    BackupProjectsJobResult result;
+    const auto fail = [&](const std::string& project_uuid, const std::string& error)
+    {
+        SPDLOG_WARN("Backup of project {} failed: {}", project_uuid, error);
+        result.failed_project_uuids.push_back(project_uuid);
+        result.error = error;
+    };
+
+    boost::system::error_code ec;
+    boost::filesystem::create_directories(job_data.dest_directory, ec);
+    if (ec) {
+        for (const auto& [project_uuid, project] : job_data.projects) {
+            fail(project_uuid, ec.message());
+        }
+        return result;
     }
 
-    std::list<std::string> filenames;
+    std::vector<WrittenBackup> written;
 
-    for (const std::pair<std::string, Domain::Project>& project : std::as_const(job_data.projects))
-    {
+    for (const auto& [project_uuid, project] : job_data.projects) {
         if (stop_token.stop_requested()) {
-            break;
+            return result;
         }
 
-        std::string project_filename = job_data.slic3r_id
+        std::string filename = job_data.slic3r_id
             + "_"
-            + project.first
+            + project_uuid
             + "_"
-            + (project.second.file_name().empty() ? "unnamed_project" : project.second.file_name());
+            + (project.file_name().empty() ? "unnamed_project" : project.file_name());
 
-        if (!project_filename.ends_with(".3mf")) {
-            project_filename += ".3mf";
+        if (!filename.ends_with(".3mf")) {
+            filename += ".3mf";
         }
 
-        filenames.emplace_back(project_filename);
-
-        project_filename += ".part";
-
-        store_3mf(
-            boost::filesystem::path(job_data.dest_directory / project_filename).string(),
-            project.second,
-            {}
-        );
+        try {
+            store_3mf((job_data.dest_directory / (filename + ".part")).string(), project, {});
+            written.emplace_back(project_uuid, std::move(filename));
+        } catch (const std::exception& e) {
+            fail(project_uuid, e.what());
+        }
     }
 
-    // remove all saved files handled by this project
-    for (boost::filesystem::directory_iterator file_it(job_data.dest_directory), end;
-         file_it != end;
-         ++file_it)
+    // remove our backups of projects which are no longer unsaved
+    for_each_file(job_data.dest_directory, [&](const boost::filesystem::path& path)
     {
-        if (!boost::filesystem::is_regular_file(file_it->path())) {
-            continue;
-        }
-
-        const std::string filename = file_it->path().filename().string();
+        const std::string filename = path.filename().string();
         if (!filename.starts_with(job_data.slic3r_id) || filename.ends_with(".part")) {
-            // ignore not our project and part files for now
-            continue;
+            return;
         }
 
-        // Is project unsaved?
-        auto it = std::ranges::find_if(
+        const bool unsaved = std::ranges::any_of(
             job_data.unsaved_project_prefixes,
             [&](const std::string& unsaved_prefix) { return filename.starts_with(unsaved_prefix); }
         );
-        if (it != job_data.unsaved_project_prefixes.end()) {
-            continue;
+        if (!unsaved) {
+            remove_file(path);
         }
+    });
 
-        // only our saved project files remain, remove them
-        if (!boost::filesystem::remove(file_it->path())) {
-            SPDLOG_WARN("Could not remove our own project from backups");
+    for (const WrittenBackup& backup : written) {
+        boost::filesystem::rename(
+            job_data.dest_directory / (backup.filename + ".part"),
+            job_data.dest_directory / backup.filename,
+            ec
+        );
+        if (ec) {
+            fail(backup.project_uuid, ec.message());
         }
     }
 
-    // rename .part files to their normal names
-    for (const std::string& filename : std::as_const(filenames)) {
-        boost::filesystem::path project_part_path(job_data.dest_directory / (filename + ".part"));
-
-        if (!boost::filesystem::exists(project_part_path)) {
-            SPDLOG_WARN(
-                "Cannot found partially saved backup project! {}",
-                project_part_path.string()
-            );
-            continue;
-        }
-
-        boost::filesystem::rename(project_part_path, job_data.dest_directory / filename);
-    }
-
-    return std::move(job_data);
+    return result;
 }
+
+} // namespace
 
 BackupStore::BackupStore(ProjectInteractor& project_interactor) :
     m_project_interactor(project_interactor),
@@ -147,9 +171,10 @@ BackupStore::BackupStore(ProjectInteractor& project_interactor) :
 {
     m_project_interactor.add_listener<IProjectsChangedListener>(this);
 
-    boost::filesystem::path backup_dir = backup_directory();
-    if (!boost::filesystem::exists(backup_dir)) {
-        boost::filesystem::create_directories(backup_dir);
+    boost::system::error_code ec;
+    boost::filesystem::create_directories(backup_directory(), ec);
+    if (ec) {
+        SPDLOG_WARN("Cannot create backup directory {}: {}", backup_directory().string(), ec.message());
     }
 }
 
@@ -223,10 +248,7 @@ void BackupStore::restore_backups(
         if (recover) {
             recovery_projects.push_back(path);
         } else {
-            // Only discard this project (remove from filesystem)
-            if (!boost::filesystem::remove(path)) {
-                SPDLOG_WARN("Could not remove found crashed project");
-            }
+            remove_file(path);
         }
     }
 
@@ -244,29 +266,14 @@ void BackupStore::clear_backups()
         Platform::JobManager::JobManager& job_manager =
             Platform::PlatformServices::instance().job_manager();
         job_manager.cancel_job(JOB_NAME);
-        // Probably add some sleep here
     }
 
-    if (!boost::filesystem::exists(backup_directory())) {
-        return;
-    }
-
-    for (boost::filesystem::directory_iterator file_it(backup_directory()), end; file_it != end;
-         ++file_it)
+    for_each_file(backup_directory(), [&](const boost::filesystem::path& path)
     {
-        if (!boost::filesystem::is_regular_file(file_it->path())) {
-            continue;
+        if (path.filename().string().starts_with(m_slic3r_uuid)) {
+            remove_file(path);
         }
-
-        const boost::filesystem::path path = file_it->path();
-        if (!path.filename().string().starts_with(m_slic3r_uuid)) {
-            continue;
-        }
-
-        if (!boost::filesystem::remove(path)) {
-            SPDLOG_WARN("Project backup {} could not be removed", path.string());
-        }
-    }
+    });
 }
 
 void BackupStore::write_backups()
@@ -279,7 +286,6 @@ void BackupStore::write_backups()
 
         BackupProjectsJobData data;
         data.slic3r_id            = m_slic3r_uuid;
-        data.running_slic3r_uuids = m_running_slic3r_uuids;
         data.dest_directory       = backup_directory();
         data.projects.reserve(m_project_entries.size());
 
@@ -303,46 +309,56 @@ void BackupStore::write_backups()
 
         job_manager.create_job(JOB_NAME, perform_job, std::move(data))
             .on_result(
-                [this](const BackupProjectsJobData& job_data)
+                [this](const BackupProjectsJobResult& result)
                 {
                     m_job_running = false;
+                    for (ProjectEntry& entry : m_project_entries) {
+                        if (std::ranges::find(result.failed_project_uuids, entry.project_uuid)
+                            != result.failed_project_uuids.end())
+                        {
+                            entry.invalidated = true;
+                        }
+                    }
+                    if (!result.error.empty()) {
+                        invoke_listeners<IBackupStoreListener>(
+                            [&](auto* l) { l->on_backup_failed(result.error); }
+                        );
+                    }
                     if (m_queued_backup) {
                         write_backups();
                     }
                 }
             )
             .start();
-
-        m_job_running = true;
     }
 }
 
 void BackupStore::scan_for_crashes()
 {
+    constexpr std::time_t STALE_PART_AGE = 60 * 60;
+
     std::vector<boost::filesystem::path> detected_crashes;
-    for (boost::filesystem::directory_iterator file_it(backup_directory()), end; file_it != end;
-         ++file_it)
+    for_each_file(backup_directory(), [&](const boost::filesystem::path& path)
     {
-        if (!boost::filesystem::is_regular_file(file_it->path())) {
-            continue;
+        const std::string filename = path.filename().string();
+        const auto is_owner = [&](const std::string& id) { return filename.starts_with(id); };
+        if (is_owner(m_slic3r_uuid) || std::ranges::any_of(m_running_slic3r_uuids, is_owner)) {
+            return;
         }
 
-        const std::string filename = file_it->path().filename().string();
-        if (filename.starts_with(m_slic3r_uuid) || !filename.ends_with(".3mf")) {
-            continue;
-        }
-        bool found = false;
-        for (const std::string& ids : m_running_slic3r_uuids) {
-            if (filename.starts_with(ids)) {
-                found = true;
-                break;
+        if (filename.ends_with(".3mf")) {
+            detected_crashes.push_back(path);
+        } else if (filename.ends_with(".part")) {
+            boost::system::error_code ec;
+            const std::time_t modified = boost::filesystem::last_write_time(path, ec);
+            if (ec) {
+                SPDLOG_WARN("Cannot read modification time of {}: {}", filename, ec.message());
+            } else if (std::time(nullptr) - modified > STALE_PART_AGE) {
+                SPDLOG_WARN("Removing stale backup part {}", filename);
+                remove_file(path);
             }
         }
-        if (found) {
-            continue;
-        }
-        detected_crashes.push_back(file_it->path());
-    }
+    });
 
     if (!detected_crashes.empty()) {
         invoke_listeners<IBackupStoreListener>(
@@ -368,7 +384,10 @@ void BackupStore::on_backup_id_provided(const std::string& id)
 
 void BackupStore::on_project_removed(Domain::SelectionId project_id)
 {
-    remove_backup(project_id);
+    std::erase_if(m_project_entries, [&](const ProjectEntry& entry) {
+        return entry.project_id == project_id;
+    });
+    write_backups();
 }
 
 void BackupStore::on_project_saved(Domain::SelectionId project_id)

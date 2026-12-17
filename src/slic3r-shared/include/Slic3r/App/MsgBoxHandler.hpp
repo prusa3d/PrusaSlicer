@@ -1,9 +1,14 @@
 #pragma once
 
 #include "Slic3r/App/IMsgBoxProvider.hpp"
+#include "Slic3r/Biz/ExtruderUsage.hpp"
 
 #include <optional>
 #include <vector>
+
+namespace Slic3r::Biz {
+class ProjectInteractor;
+} // namespace Slic3r::Biz
 
 namespace Slic3r::Biz::FileOpen {
 struct ArchiveFile;
@@ -71,6 +76,13 @@ public:
         std::vector<Biz::FileOpen::ArchiveFile> files,
         Biz::FileOpen::OpenFilesOptions options,
         std::function<void(std::optional<Biz::FileOpen::ArchiveSelection>)> done
+    );
+
+    void merge_extruders(
+        Biz::ProjectInteractor& project_interactor,
+        const std::vector<Biz::ExtruderUsage>& usages,
+        const std::vector<bool>& enabled,
+        std::function<void(const Biz::ExtruderTargets&)> done
     );
 
     void open_modal();

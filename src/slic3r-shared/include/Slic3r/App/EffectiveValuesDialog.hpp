@@ -17,6 +17,10 @@ namespace Slic3r::Domain {
 struct ConfigItemDef;
 }
 
+namespace Slic3r::App::Yoga {
+class Text;
+}
+
 namespace Slic3r::App {
 
 class Navigator;

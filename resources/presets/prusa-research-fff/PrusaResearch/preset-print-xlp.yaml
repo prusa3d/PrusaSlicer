@@ -80,10 +80,8 @@ variants:
     infill_extrusion_width: 0.45
     infill_overlap: 15%
     infill_speed: 200
-    max_print_speed: 200
     max_volumetric_extrusion_rate_slope_negative: 0
     max_volumetric_extrusion_rate_slope_positive: 0
-    max_volumetric_speed: 0
     min_bead_width: 85%
     min_feature_size: 25%
     only_retract_when_crossing_perimeters: 0

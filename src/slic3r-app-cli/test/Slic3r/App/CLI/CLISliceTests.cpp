@@ -10,13 +10,17 @@
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Domain/Bed.hpp"
 #include "Slic3r/Domain/ConfigContainer.hpp"
+#include "Slic3r/Domain/ConfigPack.hpp"
 #include "Slic3r/Domain/ModelObject.hpp"
 #include "Slic3r/Domain/Percentage.hpp"
 #include "Slic3r/Domain/Preset/Bundle.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 
 #include <boost/filesystem.hpp>
+
+#include <nlohmann/json.hpp>
 
 using Slic3r::Domain::BoundingBox3d;
 using Slic3r::Domain::FloatOrPercentage;
@@ -87,9 +91,57 @@ TEST_CASE("CLI reports objects scaled outside the print volume instead of freezi
     slice_params.action.export_gcode = true;
     slice_params.misc.output         = gcode_path.string();
 
-    REQUIRE(App::CLI::run(slice_params) == EXIT_SUCCESS);
+    REQUIRE(App::CLI::run(slice_params) == EXIT_FAILURE);
     REQUIRE_FALSE(fs::exists(gcode_path));
     REQUIRE(count_gcode_files(temp_dir.path()) == 0);
+}
+
+TEST_CASE("CLI fails to export a model without input files", "[cli]")
+{
+    const ScopedTempDir temp_dir;
+
+    App::InitParams export_params   = make_params(resolved_profile_sets().front());
+    export_params.action.export_stl = true;
+    export_params.misc.output       = (temp_dir.path() / "empty.stl").string();
+
+    REQUIRE(App::CLI::run(export_params) == EXIT_FAILURE);
+}
+
+TEST_CASE("CLI enables the extruders used by the print settings", "[cli]")
+{
+    const auto has_three_tools = [](const TestProfileSet& set) { return set.tool_count >= 3; };
+    const auto profile_set     = std::ranges::find_if(resolved_profile_sets(), has_three_tools);
+    REQUIRE(profile_set != resolved_profile_sets().end());
+
+    const ScopedTempDir temp_dir;
+    const fs::path cube_stl_path     = write_cube_stl(temp_dir.path(), "cube.stl", 20.);
+    const fs::path exported_3mf_path = temp_dir.path() / "cube.3mf";
+
+    Domain::ConfigItem infill_extruder = Domain::ConfigPackFDM{}.print.items.opt("infill_extruder");
+    infill_extruder.set(3);
+
+    App::InitParams export_params = make_params(*profile_set);
+    export_params.input.input_files.push_back(cube_stl_path.string());
+    export_params.config_overrides.push_back(infill_extruder);
+    export_params.action.export_3mf = true;
+    export_params.misc.output       = exported_3mf_path.string();
+
+    REQUIRE(App::CLI::run(export_params) == EXIT_SUCCESS);
+
+    const std::optional<std::string> project_json =
+        read_zip_entry(exported_3mf_path, "Metadata/PrusaSlicer3_project.json");
+    REQUIRE(project_json.has_value());
+    const std::vector<bool> enabled =
+        nlohmann::json::parse(*project_json)
+            .at("config_containers")
+            .at(0)
+            .at("preset")
+            .at("enabled_extruders")
+            .get<std::vector<bool>>();
+    std::vector<bool> first_and_third(enabled.size());
+    first_and_third.at(0) = true;
+    first_and_third.at(2) = true;
+    CHECK(enabled == first_and_third);
 }
 
 TEST_CASE("CLI centers a loaded STL on the bed", "[cli][timeout]")
@@ -113,7 +165,7 @@ TEST_CASE("CLI centers a loaded STL on the bed", "[cli][timeout]")
             exported_3mf_path,
             Domain::Preset::Bundle{},
             nullptr
-        );
+        ).project;
     };
 
     const Project centered_project       = export_and_load(false);
@@ -219,8 +271,7 @@ TEST_CASE("CLI does not export G-code for an SLA printer", "[cli][sla]")
     slice_params.action.export_gcode = true;
     slice_params.misc.output         = gcode_path.string();
 
-    // Note: the CLI currently reports the error but still exits with EXIT_SUCCESS.
-    App::CLI::run(slice_params);
+    CHECK(App::CLI::run(slice_params) == EXIT_FAILURE);
     CHECK_FALSE(fs::exists(gcode_path));
     CHECK(count_gcode_files(temp_dir.path()) == 0);
     CHECK(find_sla_archives(temp_dir.path()).empty());

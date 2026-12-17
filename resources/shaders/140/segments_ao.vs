@@ -53,6 +53,8 @@ uniform usamplerBuffer segment_index_tex;
 
 out vec3 eye_normal;
 out vec4 color;
+flat out int use_color_range_palette;
+out float interpolated_color_range_value;
 
 vec3 decode_color(float color)
 {
@@ -61,6 +63,40 @@ vec3 decode_color(float color)
     int g = (c >> 8) & 0xFF;
     int b = (c >> 0) & 0xFF;
     return vec3(r, g, b)/ 255.0;
+}
+
+// Under constant acceleration the value changes linearly in time, its square linearly in position (v^2 = v0^2 + 2*a*s).
+float to_interpolated_value(float value)
+{
+    return value * value;
+}
+
+struct DecodedVertexColor
+{
+    /// White when colored from the palette, the fragment shader multiplies in the palette color.
+    vec3 color;
+
+    int use_color_range_palette;
+    float interpolated_color_range_value;
+};
+
+// A negative value in color_tex encodes -(value + 1) of the color range, a non-negative value the packed color.
+// A vertex without such value takes the value of the other segment endpoint, if it has one.
+DecodedVertexColor decode_vertex_color(int id, int id_a, int id_b)
+{
+    float encoded_color_a = texelFetch(color_tex, id_a).r;
+    float encoded_color_b = texelFetch(color_tex, id_b).r;
+
+    float encoded_color       = (id == id_a) ? encoded_color_a : encoded_color_b;
+    float encoded_color_other = (id == id_a) ? encoded_color_b : encoded_color_a;
+
+    bool has_value = encoded_color < 0.0 || encoded_color_other < 0.0;
+    if (has_value) {
+        float value = (encoded_color < 0.0) ? -encoded_color - 1.0 : -encoded_color_other - 1.0;
+        return DecodedVertexColor(vec3(1.0), 1, to_interpolated_value(value));
+    }
+
+    return DecodedVertexColor(decode_color(encoded_color), 0, 0.0);
 }
 
 void main()
@@ -104,8 +140,9 @@ void main()
     bool is_vertical_view = abs(dot(camera_view_dir, line_up_dir)) / abs(dot(diagonal_dir_border, line_up_dir)) >
         abs(dot(camera_view_dir, line_right_dir)) / abs(dot(diagonal_dir_border, line_right_dir));
     vec2 signs = HORIZONTAL_VERTICAL_VIEW_SIGNS_ARRAY[local_vertex_index + 8 * int(is_vertical_view)];
-    float view_right_sign = sign(dot(-camera_view_dir, line_right_dir));
-    float view_top_sign = sign(dot(-camera_view_dir, line_up_dir));
+    // sign() returns 0 for a view exactly in the plane of the segment, which would collapse its box.
+    float view_right_sign = (dot(-camera_view_dir, line_right_dir) >= 0.0) ? 1.0 : -1.0;
+    float view_top_sign = (dot(-camera_view_dir, line_up_dir) >= 0.0) ? 1.0 : -1.0;
     float half_height = 0.5 * height_width_angle.x;
     float half_width = 0.5 * height_width_angle.y;
     vec3 horizontal_dir = half_width * line_right_dir;
@@ -126,6 +163,11 @@ void main()
         }
     }
     eye_normal = view_normal_matrix * (pos - endpoint_pos);
-    color = vec4(decode_color(texelFetch(color_tex, id).r), 1.0);
+
+    DecodedVertexColor decoded_color = decode_vertex_color(id, id_a, id_b);
+    color                            = vec4(decoded_color.color, 1.0);
+    use_color_range_palette          = decoded_color.use_color_range_palette;
+    interpolated_color_range_value   = decoded_color.interpolated_color_range_value;
+
     gl_Position = projection_view_model_matrix * vec4(pos, 1.0);
 }

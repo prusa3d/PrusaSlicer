@@ -17,7 +17,8 @@
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/Algorithms/Geometry/Geometry.hpp"
 #include "Slic3r/Biz/Format/ResultLoad3mf.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/Format/Store3mfException.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Utils/XmlEscape.hpp"
 #include "Slic3r/Biz/Format/3mf/LegacyPaintingCompat.hpp"
 
@@ -1446,7 +1447,7 @@ void add_transformation(std::stringstream &stream, const Domain::Transform3d &tr
     // is scale invariant (heavily downscaled objects have tiny, but valid, determinant).
     const auto linear = tr.linear();
     const double basis_volume = linear.col(0).norm() * linear.col(1).norm() * linear.col(2).norm();
-    ASSERT(basis_volume > 0. && std::abs(linear.determinant()) / basis_volume > Domain::EPSILON,
+    DEBUG_ASSERT(basis_volume > 0. && std::abs(linear.determinant()) / basis_volume > Domain::EPSILON,
         "Transformation matrix is singular or nearly singular.");
 
     // After applying all transforms to an object,
@@ -1574,13 +1575,19 @@ public:
         m_sink   = ZipSink{m_buffer.get(), &m_running_crc};
     }
 
-    ~ZipContextScoped()
+    /**
+     * @brief Adds the buffered entry into the archive, throws Store3mfException on failure.
+     */
+    void commit()
     {
-        ASSERT(!exceeds_non_zip64_limit());
-        if (m_backend == ZipBackend::Uncompressed) {
-            ASSERT(m_archive.add_entry_no_compression(m_filepath, m_buffer->data(), m_buffer->size()));
-        } else {
-            ASSERT(m_archive.add_entry(m_filepath, m_buffer->data(), m_buffer->size()));
+        if (exceeds_non_zip64_limit()) {
+            throw Store3mfException(Biz::_u8L("The model is too large to be saved without ZIP64."));
+        }
+        const bool added = m_backend == ZipBackend::Uncompressed
+            ? m_archive.add_entry_no_compression(m_filepath, m_buffer->data(), m_buffer->size())
+            : m_archive.add_entry(m_filepath, m_buffer->data(), m_buffer->size());
+        if (!added) {
+            throw Store3mfException(Biz::_u8L("Unable to write the file"), m_archive);
         }
     }
 
@@ -1656,6 +1663,7 @@ MeshToObjectid store_separate_meshes(
             ++object_id;
 
             write_chunk(context.sink(), separated_mesh_model_file_tail.data(), separated_mesh_model_file_tail.size());
+            context.commit();
 
         }
     }
@@ -1951,6 +1959,7 @@ StoredStructure Slic3r::store_model3mf(ZipArchive &archive, const Domain::Model 
         stream << "</" << MODEL_TAG << ">\n";
         write_to_context(context.sink(), stream);
     }
+    context.commit();
 
     return result;
 }

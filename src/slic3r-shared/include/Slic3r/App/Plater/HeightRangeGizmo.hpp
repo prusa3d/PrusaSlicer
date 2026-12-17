@@ -82,6 +82,11 @@ public:
 
     void on_model_reloaded(Domain::SelectionId project_id) override;
 
+    void on_layer_config_ranges_changed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRef& object_ref
+    ) override;
+
     Scene::GizmoActivationState on_mouse(Scene::GizmoEventContext& ctx, bool only_active) override;
     void on_transient_mouse(Scene::GizmoEventContext& ctx) override;
     void register_commands(Platform::CommandRegistry& registry) override;
@@ -152,6 +157,8 @@ private:
     std::optional<HeightRangePlaneNodeTag::PlaneType> m_hovered_plane;
 
     std::unique_ptr<ConfigBoxSetterImpl> m_config_setter;
+    /// Whether the gizmo is writing its own height ranges to the model right now.
+    bool m_is_applying_layer_config_ranges_to_model{false};
 
     void restore_non_selected_volumes();
     void hide_non_selected_volumes();

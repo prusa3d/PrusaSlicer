@@ -353,8 +353,11 @@ void SavePresetDialog::build(
         m_scrolled_panel->SetSizer(m_presets_sizer);
     }
     for (const auto& [kind, names] : names_per_kinds) {
+        m_names_per_kind[kind].resize(names.size());
         for (size_t slot_index{}; slot_index < names.size(); slot_index++) {
-            AddItem(kind, slot_index, names.at(slot_index), suffix, is_for_multiple_save);
+            if (!names.at(slot_index).empty()) {
+                AddItem(kind, slot_index, names.at(slot_index), suffix, is_for_multiple_save);
+            }
         }
     }
 
@@ -447,13 +450,10 @@ std::string SavePresetDialog::get_name(PresetKind kind) const
 
 SavePresetDialog::NamesPerKindMap SavePresetDialog::get_names_per_kind() const
 {
-    NamesPerKindMap ret{};
+    NamesPerKindMap ret{m_names_per_kind};
     for (const auto& item : m_items) {
-        std::string preset_name = item->is_selected() ? item->preset_name() : std::string{};
-        if (ret.contains(item->kind())) {
-            ret.at(item->kind()).emplace_back(preset_name);
-        } else {
-            ret[item->kind()] = {preset_name};
+        if (item->is_selected()) {
+            ret.at(item->kind()).at(item->slot_index()) = item->preset_name();
         }
     }
     return ret;

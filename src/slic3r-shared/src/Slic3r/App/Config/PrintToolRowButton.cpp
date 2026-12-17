@@ -2,7 +2,7 @@
 
 #include "Slic3r/Biz/PrintToolItem.hpp"
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/StrikethroughText.hpp"
@@ -11,6 +11,7 @@
 #include "Slic3r/App/Config/ConfigItemPreview.hpp"
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 
 using namespace Slic3r::App::Yoga;
 
@@ -44,6 +45,7 @@ PrintToolRowButton::PrintToolRowButton(Biz::IConfigBoxSetter& cb_setter) : m_cb_
     m_revert_button->set_width(20);
     m_revert_button->set_height(20);
     m_revert_button->set_flex_shrink(0.f);
+    m_revert_button->set_tab_stop(false);
     m_revert_button->callbacks().action = [this]()
     {
         std::size_t tool_count = m_last_print_tool_item->tool_overrides.size();

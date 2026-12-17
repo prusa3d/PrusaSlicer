@@ -10,7 +10,8 @@
 
 #include "Slic3r/Domain/EmbossShape.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
+#include "Slic3r/Biz/Utils/LocalPath.hpp"
 #include <fmt/format.h>
 #include <boost/filesystem.hpp>
 
@@ -346,7 +347,10 @@ void SvgDialog::set_shape(const Domain::EmbossShape& shape)
 {
     m_filename->set_text(get_filename(*shape.svg_file));
     if (shape.svg_file) {
-        m_preview->set_image(shape.svg_file->path);
+        // The preview is loaded from the path, which may come from a project file: do not touch it when its access
+        // may connect to a remote server (PD-31239).
+        const std::string& path = shape.svg_file->path;
+        m_preview->set_image(Biz::Utils::is_local_path(path) ? path : std::string{});
     }
 }
 

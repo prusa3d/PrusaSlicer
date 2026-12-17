@@ -1,5 +1,6 @@
 #include "Slic3r/Biz/Parser/PlaceholderParser.hpp"
 
+#include <charconv>
 #include <cstring>
 #include <ctime>
 #include <iomanip>
@@ -17,6 +18,7 @@
 #include "Slic3r/Domain/Types.hpp"
 #include "Slic3r/Exception.hpp"
 #include "Slic3r/Utils.hpp"
+#include "Slic3r/Version.hpp"
 #include "Slic3r/Domain/Constants.hpp"
 
 #ifdef _MSC_VER
@@ -363,6 +365,36 @@ namespace client
                 return expr(static_cast<int>(this->d()), start_pos, this->it_range.end()); 
             default:
                 this->throw_exception("Cannot convert to integer.");
+            }
+            assert(false);
+            // Suppress compiler warnings.
+            return expr();
+        }
+
+        expr color_to_int(const Iterator start_pos) const
+        {
+            switch (this->type()) {
+            case TYPE_EMPTY:
+                // Inside an if / else block to be skipped.
+                return expr();
+            case TYPE_STRING: {
+                const std::string& color    = this->s();
+                const char* const color_end = color.data() + color.size();
+                unsigned int rgb_color      = 0;
+                if (color.size() == 7
+                    && color.front() == '#'
+                    && std::from_chars(color.data() + 1, color_end, rgb_color, 16).ptr == color_end)
+                {
+                    return expr(static_cast<int>(rgb_color), start_pos, this->it_range.end());
+                }
+
+                this->throw_exception(
+                    "color_to_int: parameter must be a color in the #RRGGBB format."
+                );
+                break;
+            }
+            default:
+                this->throw_exception("color_to_int: parameter must be a string.");
             }
             assert(false);
             // Suppress compiler warnings.
@@ -1932,6 +1964,8 @@ namespace client
                 { out = value.unary_not(out.it_range.begin()); }
         static void to_int(expr &value, expr &out)
                 { out = value.unary_integer(out.it_range.begin()); }
+        static void color_to_int(expr &value, expr &out)
+                { out = value.color_to_int(out.it_range.begin()); }
         static void round(expr &value, expr &out)
                 { out = value.round(out.it_range.begin(), RoundingMethod::Round); }
         static void ceil(expr &value, expr &out)
@@ -2185,6 +2219,7 @@ namespace client
                 |   (kw["int"]   > '(' > conditional_expression(_r1) > ')') [ px::bind(&FactorActions::to_int,  _1, _val) ]
                 |   (kw["round"] > '(' > conditional_expression(_r1) > ')') [ px::bind(&FactorActions::round,   _1, _val) ]
                 |   (kw["ceil"] > '(' > conditional_expression(_r1) > ')') [ px::bind(&FactorActions::ceil,   _1, _val) ]
+                |   (kw["color_to_int"] > '(' > conditional_expression(_r1) > ')') [ px::bind(&FactorActions::color_to_int, _1, _val) ]
                 |   (kw["is_nil"] > '(' > variable_reference(_r1) > ')') [px::bind(&MyContext::is_nil_test, _r1, _1, _val)]
                 |   (kw["one_of"] > '(' > one_of(_r1) > ')')        [ _val = _1 ]
                 |   (kw["empty"] > '(' > variable_reference(_r1) > ')') [px::bind(&MyContext::is_vector_empty, _r1, _1, _val)]
@@ -2246,6 +2281,7 @@ namespace client
             keywords.add
                 ("and")
                 ("ceil")
+                ("color_to_int")
                 ("digits")
                 ("zdigits")
                 ("empty")

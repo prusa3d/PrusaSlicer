@@ -26,6 +26,9 @@ Consider going through [C++ Core Guidelines](https://isocpp.github.io/CppCoreGui
 - Don't homebrew what is already implemented in PrusaSlicer or some library it depends on (STL, Eigen, Clipper, boost, etc.)
 - Prefer references over pointers.
 - Prefer using `std::unique_ptr` over raw pointers.
+- Report recoverable failures with `tl::expected` (`Slic3r/expected.hpp`) or an exception at the API boundary, 
+  not with a boolean return plus a log line. Invariant violations are `ASSERT`/`PANIC` (`Slic3r/Assert.hpp`), 
+  which fire in release builds on purpose.
 
 ## Directory structure and files
 

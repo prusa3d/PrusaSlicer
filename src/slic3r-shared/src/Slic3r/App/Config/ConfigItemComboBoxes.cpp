@@ -1,9 +1,10 @@
 #include "Slic3r/App/Config/ConfigItemComboBoxes.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/ComboBox.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
 
 using namespace Slic3r::App::Yoga;
@@ -18,7 +19,6 @@ ConfigItemComboBoxes::ConfigItemComboBoxes(
 ) :
     ConfigItemControl(index, config_item, cb_setter, cbi_index)
 {
-    set_width(150);
     set_orientation(Orientation::Horizontal);
     set_gap(5);
 
@@ -57,6 +57,8 @@ void ConfigItemComboBoxes::reconstruct_boxes()
     m_combo_boxes.reserve(current_indexes.size());
     for (int index : current_indexes) {
         ComboBox* combo = emplace_back<ComboBox>(items);
+        combo->set_flex_grow(1);
+        combo->set_width(0);
         m_combo_boxes.push_back(combo);
         combo->set_current_index(index);
 

@@ -18,7 +18,7 @@
 #include "Slic3r/App/Plater/PlaterScenePresenter.hpp"
 #include "Slic3r/App/Plater/PlaterSceneLayer.hpp"
 #include "Slic3r/App/Render/Device.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/Biz/Algorithms/BoundingBox.hpp"
 #include "Slic3r/Biz/Algorithms/ModelVolume.hpp"
@@ -854,6 +854,20 @@ static Vec3d ray_origin_on_near_z_plane(const Scene::Camera& camera, Scene::Ray 
     return pick_ray.point_at(t);
 }
 
+// The cut plane is picked only if the pick ray hits no cut part in front of it.
+// Relies on the pick results being sorted by the distance from the camera.
+static bool is_cut_plane_picked_in_front_of_parts(const Scene::GizmoEventContext& ctx)
+{
+    const Scene::NodePickResult* nearest_pick = ctx.pick_result(
+        [](const Scene::NodePickResult& pick)
+        {
+            return pick.node->has_tag_of_type<CutPlaneNodeTag>()
+                || pick.node->has_tag_of_type<CutPartNodeTag>();
+        }
+    );
+    return nearest_pick != nullptr && nearest_pick->node->has_tag_of_type<CutPlaneNodeTag>();
+}
+
 Scene::GizmoActivationState CutGizmo::on_mouse(Scene::GizmoEventContext& ctx, bool only_active)
 {
     const auto event_type          = ctx.mouse_event().type();
@@ -921,7 +935,7 @@ Scene::GizmoActivationState CutGizmo::on_mouse(Scene::GizmoEventContext& ctx, bo
             m_is_plane_hovered = false;
             m_translation_ray.direction =
                 context().state.rotation_m * axis_type_dir(tag.primary_axis);
-        } else if (ctx.pick_result_node_with_tag_of_type<CutPlaneNodeTag>()) {
+        } else if (is_cut_plane_picked_in_front_of_parts(ctx)) {
             m_is_plane_hovered          = true;
             m_translation_ray.direction = context().state.rotation_m * Vec3d::UnitZ();
         } else {

@@ -23,7 +23,7 @@
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/Biz/Algorithms/Color.hpp"
 #include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Domain/ConfigContainer.hpp"
 #include "Slic3r/Domain/Model.hpp"
 #include "Slic3r/Domain/ModelObject.hpp"
@@ -262,11 +262,11 @@ ColorMixDialog::ColorMixDialog(
     set_pinnable(true);
 
     m_two_color_presets->set_filter_fn(
-        [](const BlendTileData& tile) -> bool
+        [](const BlendTileData& tile, size_t) -> bool
         { return tile.preset.extruder_ids_1based.size() == 2; }
     );
     m_three_color_presets->set_filter_fn(
-        [](const BlendTileData& tile) -> bool
+        [](const BlendTileData& tile, size_t) -> bool
         { return tile.preset.extruder_ids_1based.size() == 3; }
     );
 
@@ -322,6 +322,13 @@ void ColorMixDialog::on_preset_selection_changed(
 
 void ColorMixDialog::
     on_selected_config_container_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    if (this->opened()) {
+        this->update_from_project();
+    }
+}
+
+void ColorMixDialog::on_enabled_extruders_changed(SelectionId, SelectionId)
 {
     if (this->opened()) {
         this->update_from_project();
@@ -471,7 +478,7 @@ void ColorMixDialog::create_presets_pane(Item* pane)
     intro_text->set_flex_shrink(0);
 
     Text* filter_label =
-        pane->emplace_back<Text>(_u8L("Toggle extruders to filter the blends shown below"));
+        pane->emplace_back<Text>(_u8L("Toggle extruders to filter the blends shown below."));
     filter_label->set_text_color(muted_text_color);
     filter_label->set_flex_shrink(0);
 
@@ -916,8 +923,7 @@ void ColorMixDialog::populate_editor_from_selection()
     this->update_preview_and_validation();
 }
 
-Yoga::ColorDropdown*
-ColorMixDialog::add_extruder_dropdown(Item* parent, const size_t component_index)
+ColorDropdown* ColorMixDialog::add_extruder_dropdown(Item* parent, const size_t component_index)
 {
     // A blend is always made of physical filaments, so the virtual extruders are left out.
     ColorDropdown* dropdown =
@@ -1244,8 +1250,11 @@ void ColorMixDialog::reset_extruder_filters()
 {
     std::vector<ExtruderFilterData> filters;
     filters.reserve(m_physical_extruder_count);
+    const Domain::Preset::SelectedPreset& preset =
+        m_project_interactor.preset_interactor().selected_printer_preset();
     for (unsigned int i = 0; i < m_physical_extruder_count; ++i) {
-        filters.push_back({i + 1, this->physical_color(i + 1), true});
+        const bool available = preset.is_extruder_enabled(i);
+        filters.push_back({i + 1, this->physical_color(i + 1), available, available});
     }
 
     m_extruder_filters->reset(std::move(filters));

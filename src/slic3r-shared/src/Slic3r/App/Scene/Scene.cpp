@@ -498,9 +498,10 @@ void Scene::render_shadowsmap_pass(Render::Device& device, const Camera& camera,
 
             std::string shader_name = device.context().shader_manager().shader_name(mat.shader());
             shader_name = shader_name_by_shading_pass(shader_name, ShadingPass::Shadowsmap);
-            mat
-              .set_shader(device.context().shader_manager().shader(shader_name))
-              .set_uniform("light_position", (Vec3f)world_light_pos.cast<float>());
+            // The segment shader of the toolpaths compares the light position with vertices in the coordinates of the node.
+            const Vec3d node_light_pos = n->world_transform().inverse() * world_light_pos;
+            mat.set_shader(device.context().shader_manager().shader(shader_name))
+                .set_uniform("light_position", (Vec3f) node_light_pos.cast<float>());
             n->render_component()->render(*n, shadows.light_cam, mat, *cmd_buffer);
         }
 
@@ -747,6 +748,9 @@ void Scene::render_ao_gbuffer_pass(Render::Device& device, const Camera& camera,
                 // OpenGL clamps the values in the range [0.0, 1.0] so we need to provide a normalized value
                 // which is then converted back to integer in the ambient occlusion lighting shader
                 mat.set_uniform("material_id", mat_id);
+            } else {
+                // Uniforms keep their values between draws, so a node without PBR parameters must not inherit the material of the previous node.
+                mat.set_uniform("material_id", 0.0f);
             }
 
             set_uniforms(m_lighting, mat);

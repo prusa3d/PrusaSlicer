@@ -99,6 +99,7 @@ enum class ErrorCode
     NoExtrusions,
     EmptyPrint, // "The print is empty. The model is not printable with current print settings."
     InvalidThumbnailRequest,
+    InvalidGCodeSubstitutions,
 
     // SLA
     NoPadGenerated,

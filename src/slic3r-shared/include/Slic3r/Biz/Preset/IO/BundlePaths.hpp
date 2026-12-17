@@ -32,14 +32,29 @@ struct BundlePaths
      */
     std::string user_config_path;
 
+    /**
+     * @brief Path to the file with the last selection of the user.
+     */
+    std::string last_selection_path;
+    /**
+     * @brief Tells whether the last selection of the user is kept between application runs:
+     * loaded from last_selection_path and stored there whenever it changes.
+     */
+    bool persist_last_selection = false;
+
     boost::filesystem::path
     user_preset_dir_path(const std::string& vendor_id, const std::string& repo_id) const
     {
         return boost::filesystem::path{user_bundle_path} / repo_id / vendor_id;
     }
 
-    static BundlePaths make_standard_runtime();
-    static BundlePaths make_test_runtime(const boost::filesystem::path& test_data_dir);
+    /** @param persist_last_selection  Value of BundlePaths::persist_last_selection. */
+    static BundlePaths make_standard_runtime(bool persist_last_selection = false);
+    /** @param persist_last_selection  Value of BundlePaths::persist_last_selection. */
+    static BundlePaths make_test_runtime(
+        const boost::filesystem::path& test_data_dir,
+        bool persist_last_selection = false
+    );
 };
 
 } // namespace Slic3r::Biz::Preset::IO

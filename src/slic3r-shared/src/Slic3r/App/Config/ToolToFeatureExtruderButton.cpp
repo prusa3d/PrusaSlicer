@@ -14,8 +14,10 @@ ToolToFeatureExtruderButton::ToolToFeatureExtruderButton(
 ) :
     Biz::DataObserver<Biz::Preset::PresetItemObservableList>(index, data),
     m_project_interactor(project_interactor),
-    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this)
+    m_colors_changed_listener_scope(project_interactor.project_settings_interactor(), *this),
+    m_preset_changed_listener_scope(project_interactor.preset_interactor(), *this)
 {
+    on_data_update();
     m_icon = emplace_back<ExtruderIcon>();
     m_icon->set_extruder_index(extruder_id());
     m_icon->set_width(20_fpx);
@@ -47,6 +49,21 @@ void ToolToFeatureExtruderButton::on_colors_changed(
     }
 
     update_color(colors);
+}
+
+void
+ToolToFeatureExtruderButton::on_enabled_extruders_changed(Domain::SelectionId, Domain::SelectionId)
+{
+    on_data_update();
+}
+
+void ToolToFeatureExtruderButton::on_data_update()
+{
+    set_visible(
+        m_project_interactor.preset_interactor().selected_printer_preset().is_extruder_enabled(
+            m_index
+        )
+    );
 }
 
 void ToolToFeatureExtruderButton::update_color(const std::vector<Domain::ColorRGB>& colors)

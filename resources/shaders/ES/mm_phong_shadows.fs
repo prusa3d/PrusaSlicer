@@ -1,4 +1,7 @@
-#version 100
+#version 300 es
+
+precision highp float;
+precision highp sampler2D;
 
 #define MAX_LIGHTS 4
 
@@ -52,11 +55,13 @@ uniform PrintVolumeDetection print_volume;
 
 uniform sampler2D shadowsmap;
 
-varying vec3 eye_normal;
-varying vec3 eye_position;
-varying vec4 light_position;
-varying vec3 world_position;
-varying vec4 vertex_color;
+in vec3 eye_normal;
+in vec3 eye_position;
+in vec4 light_position;
+in vec3 world_position;
+in vec4 vertex_color;
+
+out vec4 out_color;
 
 vec3 light_direction(Light light)
 {
@@ -108,10 +113,10 @@ float shadow_pcf(vec4 position, float NdotL)
 
     // PCF
     float shadow = 0.0;
-    vec2 texel_size = 1.0 / textureSize(shadowsmap, 0);
+    vec2 texel_size = 1.0 / vec2(textureSize(shadowsmap, 0));
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
-            float pcf_depth = texture(shadowsmap, proj_coords.xy + vec2(x, y) * texel_size).r;
+            float pcf_depth = texture(shadowsmap, clamp(proj_coords.xy + vec2(float(x), float(y)) * texel_size, 0.0, 1.0)).r;
             // Unified test:
             // If z > 1, use the shadowsmap as a silhouette
             // If z <= 1, use the standard biased depth test
@@ -151,5 +156,5 @@ void main()
 {
     float shadow = lights[light_shadows_id].shadows ?
         shadow_pcf(light_position, max(dot(eye_normal, light_direction(lights[light_shadows_id])), 0.0)) : 1.0;
-    gl_FragColor = lighting_phong(shadow);
+    out_color = lighting_phong(shadow);
 }

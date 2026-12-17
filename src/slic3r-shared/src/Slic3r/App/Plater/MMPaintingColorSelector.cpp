@@ -170,6 +170,7 @@ void ColorSelector::set_colors(const PaintingPalette& palette)
                 m_mouse_right_color
             )
         );
+        m_selectors.back()->set_visible(palette[index].enabled);
     }
 
     for (std::size_t index{}; index < m_selectors.size(); ++index) {

@@ -29,10 +29,7 @@ void Navigator::set_hide_sidebars(bool hide)
     // When sidebars are hidden normal dialogs are not available only model ones.
     // This settings persists between RenderModules/Projects and is stored in AppConfig
 
-    AppServices::instance().app_config_interactor().set_item_value(
-        "hide_sidebars",
-        Domain::ConfigValue{hide}
-    );
+    AppServices::instance().app_config_interactor().set("hide_sidebars", hide);
 
     for (ProjectContext& context : m_project_contexts->projects()) {
         context.opened_dialog = nullptr;
@@ -98,6 +95,24 @@ void Navigator::ensure_module_type(Render::ModuleType type)
     if (has_modules() && m_project_contexts->selected().type != type) {
         navigate_to_module_type(type);
     }
+}
+
+Render::ModuleType Navigator::shown_module_type() const
+{
+    if (!has_modules()) {
+        return Render::ModuleType::Undef;
+    }
+
+    const Platform::AbstractRenderModule* shown_module = m_canvas->get_render_module();
+    if (shown_module == m_plater_module) {
+        return Render::ModuleType::Plater;
+    }
+
+    if (shown_module == m_preview_module) {
+        return Render::ModuleType::Preview;
+    }
+
+    return Render::ModuleType::Undef;
 }
 
 void Navigator::set_render_module_type(Render::ModuleType type)
@@ -308,6 +323,19 @@ bool Navigator::confirm_open_files(
     );
     set_modal_dialog(ModalDialog::MsgBox);
     return true;
+}
+
+void Navigator::merge_extruders(
+    Biz::ProjectInteractor& project_interactor,
+    const std::vector<Biz::ExtruderUsage>& usages,
+    const std::vector<bool>& enabled,
+    std::function<void(const Biz::ExtruderTargets&)> done
+)
+{
+    current_render_module()
+        ->msg_box_handler()
+        ->merge_extruders(project_interactor, usages, enabled, std::move(done));
+    set_modal_dialog(ModalDialog::MsgBox);
 }
 
 bool Navigator::has_fullscreen() const

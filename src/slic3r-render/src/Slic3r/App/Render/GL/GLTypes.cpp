@@ -36,8 +36,15 @@ const char* shader_input_name(VertexAttribType vat)
 GLenum texture_internal_format(PixelFormat format)
 {
     switch (format) {
+#if SLIC3R_OPENGL_ES
+    // WebGL2 / OpenGL ES 3.0 require sized internal formats for renderbuffers
+    // and for correct format/type matching in glTexImage2D.
+    case PixelFormat::RGB8:           return GL_RGB8;
+    case PixelFormat::RGBA8:          return GL_RGBA8;
+#else
     case PixelFormat::RGB8:           return GL_RGB;
     case PixelFormat::RGBA8:          return GL_RGBA;
+#endif
     case PixelFormat::R16F:           return GL_R16F;
     case PixelFormat::R32F:           return GL_R32F;
     case PixelFormat::R32UI:          return GL_R32UI;
@@ -45,9 +52,15 @@ GLenum texture_internal_format(PixelFormat format)
     case PixelFormat::RGBA32F:        return GL_RGBA32F;
     case PixelFormat::RGBA16F:        return GL_RGBA16F;
     case PixelFormat::RGB32F:         return GL_RGB32F;
+#if SLIC3R_OPENGL_ES
+    case PixelFormat::DepthComponent: return GL_DEPTH24_STENCIL8;
+#else
     case PixelFormat::DepthComponent: return GL_DEPTH_COMPONENT24;
+#endif
+#if !SLIC3R_OPENGL_ES
     case PixelFormat::RGB_DXT1:       return GL_COMPRESSED_RGB;
     case PixelFormat::RGBA_DXT5:      return GL_COMPRESSED_RGBA;
+#endif
     case PixelFormat::RGBA32UI:       return GL_RGBA32UI;
     default: {
         // Unsupported format
@@ -68,9 +81,15 @@ GLenum texture_format(PixelFormat format)
     case PixelFormat::RGBA32F:        return GL_RGBA;
     case PixelFormat::RGBA16F:        return GL_RGBA;
     case PixelFormat::RGB32F:         return GL_RGB;
+#if SLIC3R_OPENGL_ES
+    case PixelFormat::DepthComponent: return GL_DEPTH_STENCIL;
+#else
     case PixelFormat::DepthComponent: return GL_DEPTH_COMPONENT;
+#endif
+#if !SLIC3R_OPENGL_ES
     case PixelFormat::RGB_DXT1:       return GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
     case PixelFormat::RGBA_DXT5:      return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+#endif
     case PixelFormat::RGBA32UI:       return GL_RGBA_INTEGER;
     default: {
         // Unsupported format
@@ -91,9 +110,15 @@ GLenum texture_format_type(PixelFormat format)
     case PixelFormat::RGBA32F:        return GL_FLOAT;
     case PixelFormat::RGBA16F:        return GL_FLOAT;
     case PixelFormat::RGB32F:         return GL_FLOAT;
+#if SLIC3R_OPENGL_ES
+    case PixelFormat::DepthComponent: return GL_UNSIGNED_INT_24_8;
+#else
     case PixelFormat::DepthComponent: return GL_FLOAT;
+#endif
+#if !SLIC3R_OPENGL_ES
     case PixelFormat::RGB_DXT1:       return GL_UNSIGNED_BYTE;
     case PixelFormat::RGBA_DXT5:      return GL_UNSIGNED_BYTE;
+#endif
     case PixelFormat::RGBA32UI:       return GL_UNSIGNED_INT;
     default:
         // Unsupported format

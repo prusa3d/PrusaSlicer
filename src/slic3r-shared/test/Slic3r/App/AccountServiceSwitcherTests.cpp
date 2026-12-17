@@ -57,7 +57,7 @@ struct SwitcherFixture
 
     bool webkit() const
     {
-        return app_config.is_webkit_available();
+        return interactor.is_webkit_available();
     }
 
     bool signed_in{false};
@@ -70,15 +70,16 @@ struct SwitcherFixture
 
     bool start_without_services()
     {
-        app_config.set<bool>("enable_prusa_account", false);
-        app_config.set<bool>("enable_connect_local", false);
+        app_config.bind(interactor);
+        interactor.set("enable_prusa_account", false);
+        interactor.set("enable_connect_local", false);
         return true;
     }
 
     Slic3r::App::AppConfig app_config;
+    Slic3r::App::AppConfigInteractor interactor;
     bool started_without_services{start_without_services()};
-    Slic3r::App::AppConfigInteractor interactor{app_config.get_config_box_ptr()};
-    AccountServiceSwitcher switcher{app_config, interactor, backend()};
+    AccountServiceSwitcher switcher{interactor, backend()};
     RecordingListener listener;
 };
 
@@ -93,7 +94,7 @@ TEST_CASE_METHOD(SwitcherFixture, "Enabling the services is applied as one chang
 
     switcher.enable_services(true, true, AccountService::PrusaAccount);
 
-    CHECK(app_config.account_service() == AccountService::PrusaAccount);
+    CHECK(interactor.account_service() == AccountService::PrusaAccount);
     CHECK(restarts.empty());
     CHECK(runs == std::vector<bool>{true});
     CHECK(listener.applied == std::vector<bool>{false});
@@ -124,13 +125,13 @@ TEST_CASE_METHOD(SwitcherFixture, "Choosing the other service asks only when sig
         SKIP("Prusa Account needs WebKit.");
     }
     switcher.enable_services(true, true, AccountService::PrusaAccount);
-    app_config.set<std::string>("connect_local_url", "http://192.168.1.10:8080");
+    interactor.set<std::string>("connect_local_url", "http://192.168.1.10:8080");
 
     SECTION("signed out")
     {
         CHECK(switcher.choose(AccountService::ConnectLocal));
         CHECK(questions == 0);
-        CHECK(app_config.account_service() == AccountService::ConnectLocal);
+        CHECK(interactor.account_service() == AccountService::ConnectLocal);
         CHECK(restarts == std::vector<bool>{true});
     }
     SECTION("signed in and confirmed")
@@ -138,14 +139,14 @@ TEST_CASE_METHOD(SwitcherFixture, "Choosing the other service asks only when sig
         signed_in = true;
         CHECK(switcher.choose(AccountService::ConnectLocal));
         CHECK(questions == 1);
-        CHECK(app_config.account_service() == AccountService::ConnectLocal);
+        CHECK(interactor.account_service() == AccountService::ConnectLocal);
     }
     SECTION("signed in and cancelled")
     {
         signed_in = true;
         confirm   = false;
         CHECK_FALSE(switcher.choose(AccountService::ConnectLocal));
-        CHECK(app_config.account_service() == AccountService::PrusaAccount);
+        CHECK(interactor.account_service() == AccountService::PrusaAccount);
         CHECK(restarts.empty());
     }
     SECTION("the active service again")
@@ -164,14 +165,14 @@ TEST_CASE_METHOD(SwitcherFixture, "Settings written elsewhere are applied too", 
     }
     switcher.add_listener<Slic3r::App::IAccountServiceListener>(&listener);
 
-    interactor.set_item_value("enable_prusa_account", Slic3r::Domain::ConfigValue(true));
+    interactor.set("enable_prusa_account", true);
     CHECK(runs == std::vector<bool>{true});
 
-    interactor.set_item_value("enable_prusa_account", Slic3r::Domain::ConfigValue(false));
+    interactor.set("enable_prusa_account", false);
     CHECK(runs == std::vector<bool>{true, false});
     CHECK(listener.applied == std::vector<bool>{false, false});
 
-    interactor.set_item_value("enable_printables", Slic3r::Domain::ConfigValue(true));
+    interactor.set("enable_printables", true);
     CHECK(listener.applied.size() == 2);
 }
 
@@ -180,7 +181,7 @@ TEST_CASE_METHOD(SwitcherFixture, "Returning to a service keeps what belongs to 
     if (!webkit()) {
         SKIP("Prusa Account needs WebKit.");
     }
-    app_config.set<std::string>("connect_local_url", "https://192.168.1.10:8443");
+    interactor.set<std::string>("connect_local_url", "https://192.168.1.10:8443");
     switcher.enable_services(true, true, AccountService::ConnectLocal);
     switcher.add_listener<Slic3r::App::IAccountServiceListener>(&listener);
 
@@ -188,7 +189,7 @@ TEST_CASE_METHOD(SwitcherFixture, "Returning to a service keeps what belongs to 
     CHECK(switcher.choose(AccountService::ConnectLocal));
 
     CHECK(listener.applied == std::vector<bool>{true, true});
-    CHECK(app_config.connect_local_server() == "https://192.168.1.10:8443");
+    CHECK(interactor.connect_local_server() == "https://192.168.1.10:8443");
 }
 
 TEST_CASE_METHOD(SwitcherFixture, "Enabling the other service keeps the active one", "[account-service]")
@@ -196,22 +197,22 @@ TEST_CASE_METHOD(SwitcherFixture, "Enabling the other service keeps the active o
     if (!webkit()) {
         SKIP("Prusa Account needs WebKit.");
     }
-    app_config.set<std::string>("connect_local_url", "http://192.168.1.10:8080");
+    interactor.set<std::string>("connect_local_url", "http://192.168.1.10:8080");
     switcher.enable_services(false, true, AccountService::PrusaAccount);
-    REQUIRE(app_config.account_service() == AccountService::ConnectLocal);
+    REQUIRE(interactor.account_service() == AccountService::ConnectLocal);
     const size_t restarts_before = restarts.size();
     switcher.add_listener<Slic3r::App::IAccountServiceListener>(&listener);
 
-    interactor.set_item_value("enable_prusa_account", Slic3r::Domain::ConfigValue(true));
+    interactor.set("enable_prusa_account", true);
 
-    CHECK(app_config.account_service() == AccountService::ConnectLocal);
+    CHECK(interactor.account_service() == AccountService::ConnectLocal);
     CHECK(restarts.size() == restarts_before);
     CHECK(listener.applied == std::vector<bool>{false});
     CHECK(listener.enabled_services_changed == std::vector<bool>{true});
 
-    interactor.set_item_value("enable_prusa_account", Slic3r::Domain::ConfigValue(false));
+    interactor.set("enable_prusa_account", false);
 
-    CHECK(app_config.account_service() == AccountService::ConnectLocal);
+    CHECK(interactor.account_service() == AccountService::ConnectLocal);
     CHECK(listener.enabled_services_changed == std::vector<bool>{true, true});
 }
 
@@ -223,7 +224,7 @@ TEST_CASE_METHOD(SwitcherFixture, "A setting that changes no service reports no 
     switcher.enable_services(true, false, AccountService::PrusaAccount);
     switcher.add_listener<Slic3r::App::IAccountServiceListener>(&listener);
 
-    interactor.set_item_value("connect_local_url", Slic3r::Domain::ConfigValue(std::string("http://a")));
+    interactor.set("connect_local_url", std::string("http://a"));
 
     CHECK(listener.applied == std::vector<bool>{false});
     CHECK(listener.enabled_services_changed == std::vector<bool>{false});

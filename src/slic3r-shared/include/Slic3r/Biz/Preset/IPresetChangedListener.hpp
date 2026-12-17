@@ -3,6 +3,8 @@
 #include "Slic3r/Domain/Config.hpp"
 #include "Slic3r/Domain/SelectionId.hpp"
 
+#include <vector>
+
 namespace Slic3r::Biz::Preset {
 
 enum class PresetItemType
@@ -48,6 +50,23 @@ public:
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id,
         HwItemType type
+    )
+    {}
+
+    virtual void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    )
+    {}
+
+    /**
+     * @brief Called when material slots got disabled because they share no print preset with
+     * the other enabled ones.
+     */
+    virtual void on_extruders_disabled(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        const std::vector<size_t>& slot_indices
     )
     {}
 

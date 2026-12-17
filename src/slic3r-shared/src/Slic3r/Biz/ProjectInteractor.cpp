@@ -35,7 +35,7 @@
 
 #include "Slic3r/Directories.hpp"
 
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 #include <boost/filesystem/path.hpp>
 #include <tracy/Tracy.hpp>
 
@@ -173,7 +173,7 @@ Domain::SelectionId ProjectInteractor::new_project_with_modification(
 }
 
 tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
-    Project&& project,
+    FileLoadingLogic::ProjectLoadData&& result,
     const std::optional<boost::filesystem::path>& project_file_path
 )
 {
@@ -183,7 +183,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
         return tl::unexpected<std::string>{description};
     };
 
-    if (project.config_containers().empty() && project.model().objects.empty()) {
+    if (result.project.config_containers().empty() && result.project.model().objects.empty()) {
         return report_error(Biz::_u8L("Loading file failed: The loaded project is empty."));
     }
 
@@ -191,9 +191,11 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
     {
         InvokeLaterBag bag;
         const SelectionId original_project_id = m_selection.project_id;
-        project_id                            = this->add_project(std::move(project), bag);
+        project_id                            = this->add_project(std::move(result.project), bag);
         Project& added_project{m_workbench.project(project_id)};
 
+        m_preset_interactor
+            .load_vendor_bundle_from_3mf(project_id, std::move(result.vendor_bundles));
         for (std::unique_ptr<ConfigContainer>& config_container : added_project.config_containers())
         {
             const tl::expected<void, std::string> result =
@@ -217,6 +219,9 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
             ConfigContainer* config_container = added_project.config_containers().back().get();
             m_preset_interactor.initialize_config_container_with_default(*config_container);
         }
+
+        m_extruder_interactor.enable_used_extruders(project_id);
+        m_preset_interactor.disable_uncombinable_extruders(project_id);
 
         for (std::unique_ptr<ConfigContainer>& config_container : added_project.config_containers())
         {
@@ -312,7 +317,7 @@ std::optional<MainThreadDialogProvider> make_job_dialog_provider(
  * @param batch_index Order of the project in a batch of projects loaded one by one.
  * @param batch_count Count of the projects in the batch, 1 for a single project.
  */
-Project load_project_job(
+FileLoadingLogic::ProjectLoadData load_project_job(
     Biz::JThread::StopToken stop_token,
     Platform::IMainThreadDispatcher& dispatcher,
     Platform::JobManager::ProgressTracker progress_tracker,
@@ -333,7 +338,7 @@ Project load_project_job(
         ) { report(stage, {payload.file_name, batch_index, batch_count}); }
     };
 
-    Project project{FileLoadingLogic::load_file_as_project(
+    auto project{FileLoadingLogic::load_file_as_project(
         file_path,
         preset_bundle,
         job_dialog_provider ? &*job_dialog_provider : nullptr,
@@ -370,7 +375,8 @@ std::vector<FileLoadingLogic::ImportedFileData> read_files_job(
     const std::vector<boost::filesystem::path>& paths,
     int tool_count,
     IMessageDialogProvider* dialog_provider,
-    const SharedStepImportSettings& step_settings
+    const SharedStepImportSettings& step_settings,
+    const FileLoadingLogic::ImportOptions& import_options
 )
 {
     std::optional<MainThreadDialogProvider> job_dialog_provider{
@@ -385,7 +391,8 @@ std::vector<FileLoadingLogic::ImportedFileData> read_files_job(
         tool_count,
         job_dialog_provider ? &*job_dialog_provider : nullptr,
         step_settings->has_value() ? &step_settings->value() : nullptr,
-        report_progress
+        report_progress,
+        import_options
     )};
     report_progress(
         FileOpen::FileLoadStage::AddingToScene,
@@ -405,30 +412,47 @@ void ProjectInteractor::load_project(
     FileOpen::FileLoadDoneFn on_done
 )
 {
+    load_project(
+        file_path,
+        empty_project_action,
+        temporary_file,
+        std::move(on_done),
+        m_dialog_provider
+    );
+}
+
+std::string ProjectInteractor::load_project(
+    const boost::filesystem::path& file_path,
+    EmptyProjectAction empty_project_action,
+    bool temporary_file,
+    FileOpen::FileLoadDoneFn on_done,
+    IMessageDialogProvider* dialog_provider
+)
+{
     invoke_listeners<IProjectsChangedListener>([](IProjectsChangedListener* l) {
         l->on_file_load_started();
     });
 
-    auto on_result{[this, file_path, empty_project_action, temporary_file, on_done](Project&& project)
+    auto on_result{[this, file_path, empty_project_action, temporary_file, on_done](FileLoadingLogic::ProjectLoadData&& result)
     {
-        FileOpen::FileLoadResult result{FileOpen::FileLoadResult::Failed};
+        FileOpen::FileLoadResult file_result{FileOpen::FileLoadResult::Failed};
         try {
             const SelectionId previous_project_id = m_selection.project_id;
             const bool replace_previous_project = empty_project_action == EmptyProjectAction::Replace
                 && selected_project_is_empty();
 
             if (temporary_file) {
-                const std::string name = project.file_name();
-                project.set_file_path({});
-                project.set_file_name(name);
+                const std::string name = result.project.file_name();
+                result.project.set_file_path({});
+                result.project.set_file_name(name);
             }
 
             const tl::expected<SelectionId, std::string> loaded = this->do_load_project(
-                std::move(project),
+                std::move(result),
                 temporary_file ? std::nullopt : std::make_optional(file_path)
             );
             if (loaded.has_value()) {
-                result = FileOpen::FileLoadResult::Loaded;
+                file_result = FileOpen::FileLoadResult::Loaded;
                 if (replace_previous_project) {
                     this->remove_project(previous_project_id);
                 }
@@ -437,7 +461,7 @@ void ProjectInteractor::load_project(
             report_file_load_failure(fmt::format("Loading file failed: {}", e.what()));
         }
         if (on_done) {
-            on_done(result);
+            on_done(file_result);
         }
     }};
 
@@ -449,17 +473,18 @@ void ProjectInteractor::load_project(
                       }
                   }};
 
+    const std::string job_name{next_file_load_job_name("project")};
     Platform::PlatformServices::instance()
         .job_manager()
         .create_job(
-            next_file_load_job_name("project"),
+            job_name,
             // TODO: preset_bundle may change, making its copy wouldn't help
-            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider = m_dialog_provider](
+            [&preset_bundle = m_workbench.preset_bundle(), dialog_provider](
                 Biz::JThread::StopToken stop_token,
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
                 const boost::filesystem::path file_path
-            ) -> Domain::Project
+            ) -> FileLoadingLogic::ProjectLoadData
             {
                 return load_project_job(
                     stop_token,
@@ -477,6 +502,7 @@ void ProjectInteractor::load_project(
         .on_result(on_result)
         .on_exception(on_error)
         .start();
+    return job_name;
 }
 
 void ProjectInteractor::load_projects(
@@ -501,8 +527,13 @@ void ProjectInteractor::load_projects(
         if (state->queue.empty()) {
             if (restored_projects) {
                 for (const boost::filesystem::path& restored : state->restored) {
-                    if (!boost::filesystem::remove(restored)) {
-                        SPDLOG_WARN("Could not removed backed project marked for deletion");
+                    boost::system::error_code ec;
+                    if (!boost::filesystem::remove(restored, ec)) {
+                        SPDLOG_WARN(
+                            "Could not remove restored backup {}: {}",
+                            restored.string(),
+                            ec ? ec.message() : "not found"
+                        );
                     }
                 }
             }
@@ -541,28 +572,36 @@ void ProjectInteractor::load_projects(
                 file_path
             )
             .on_result(
-                [this, state, restored_projects, file_path](Project project)
+                [this, state, restored_projects, file_path](
+                    FileLoadingLogic::ProjectLoadData result
+                )
                 {
                     if (restored_projects) {
-                        auto name = project.file_name();
+                        auto name = result.project.file_name();
 
                         if (const auto first = name.find('_'); first != std::string::npos) {
                             if (const auto second = name.find('_', first + 1);
-                                second != std::string::npos)
-                            {
+                                second != std::string::npos) {
                                 name.erase(0, second + 1);
                             }
                         }
 
-                        name.append(Biz::_u8L("(restored)"));
-                        project.set_file_name(name);
+                        const std::string suffix = Biz::_u8L("(restored)");
+                        if (!name.ends_with(suffix)) {
+                            name.append(suffix);
+                        }
+                        result.project.set_file_name(name);
 
                         state->restored.push_back(file_path);
                     }
 
                     // The job ends only after this returns, a throw would keep the loading dialog open.
                     try {
-                        do_load_project(std::move(project), {});
+                        const tl::expected<SelectionId, std::string> loaded =
+                            do_load_project(std::move(result), {});
+                        if (restored_projects && loaded) {
+                            m_backup_store.invalidate_backup(*loaded);
+                        }
                     } catch (const std::exception& e) {
                         report_file_load_failure(fmt::format("Loading file failed: {}", e.what()));
                     }
@@ -591,9 +630,9 @@ tl::expected<SelectionId, std::string> ProjectInteractor::new_project_with_prese
     const ConfigPack& config_pack
 )
 {
-    Project project;
-    project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
-    ConfigContainer& config_container = *project.config_containers().front();
+    FileLoadingLogic::ProjectLoadData result;
+    result.project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
+    ConfigContainer& config_container = *result.project.config_containers().front();
 
     config_container.mutable_selected_preset() = SelectedPreset::make(preset_metadata, config_pack);
     if (const ConfigPackFDM* config_pack_fdm = std::get_if<ConfigPackFDM>(&config_pack)) {
@@ -602,7 +641,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::new_project_with_prese
         config_container.sla_project_settings() = config_pack_sla->sla_project_settings;
     }
 
-    return do_load_project(std::move(project));
+    return do_load_project(std::move(result));
 }
 
 namespace {
@@ -668,6 +707,8 @@ void publish(Domain::Model& model, IMessageDialogProvider* messager) {
             if (!mv->emboss_shape->svg_file.has_value())
                 continue; // do not contain svg file
             SvgFile* svg = &(*mv->emboss_shape->svg_file);
+            if (svg->file_data == nullptr)
+                continue; // Nothing to store, e.g. the SVG was missing in the loaded project (PD-31239).
             if (svg->path_in_3mf.empty())
                 exist_new_svg = true;
             svgs.push_back(svg);
@@ -710,26 +751,42 @@ void publish(Domain::Model& model, IMessageDialogProvider* messager) {
 }
 }
 
-void ProjectInteractor::save_selected_project(
+tl::expected<void, std::string> ProjectInteractor::save_selected_project(
     const boost::filesystem::path& file_path,
     const Store3mfParam& params
 )
 {
-    save_project(selected_project_id(), file_path, params);
+    return save_project(selected_project_id(), file_path, params);
 }
 
-void ProjectInteractor::save_project(
+tl::expected<void, std::string> ProjectInteractor::save_project(
     Domain::SelectionId project_id,
     const boost::filesystem::path& file_path,
     const Store3mfParam& params
 )
 {
+    return save_project(project_id, file_path, params, m_dialog_provider);
+}
+
+tl::expected<void, std::string> ProjectInteractor::save_project(
+    Domain::SelectionId project_id,
+    const boost::filesystem::path& file_path,
+    const Store3mfParam& params,
+    IMessageDialogProvider* dialog_provider
+)
+{
     Domain::Project& project = m_workbench.project(project_id);
     project.increment_version();
-    project.set_file_path(file_path);
-    publish(project.model(), m_dialog_provider);
-    store_3mf(file_path.string(), project, params);
+    publish(project.model(), dialog_provider);
+    try {
+        store_3mf(file_path.string(), project, params);
+    } catch (const Store3mfException& e) {
+        SPDLOG_ERROR("Saving project to {} failed: {}", file_path.string(), e.what());
+        invoke_listeners<IProjectsChangedListener>([&e](auto* l) { l->on_project_save_failed(e.what()); });
+        return tl::unexpected<std::string>{e.what()};
+    }
 
+    project.set_file_path(file_path);
     project.directory_storage().set_project_dir(file_path);
 
     invoke_listeners<IProjectsChangedListener>(
@@ -739,6 +796,8 @@ void ProjectInteractor::save_project(
             l->on_project_saved(project_id);
         }
     );
+
+    return {};
 }
 
 void ProjectInteractor::select_project(Domain::SelectionId project_id)
@@ -880,9 +939,11 @@ tl::expected<void, std::string> ProjectInteractor::apply_virtual_extruders(
     }
 
     // Validates first, so on failure the model stays untouched.
-    tl::expected<void, std::string> write_result =
-        m_virtual_extruder_interactor
-            .set_virtual_extruders(project_id, config_container_id, new_virtual_extruders);
+    tl::expected<void, std::string> write_result = m_extruder_interactor.set_virtual_extruders(
+        project_id,
+        config_container_id,
+        new_virtual_extruders
+    );
     if (!write_result.has_value()) {
         return write_result;
     }
@@ -1396,11 +1457,32 @@ void ProjectInteractor::load_models_to_project(
     FileOpen::FileLoadDoneFn on_done
 )
 {
+    load_models_to_project(
+        std::move(paths),
+        FileLoadingLogic::ImportOptions{.temporary_sources = temporary_sources},
+        [on_done = std::move(on_done)](FileOpen::FileLoadResult result, const Domain::ElementRefs&)
+        {
+            if (on_done) {
+                on_done(result);
+            }
+        },
+        m_dialog_provider
+    );
+}
+
+std::string ProjectInteractor::load_models_to_project(
+    std::vector<boost::filesystem::path> paths,
+    const FileLoadingLogic::ImportOptions& import_options,
+    std::function<void(FileOpen::FileLoadResult, const Domain::ElementRefs&)> on_done,
+    IMessageDialogProvider* dialog_provider
+)
+{
     if (paths.empty()) {
         if (on_done) {
-            on_done(FileOpen::FileLoadResult::Loaded);
+            on_done(FileOpen::FileLoadResult::Loaded, {});
         }
-        return;
+
+        return {};
     }
 
     invoke_listeners<IProjectsChangedListener>([](IProjectsChangedListener* l) {
@@ -1413,8 +1495,12 @@ void ProjectInteractor::load_models_to_project(
         m_workbench.project(project_id).find_config_container(selected_bed.config_container_id)
     };
     const int slot_count{static_cast<int>(cc->selected_preset().hw_config.material_slot_count())};
+    // Set on the main thread when the files are added, on_done reads it right after.
+    const std::shared_ptr<Domain::ElementRefs> added_instances{
+        std::make_shared<Domain::ElementRefs>()
+    };
 
-    auto on_result{[this, project_id, first_path = paths.front(), temporary_sources](
+    auto on_result{[this, project_id, first_path = paths.front(), import_options, added_instances](
                        std::vector<FileLoadingLogic::ImportedFileData> data
                    ) -> FileOpen::FileLoadResult
     {
@@ -1439,14 +1525,14 @@ void ProjectInteractor::load_models_to_project(
                 scene_interactor(),
                 config_container->bed().center()
                     + Biz::Algorithms::Point::to_2d(bed_instance.transformation.get_offset()),
-                FileLoadingLogic::ImportOptions{.temporary_sources = temporary_sources}
+                import_options
             )
         };
         if (import_result.instances.empty()) {
             return FileOpen::FileLoadResult::Failed;
         }
 
-        if (!temporary_sources) {
+        if (!import_options.temporary_sources) {
             set_project_dir(project_id, first_path);
         }
 
@@ -1462,10 +1548,30 @@ void ProjectInteractor::load_models_to_project(
                 l->on_geometry_only_imported();
             });
         }
+        invoke_listeners<IProjectsChangedListener>(
+            [project_id, &import_result](IProjectsChangedListener* l)
+            { l->on_models_imported(project_id, import_result.instances); }
+        );
+
+        *added_instances = import_result.instances;
         return FileOpen::FileLoadResult::Loaded;
     }};
 
-    start_file_read_job("models", std::move(paths), slot_count, project_id, on_result, on_done);
+    return start_file_read_job(
+        "models",
+        std::move(paths),
+        slot_count,
+        project_id,
+        dialog_provider,
+        import_options,
+        on_result,
+        [on_done = std::move(on_done), added_instances](FileOpen::FileLoadResult result)
+        {
+            if (on_done) {
+                on_done(result, *added_instances);
+            }
+        }
+    );
 }
 
 void ProjectInteractor::load_volumes_to_selected_object(
@@ -1496,34 +1602,52 @@ void ProjectInteractor::load_volumes_to_selected_object(
             );
             return FileOpen::FileLoadResult::Failed;
         }
-        FileLoadingLogic::add_imported_volumes_to_selected_object(
-            std::move(data),
-            volume_type,
-            scene_interactor()
+        const Domain::ElementRefs volumes{
+            FileLoadingLogic::add_imported_volumes_to_selected_object(
+                std::move(data),
+                volume_type,
+                scene_interactor()
+            )
+        };
+        invoke_listeners<IProjectsChangedListener>(
+            [project_id, &volumes](IProjectsChangedListener* l)
+            { l->on_volumes_imported(project_id, volumes); }
         );
         return FileOpen::FileLoadResult::Loaded;
     }};
 
-    start_file_read_job("volumes", std::move(paths), 1, project_id, on_result, on_done);
+    start_file_read_job(
+        "volumes",
+        std::move(paths),
+        1,
+        project_id,
+        m_dialog_provider,
+        {},
+        on_result,
+        on_done
+    );
 }
 
-void ProjectInteractor::start_file_read_job(
+std::string ProjectInteractor::start_file_read_job(
     const std::string& kind,
     std::vector<boost::filesystem::path> paths,
     int tool_count,
     SelectionId project_id,
+    IMessageDialogProvider* dialog_provider,
+    const FileLoadingLogic::ImportOptions& import_options,
     std::function<FileOpen::FileLoadResult(std::vector<FileLoadingLogic::ImportedFileData>)> apply,
     FileOpen::FileLoadDoneFn on_done
 )
 {
     SharedStepImportSettings step_settings{make_shared_step_import_settings()};
     m_projects_with_file_reads.insert(project_id);
+    const std::string job_name{next_file_load_job_name(kind)};
 
     Platform::PlatformServices::instance()
         .job_manager()
         .create_job(
-            next_file_load_job_name(kind),
-            [tool_count, dialog_provider = m_dialog_provider, step_settings](
+            job_name,
+            [tool_count, dialog_provider, import_options, step_settings](
                 Biz::JThread::StopToken stop_token,
                 Platform::IMainThreadDispatcher& dispatcher,
                 Platform::JobManager::ProgressTracker progress_tracker,
@@ -1537,7 +1661,8 @@ void ProjectInteractor::start_file_read_job(
                     paths,
                     tool_count,
                     dialog_provider,
-                    step_settings
+                    step_settings,
+                    import_options
                 );
             },
             std::move(paths)
@@ -1574,6 +1699,7 @@ void ProjectInteractor::start_file_read_job(
             }
         )
         .start();
+    return job_name;
 }
 
 void ProjectInteractor::end_file_read(SelectionId project_id)
@@ -1708,14 +1834,18 @@ static void reload_config_container_after_undo(
     std::unique_ptr<Domain::ConfigContainer>& active_container,
     const std::unique_ptr<Domain::ConfigContainer>& new_container,
     Biz::Scene::SceneInteractor& scene_interactor,
-    bool is_different_printer
+    bool is_different_preset
 )
 {
     active_container->set_bed(new_container->bed());
 
-    if (is_different_printer)
-    {
-        active_container->mutable_selected_preset() = new_container->selected_preset();
+    if (is_different_preset) {
+        SelectedPreset& preset     = active_container->mutable_selected_preset();
+        SelectedPreset& new_preset = new_container->mutable_selected_preset();
+        if (preset.hw_config.id == new_preset.hw_config.id) {
+            new_preset.macro_overrides = std::move(preset.macro_overrides);
+        }
+        preset = std::move(new_preset);
     }
 
     std::set<std::size_t> new_bed_instance_ids{get_ids(new_container->bed_instances())};
@@ -1826,7 +1956,7 @@ void ProjectInteractor::reload_config_containers_after_undo(
 
         listener_notifications.add(
             [this, project_id, id]
-            { m_virtual_extruder_interactor.notify_virtual_extruders_changed(project_id, id); }
+            { m_extruder_interactor.notify_virtual_extruders_changed(project_id, id); }
         );
     }
 
@@ -1849,9 +1979,11 @@ void ProjectInteractor::reload_config_containers_after_undo(
         ASSERT(active_it != old_containers.end());
         ASSERT(new_it != new_containers.end());
 
-        const bool is_different_printer{
-            (*active_it)->selected_preset().hw_config.id
-            != (*new_it)->selected_preset().hw_config.id
+        const SelectedPreset& active_preset = (*active_it)->selected_preset();
+        const SelectedPreset& new_preset    = (*new_it)->selected_preset();
+        const bool is_different_preset{
+            active_preset.hw_config.id != new_preset.hw_config.id
+            || active_preset.enabled_extruders != new_preset.enabled_extruders
         };
 
         reload_config_container_after_undo(
@@ -1859,14 +1991,14 @@ void ProjectInteractor::reload_config_containers_after_undo(
             *active_it,
             *new_it,
             m_scene_interactor,
-            is_different_printer
+            is_different_preset
         );
 
         const bool virtual_extruders_differ =
             (*active_it)->virtual_extruders() != (*new_it)->virtual_extruders();
 
         if (virtual_extruders_differ) {
-            m_virtual_extruder_interactor.restore_virtual_extruders_after_undo(
+            m_extruder_interactor.restore_virtual_extruders_after_undo(
                 project_id,
                 config_container_id,
                 std::move((*new_it)->virtual_extruders()),
@@ -1874,7 +2006,7 @@ void ProjectInteractor::reload_config_containers_after_undo(
             );
         }
 
-        if (is_different_printer) {
+        if (is_different_preset) {
             invoke_listeners<ISelectedConfigContainerChangedListener>(
                 [&](auto* l)
                 { l->on_selected_config_container_changed(project_id, config_container_id); }

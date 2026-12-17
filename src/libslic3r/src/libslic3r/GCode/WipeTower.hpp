@@ -442,6 +442,20 @@ private:
     ) const;
 
     bool has_semm_loading_move() const;
+
+    /**
+     * @brief Duration of one ramming_speed item.
+     *
+     * @note It differs for SEMM and multitool ramming (see set_extruder()).
+     */
+    float get_ramming_time_step(size_t tool) const;
+
+    /**
+     * @brief Whether ramming is done when unloading the given tool.
+     *
+     * @note SEMM always rams, multitool only when enabled for the filament.
+     */
+    bool is_ramming_enabled(size_t tool) const;
 };
 
 

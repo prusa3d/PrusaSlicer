@@ -322,6 +322,9 @@ private:
     };
     Palette m_tool_colors;
     Palette m_color_print_colors;
+
+    /// Palette of the current color range interpolated by the segments shaders.
+    Render::TexturePtr m_palette_texture;
  
 #if USE_TEXTURE_BUFFER
     Render::TextureBuffer* m_positions_buffer{ nullptr };
@@ -334,8 +337,8 @@ private:
     {
     public:
         void init(Render::Device* device, size_t vertices_count);
-        void set_positions(const std::vector<Vec4f>& positions);
-        void set_heights_widths_angles(const std::vector<Vec4f>& heights_widths_angles);
+        void set_positions(const std::vector<Domain::Vec4f>& positions);
+        void set_heights_widths_angles(const std::vector<Domain::Vec4f>& heights_widths_angles);
         void set_colors(const std::vector<float>& colors);
         void set_enabled_segments(const std::vector<uint32_t>& enabled_segments);
         void set_enabled_options(const std::vector<uint32_t>& enabled_options);
@@ -394,10 +397,24 @@ private:
     void update_view_full_range() override;
     void update_color_ranges();
     void update_heights_widths();
+
+    /**
+     * @brief Upload the palette of the current color range into the texture sampled by the segments shaders.
+     */
+    void update_palette_texture();
+
     void render_segments(Scene::Node* node, const Domain::Vec3f& camera_position);
     void render_options(Scene::Node* node);
     void render_cog_marker(Scene::Node* node);
     void render_tool_marker(Scene::Node* node);
+
+    /**
+     * @brief Content of the colors buffer for the vertex.
+     *
+     * @return The value encoded as -(value + 1), which the segments shaders convert into a color of the palette,
+     *         or the encoded color of vertex_color().
+     */
+    float encoded_vertex_color(const Biz::libpgcode::MoveVertex& vertex) const;
 };
 
 } // namespace Slic3r::App::libvgcode

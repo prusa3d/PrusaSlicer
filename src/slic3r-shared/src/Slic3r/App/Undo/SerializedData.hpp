@@ -3,7 +3,9 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <variant>
+#include <vector>
 
 #include "Slic3r/Domain/TriangleMesh.hpp"
 #include "Slic3r/App/Undo/ChannelId.hpp"
@@ -33,7 +35,7 @@ struct VersionedChunk
 struct ConfigContainerChunk
 {
     std::string serialized_data;
-    std::tuple<std::string, std::size_t> config_id{};
+    std::tuple<std::string, std::size_t, std::vector<bool>> config_id{};
 
     bool operator==(const ConfigContainerChunk& other) const = default;
 };
