@@ -9,7 +9,6 @@
 #include "fmt/format.h"
 
 #include <algorithm>
-#include <charconv>
 
 namespace Slic3r::Biz::Preset {
 
@@ -26,21 +25,29 @@ void PrinterPresetSelector::warn(const std::string& msg)
 
 PreferredMaterialTypes PrinterPresetSelector::connect_material_types(
     const nlohmann::json& printer_json,
-    size_t slot_count
+    const Domain::Preset::HwPrinterConfig& hw_config
 )
 {
-    PreferredMaterialTypes material_types(slot_count);
+    PreferredMaterialTypes material_types(hw_config.material_slot_count());
     if (!printer_json.contains("tools") || !printer_json["tools"].is_object()) {
         return material_types;
     }
 
     for (const auto& [tool_key, tool_json] : printer_json["tools"].items()) {
+        // The material slot at the key's address: a tool ("1"), or a slot of a tool's feeder
+        // ("0.2" on an MMU, whose tool "0" has no material of its own)
+        const tl::expected<Domain::Preset::Address, std::string> address =
+            Domain::Preset::to_address(tool_key);
+        if (!address.has_value() || !tool_json.is_object()) {
+            continue;
+        }
         size_t slot_idx = 0;
-        const auto [ptr, ec] =
-            std::from_chars(tool_key.data(), tool_key.data() + tool_key.size(), slot_idx);
-        if (ec != std::errc{} || ptr != tool_key.data() + tool_key.size()
-            || slot_idx >= slot_count)
-        {
+        auto it         = Domain::Preset::MaterialIterator(hw_config);
+        while (it.is_valid() && it.address() != *address) {
+            ++it;
+            ++slot_idx;
+        }
+        if (!it.is_valid()) {
             continue;
         }
 
