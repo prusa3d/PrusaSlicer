@@ -255,3 +255,27 @@ TEST_CASE("Custom G-code", "[CustomGCode]")
         }
     }
 }
+
+TEST_CASE("Custom G-code sees current extrusion totals", "[CustomGCode]")
+{
+    TestConfig config;
+    config.filament[0].items.opt("filament_density").set(1.25);
+    config.printer.items.opt("layer_gcode").set(";layer_weight [extruded_weight_total]");
+    config.printer.items.opt("end_gcode").set(
+        ";usage {extruded_weight_total} {extruded_volume_total} {extruded_weight[0]} {extruded_volume[0]}");
+
+    const std::string gcode = Test::slice({ Test::TestMesh::cube_2x20x10 }, config);
+    const size_t layer = gcode.rfind("\n;layer_weight ");
+    const size_t end = gcode.find("\n;usage ");
+    REQUIRE(layer != std::string::npos);
+    REQUIRE(end != std::string::npos);
+
+    double layer_weight, weight, volume, tool_weight, tool_volume;
+    REQUIRE(sscanf(gcode.c_str() + layer, "\n;layer_weight %lf", &layer_weight) == 1);
+    REQUIRE(sscanf(gcode.c_str() + end, "\n;usage %lf %lf %lf %lf", &weight, &volume, &tool_weight, &tool_volume) == 4);
+    CHECK(layer_weight > 0.);
+    CHECK(weight > layer_weight);
+    CHECK(volume > 0.);
+    CHECK(tool_weight == weight);
+    CHECK(tool_volume == volume);
+}

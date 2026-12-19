@@ -258,11 +258,12 @@ void GCodeGenerator::PlaceholderParserIntegration::update_from_gcodewriter(
             total_weight += w;
         }
 
-        this->output_config.set("extruded_volume", extruded_volume);
-        this->output_config.set("extruded_weight", extruded_weight);
+        // The parser resolves these read-only values before it looks in output_config.
+        this->parser.set("extruded_volume", extruded_volume);
+        this->parser.set("extruded_weight", extruded_weight);
 
-        this->output_config.set("extruded_volume_total", total_volume);
-        this->output_config.set("extruded_weight_total", total_weight);
+        this->parser.set("extruded_volume_total", total_volume);
+        this->parser.set("extruded_weight_total", total_weight);
 
         this->output_config.set("e_retracted", this->e_retracted);
         this->output_config.set("e_restart_extra", this->e_restart_extra);
