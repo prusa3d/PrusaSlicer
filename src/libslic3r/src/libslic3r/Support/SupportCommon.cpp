@@ -355,6 +355,9 @@ SupportGeneratorLayersPtr generate_raft_base(
         const bool     brim_outer      = brim_type == Domain::BrimType::OuterOnly || brim_type == Domain::BrimType::OuterAndInner;
         const bool     brim_inner      = brim_type == Domain::BrimType::InnerOnly || brim_type == Domain::BrimType::OuterAndInner;
         const auto     brim_separation = scaled<float>(object.config().get<double>("brim_separation") + object.config().get<double>("brim_width"));
+        // Holes that get no brim. Subtracted only after the union, because the outer brim offset
+        // of an island nested inside a hole would otherwise cover that hole again.
+        Polygons brim_free_holes;
         for (const ExPolygon &ex : object.layers().front()->lslices) {
             if (brim_outer && brim_inner)
                 Slic3r::append(brim, offset(ex, brim_separation));
@@ -370,10 +373,14 @@ SupportGeneratorLayersPtr generate_raft_base(
                     Algorithms::Polygon::reverse(holes);
                     Slic3r::append(brim, std::move(holes));
                 } else
-                    Slic3r::append(brim, ex.holes);
+                    Slic3r::append(brim_free_holes, ex.holes);
             }
         }
         brim = union_(brim);
+        if (!brim_free_holes.empty()) {
+            Algorithms::Polygon::reverse(brim_free_holes);
+            brim = diff(brim, brim_free_holes);
+        }
     }
 
     // How much to inflate the support columns to be stable. This also applies to the 1st layer, if no raft layers are to be printed.
