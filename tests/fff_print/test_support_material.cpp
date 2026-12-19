@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "Slic3r/Biz/Algorithms/Polygon.hpp"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
+#include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Layer.hpp"
 
 #include "test_data.hpp" // get access to init_print, etc
@@ -205,6 +207,61 @@ TEST_CASE("SupportMaterial: Raft under a levitating edge-balanced object", "[Sup
     }
 
     REQUIRE(pure_raft_interface_layer);
+}
+
+TEST_CASE(
+    "SupportMaterial: Outer brim does not trim first layer support inside a hole with an island",
+    "[SupportMaterial]"
+)
+{
+    using Biz::Algorithms::TriangleMesh::make_cube;
+
+    // 30x30 mm frame with a 14x14 mm hole, a 2x2 mm pillar standing in the hole and a roof over all
+    // of it. The pillar is an island inside the hole of the frame on the first layer, and its outer
+    // brim offset covers the whole hole, although no brim is printed there.
+    auto make_box = [](double x, double y, double z, double tx, double ty, double tz)
+    {
+        TriangleMesh box = make_cube(x, y, z);
+        box.translate(
+            Vec3f(static_cast<float>(tx), static_cast<float>(ty), static_cast<float>(tz))
+        );
+        return box;
+    };
+    TriangleMesh mesh = make_box(30., 8., 10., 0., 0., 0.);
+    mesh.merge(make_box(30., 8., 10., 0., 22., 0.));
+    mesh.merge(make_box(8., 15., 10., 0., 7.5, 0.));
+    mesh.merge(make_box(8., 15., 10., 22., 7.5, 0.));
+    mesh.merge(make_box(2., 2., 10., 14., 14., 0.));
+    mesh.merge(make_box(30., 30., 2.5, 0., 0., 9.5));
+
+    TestConfig config;
+    config.print.items.opt("support_material").set(SupportMode::Everywhere);
+    config.print.items.opt("dont_support_bridges").set(false);
+    config.print.items.opt("brim_type").set(Domain::BrimType::OuterOnly);
+    config.print.items.opt("brim_width").set(10.0);
+
+    Print print;
+    Test::init_and_process_print({mesh}, print, config);
+
+    const PrintObject* object = print.objects().front();
+    REQUIRE(!object->support_layers().empty());
+
+    Polygons holes;
+    for (const ExPolygon& island : object->layers().front()->lslices) {
+        Slic3r::append(holes, island.holes);
+    }
+    REQUIRE(holes.size() == 1);
+    Biz::Algorithms::Polygon::reverse(holes);
+
+    // Support printed together with the first object layer. Its absence leaves the support layers
+    // starting higher up.
+    const SupportLayer* first_support_layer = object->support_layers().front();
+    REQUIRE(is_approx(first_support_layer->print_z, object->layers().front()->print_z));
+
+    Polylines first_layer_support;
+    first_support_layer->support_fills.collect_polylines(first_layer_support);
+
+    REQUIRE(!intersection_pl(first_layer_support, holes.front()).empty());
 }
 
 #if 0
