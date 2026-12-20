@@ -127,7 +127,31 @@ struct CanceledException : public std::runtime_error
     CanceledException() : std::runtime_error{"canceled"} {}
 };
 
-std::optional<ArbitraryShape> extract_outline(const InstanceMeshes& meshes, const StopCondition stop_condition)
+/// Center of the model parts of @p meshes in XY.
+Vec2d model_parts_center(const InstanceMeshes& meshes)
+{
+    BoundingBox2d box;
+    for (const InstanceMesh& mesh : meshes.meshes) {
+        if (mesh.type != ModelVolumeType::MODEL_PART) {
+            continue;
+        }
+        for (const Domain::Vec3f& vertex : mesh.mesh_ptr->its.vertices) {
+            const Vec3d transformed{mesh.trafo * vertex.cast<double>()};
+            const Vec2d xy{transformed.x(), transformed.y()};
+            box = box.defined ? merge(box, xy) : BoundingBox2d{xy, xy, true};
+        }
+    }
+    return box.defined ? Vec2d{Algorithms::BoundingBox::center(box)} : Vec2d{Vec2d::Zero()};
+}
+
+/// @param origin If set, the outline is moved by minus the center of the model parts. The arrange
+/// code works with coordinates of about 1073 mm at most, but the geometry of an object can be far
+/// from its origin. The caller moves the packed instance back, see restore_origins().
+std::optional<ArbitraryShape> extract_outline(
+    const InstanceMeshes& meshes,
+    const StopCondition stop_condition,
+    const std::optional<Vec2d>& origin = std::nullopt
+)
 {
     ArbitraryShape result;
 
@@ -142,7 +166,11 @@ std::optional<ArbitraryShape> extract_outline(const InstanceMeshes& meshes, cons
             if (mesh.type != ModelVolumeType::MODEL_PART) {
                 continue;
             }
-            const Polygons vol_outline{project_mesh(mesh.mesh_ptr->its, mesh.trafo, stop_condition, 0.0)};
+            Transform3d trafo{mesh.trafo};
+            if (origin) {
+                trafo.pretranslate(Vec3d{-origin->x(), -origin->y(), 0.0});
+            }
+            const Polygons vol_outline{project_mesh(mesh.mesh_ptr->its, trafo, stop_condition, 0.0)};
             result = union_ex(result, vol_outline);
         } catch (const CanceledException&) {
             return std::nullopt;
@@ -225,15 +253,24 @@ std::vector<InstanceMeshes> get_meshes(
     return result;
 }
 
+/// The center each shape was moved by, see extract_outline().
+using ShapeOrigins = std::map<ElementRef, Vec2d>;
+
 std::optional<std::vector<InputShape>> get_arrange_input(
     const std::vector<InstanceMeshes>& meshes,
-    const StopCondition stop_condition
+    const StopCondition stop_condition,
+    ShapeOrigins* origins = nullptr
 )
 {
     std::vector<InputShape> result;
     result.reserve(meshes.size());
     for (const InstanceMeshes& instance : meshes) {
-        const std::optional<ArbitraryShape> outline{extract_outline(instance, stop_condition)};
+        std::optional<Vec2d> origin;
+        if (origins != nullptr) {
+            origin = model_parts_center(instance);
+            origins->insert_or_assign(instance.element_ref, *origin);
+        }
+        const std::optional<ArbitraryShape> outline{extract_outline(instance, stop_condition, origin)};
         if (!outline) {
             return std::nullopt;
         }
@@ -604,6 +641,20 @@ std::optional<PackingResult> pack_to_bed(
     return result;
 }
 
+/// Moves the instances back by the origins their shapes were moved by before packing.
+/// The shape of an instance is rotated around the origin of the instance, so the move rotates with it.
+void restore_origins(Trafos& trafos, const ShapeOrigins& origins)
+{
+    for (Trafo& trafo : trafos) {
+        const auto it{origins.find(trafo.instance_ref)};
+        if (it == origins.end()) {
+            continue;
+        }
+        const Eigen::Rotation2Dd rotation{trafo.rotation_delta};
+        trafo.absolute_offset -= rotation * it->second;
+    }
+}
+
 struct ArrangeLocalResult {
     std::vector<std::pair<BedRef, Pack>> packs;
     Packs unpacked_packs;
@@ -625,8 +676,9 @@ std::optional<ArrangeLocalResult> arrange_local(
 
     std::vector<std::pair<BedRef, Pack>> packs;
 
+    ShapeOrigins origins;
     const std::optional<std::vector<InputShape>> extra_input{
-        get_arrange_input(extra_instances, stop_condition)
+        get_arrange_input(extra_instances, stop_condition, &origins)
     };
     if (!extra_input) {
         return std::nullopt;
@@ -641,7 +693,7 @@ std::optional<ArrangeLocalResult> arrange_local(
 
     for (const BedWithInstances& bed_with_instances : model_instances_per_bed) {
         const std::optional<std::vector<InputShape>> arrangeable_input{
-            get_arrange_input(bed_with_instances.arrangeable_instances, stop_condition)
+            get_arrange_input(bed_with_instances.arrangeable_instances, stop_condition, &origins)
         };
         if (!arrangeable_input) {
             return std::nullopt;
@@ -708,6 +760,13 @@ std::optional<ArrangeLocalResult> arrange_local(
         } else {
             return std::nullopt;
         }
+    }
+
+    for (auto& bed_and_pack : packs) {
+        restore_origins(bed_and_pack.second.trafos, origins);
+    }
+    for (Pack& pack : unpacked_packs) {
+        restore_origins(pack.trafos, origins);
     }
 
     return ArrangeLocalResult{

@@ -2,6 +2,7 @@
 
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
+#include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/ArrangeInteractor.hpp"
 #include "Slic3r/Biz/IArrangeEventsListener.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
@@ -11,6 +12,7 @@
 #include "Slic3r/TestUtils/TestData.hpp"
 #include <algorithm>
 #include <chrono>
+#include <numbers>
 #include <set>
 #include <thread>
 
@@ -105,7 +107,8 @@ struct ArrangeInteractorFixture
     void run_arrange(
         const std::vector<Biz::BedToArrange>& beds,
         std::optional<std::size_t> config_container_to_add_beds,
-        const Domain::ConstModelInstanceList& extra)
+        const Domain::ConstModelInstanceList& extra,
+        const Biz::Arrange::Settings& settings = Biz::Arrange::Settings{})
     {
         using namespace std::chrono_literals;
 
@@ -115,7 +118,7 @@ struct ArrangeInteractorFixture
             beds,
             config_container_to_add_beds,
             extra,
-            Biz::Arrange::Settings{},
+            settings,
             [&finished]() { finished = true; });
 
         const auto wait_start{std::chrono::steady_clock::now()};
@@ -125,6 +128,64 @@ struct ArrangeInteractorFixture
         }
 
         REQUIRE(finished);
+    }
+
+    /// Arranges the instances of @p object only. Other objects near the origin change how the pile
+    /// is built.
+    void arrange_object(
+        const Domain::ModelObject& object,
+        const Biz::Arrange::Settings& settings = Biz::Arrange::Settings{})
+    {
+        const Domain::SelectionId config_container_id{config_container->id().id};
+        std::vector<Biz::BedToArrange> beds;
+        Domain::ConstModelInstanceList instances;
+        for (const auto& bed_instance : config_container->bed_instances()) {
+            beds.push_back(
+                {Domain::BedRef{config_container_id, bed_instance->id().id},
+                 bed_instance->index()});
+            for (const Domain::ModelInstance* instance : bed_instance->model_instances) {
+                if (instance->get_object() == &object) {
+                    instances.push_back(instance);
+                }
+            }
+        }
+        for (const Domain::ModelInstance* instance :
+             scene_interactor.unplaced_model_instances(project_id)) {
+            if (instance->get_object() == &object) {
+                instances.push_back(instance);
+            }
+        }
+        REQUIRE(instances.size() == 4);
+
+        run_arrange(beds, config_container_id, instances, settings);
+    }
+
+    /// Checks that arrange placed all instances of @p object with their geometry inside a bed.
+    void check_object_on_beds(const Domain::ModelObject& object)
+    {
+        constexpr double tolerance{1.0}; // mm
+        CHECK(arrange_listener.not_arranged.empty());
+        CHECK(project->unplaced_model_instances().empty());
+
+        std::size_t on_beds{0};
+        for (const auto& bed_instance : config_container->bed_instances()) {
+            for (const Domain::ModelInstance* instance : bed_instance->model_instances) {
+                if (instance->get_object() != &object) {
+                    continue;
+                }
+                ++on_beds;
+                const Domain::BoundingBox3d box{
+                    Biz::Algorithms::ModelObject::instance_bounding_box(object, *instance)};
+                const Domain::Vec3d bed_offset{
+                    bed_instance->transformation.get_matrix().translation()};
+                const Domain::Vec2d bed_size{bed_instance->bed.get().contour_aabb_extent()};
+                CHECK(box.min.x() >= bed_offset.x() - tolerance);
+                CHECK(box.min.y() >= bed_offset.y() - tolerance);
+                CHECK(box.max.x() <= bed_offset.x() + bed_size.x() + tolerance);
+                CHECK(box.max.y() <= bed_offset.y() + bed_size.y() + tolerance);
+            }
+        }
+        CHECK(on_beds == 4);
     }
 
     Domain::Workbench workbench;
@@ -341,4 +402,57 @@ TEST_CASE_METHOD(
         !selected_a->get_offset().isApprox(selected_a_offset_before)
         || !selected_b->get_offset().isApprox(selected_b_offset_before)};
     CHECK((selected_not_arranged_count > 0 || at_least_one_selected_moved));
+}
+
+TEST_CASE_METHOD(
+    ArrangeInteractorFixture,
+    "Arranges objects whose geometry is far from their origin",
+    "[ArrangeInteractor]")
+{
+    // The arrange code holds coordinates up to about 1073 mm. A volume offset beyond it, as in
+    // projects saved with an imported object far from the origin, must not break arrange.
+    const Domain::ElementRefs refs{scene_interactor.new_object_from_mesh(
+        Domain::TriangleMesh{Biz::Algorithms::TriangleMesh::make_sphere(cube_size * 0.1, 0.2)})};
+    REQUIRE(refs.size() == 1);
+    const Domain::ModelInstance* source{
+        project->find_instance_by_id(refs.front().object_id, refs.front().instance_id)};
+    REQUIRE(source);
+    Domain::ModelObject* object{project->find_object_by_id(source->get_object()->id().id)};
+    REQUIRE(object);
+    object->volumes.front()->set_offset(Domain::Vec3d{1500.0, 40.0, 0.0});
+
+    add_overlapping_instances(source, 3);
+    arrange_object(*object);
+
+    check_object_on_beds(*object);
+}
+
+TEST_CASE_METHOD(
+    ArrangeInteractorFixture,
+    "Arranges rotated objects whose geometry is far from their origin",
+    "[ArrangeInteractor]")
+{
+    // Rotation turns the offset of the geometry too, so the packed position must account for it.
+    const Domain::ElementRefs refs{scene_interactor.new_object_from_mesh(
+        Domain::TriangleMesh{Biz::Algorithms::TriangleMesh::make_cube(60.0, 12.0, 10.0)})};
+    REQUIRE(refs.size() == 1);
+    const Domain::ModelInstance* source{
+        project->find_instance_by_id(refs.front().object_id, refs.front().instance_id)};
+    REQUIRE(source);
+    Domain::ModelObject* object{project->find_object_by_id(source->get_object()->id().id)};
+    REQUIRE(object);
+
+    // The box is turned by 30 degrees, so arrange has a reason to rotate the instances.
+    Domain::Transform3d volume_matrix{Domain::Transform3d::Identity()};
+    volume_matrix.translate(Domain::Vec3d{-1800.0, 1300.0, 0.0});
+    volume_matrix.rotate(Eigen::AngleAxisd(std::numbers::pi / 6., Eigen::Vector3d::UnitZ()));
+    object->volumes.front()->set_transformation(Domain::Transformation{volume_matrix});
+
+    add_overlapping_instances(source, 3);
+
+    Biz::Arrange::Settings settings;
+    settings.allow_rotations = true;
+    arrange_object(*object, settings);
+
+    check_object_on_beds(*object);
 }
