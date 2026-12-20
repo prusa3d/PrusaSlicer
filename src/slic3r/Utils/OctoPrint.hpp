@@ -38,6 +38,9 @@ public:
     std::string get_host() const override { return m_host; }
     const std::string& get_apikey() const { return m_apikey; }
     const std::string& get_cafile() const { return m_cafile; }
+    // A Klipper printer answers as OctoPrint through Moonraker, which reports each tool's filament
+    // (printer.filaments of the Core One INDX port of Klipper). OctoPrint itself answers 404.
+    bool get_tools(PrinterToolsResult& out, const PrinterToolsOptions& opts) const override;
 
 protected:
 #ifdef WIN32

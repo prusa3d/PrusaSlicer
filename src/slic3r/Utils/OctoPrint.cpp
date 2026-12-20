@@ -799,6 +799,65 @@ bool PrusaLink::get_storage(wxArrayString& storage_path, wxArrayString& storage_
     return res;
 }
 
+bool OctoPrint::get_tools(PrinterToolsResult& out, const PrinterToolsOptions& opts) const
+{
+    namespace detail = printer_tools_detail;
+    const char* name = get_name();
+    out = {};
+    auto url = make_url("printer/objects/query?filaments=slots,loaded&indx_nozzles=nozzles");
+    BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Get Klipper's tools at: %2%") % name % url;
+
+    auto http = Http::get(std::move(url));
+    // Moonraker takes OctoPrint's X-Api-Key, and lets a trusted client in without one
+    set_auth(http);
+    http.header("Accept", "application/json")
+        .timeout_connect(opts.timeout_connect_s)
+        .timeout_max(opts.timeout_max_s)
+        .on_error([&](std::string body, std::string error, unsigned status) {
+            BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error getting Klipper's tools: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
+            out.http_status = status;
+            if (status == 0) {
+                out.status = PrinterToolsStatus::Transport;
+                out.message = error;
+            } else {
+                // 404: OctoPrint itself, or a Moonraker without Klipper's objects
+                out.status = status == 401 || status == 403 ? PrinterToolsStatus::AuthFailed :
+                             status == 404 ? PrinterToolsStatus::Unsupported :
+                                             PrinterToolsStatus::PrinterError;
+                out.message = detail::status_page_summary(body, status);
+            }
+        })
+        .on_complete([&](std::string body, unsigned status) {
+            BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got Klipper's tools: %2%") % name % body;
+            out.http_status = status;
+            if (status != 200) {
+                out.status = PrinterToolsStatus::PrinterError;
+                out.message = detail::status_page_summary(body, status);
+                return;
+            }
+            std::string error;
+            bool named = false;
+            if (detail::parse_moonraker_json(body, out.tools, named, error)) {
+                out.status = PrinterToolsStatus::Ok;
+                if (!named)
+                    out.tools.warnings.emplace_back("only each tool's material: this Klipper keeps no spools "
+                                                    "(printer.filaments.slots)");
+                if (out.tools.tools.empty() && !out.tools.unreadable.empty()) {
+                    out.status  = PrinterToolsStatus::Malformed;
+                    out.message = out.tools.warnings.front();
+                }
+            } else {
+                out.status = PrinterToolsStatus::Malformed;
+                out.message = error;
+            }
+        })
+#ifdef WIN32
+        .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif // WIN32
+        .perform_sync();
+    return true;
+}
+
 bool PrusaLink::get_tools(PrinterToolsResult& out, const PrinterToolsOptions& opts) const
 {
     namespace detail = printer_tools_detail;

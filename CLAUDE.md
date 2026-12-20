@@ -362,6 +362,7 @@ Key files:
 
 Key files:
 - `src/slic3r/Utils/PrinterTools.cpp/hpp`: `fetch_printer_tools()` (builds the PrusaLink host from a physical printer config; wx-free), `PrintHost::get_tools` / `PrusaLink::get_tools`, the strict parser `printer_tools_detail::parse_tools_json`, `fetch_connect_printers()` (Connect, `Http` with Bearer)
+- `src/slic3r/Utils/MoonrakerPrinterTools.cpp`: `parse_moonraker_json` (Klipper's `printer.filaments.slots` / `loaded` and `printer.indx_nozzles`, as Moonraker gives them), `klipper_colour_name`, `klipper_product`; only nlohmann/json + std. `OctoPrint::get_tools` reads it, so an OctoPrint physical printer (Moonraker) is a sync source; `make_plan` selects the preset whose `filamentdb_id` is the tool's `filament_id` first
 - `src/slic3r/Utils/ConnectPrinterTools.cpp`: `parse_connect_printers_json`, `connect_printer_fits`, `normalize_color_rgba`, `printer_colour_in_name`, `connect_error_summary`; only nlohmann/json + std, so it can be compiled and tested on its own
 - `src/slic3r/Utils/FilamentSync.cpp/hpp`: `make_plan()` (vendor + material matching, ranking, create names) and `apply_presets()` (create/install/select on a `PresetBundle`, keeping unsaved filament edits), both wx-free
 - `src/slic3r/GUI/FilamentSyncDialog.cpp/hpp`: entry point, preview dialog, apply + refresh; `resolve_stored_printhost_password()` in `PhysicalPrinterDialog` is shared with uploads

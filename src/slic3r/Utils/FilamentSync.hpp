@@ -51,6 +51,8 @@ struct Candidate
     bool        is_compatible = true;
     /// filament_abrasive, or a carbon or glass fiber filament by its name.
     bool        is_abrasive   = false;
+    /// filamentdb_id: the Filament DB filament the preset was made for, or empty.
+    std::string filamentdb_id;
 };
 
 /// One extruder of the printer profile. Default, external and template presets are left out

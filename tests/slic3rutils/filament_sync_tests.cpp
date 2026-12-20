@@ -1476,3 +1476,69 @@ TEST_CASE("An offered preset is applied like a planned one", "[FilamentSync]")
     REQUIRE(made != nullptr);
     CHECK(made->config.opt_string("filament_colour", 0u) == "#FFFFFF");
 }
+
+// --- Klipper names the Filament DB filament of a tool's spool --------------------------------
+
+namespace {
+
+Candidate of_filament_db(const std::string &name, const std::string &vendor, const std::string &type,
+                         const std::string &colour, const std::string &id)
+{
+    Candidate c     = cand(name, vendor, type, colour);
+    c.filamentdb_id = id;
+    return c;
+}
+
+PrinterTool from_klipper(const std::string &vendor, const std::string &material, const std::string &name,
+                         const std::string &hex, const std::string &filament_id)
+{
+    PrinterTool t = tool(1, vendor, material, printer_tools_detail::klipper_colour_name(name, vendor, material), hex);
+    t.name        = name;
+    t.product     = printer_tools_detail::klipper_product(name, vendor);
+    t.filament_id = filament_id;
+    return t;
+}
+
+} // namespace
+
+TEST_CASE("The preset of the tool's Filament DB filament comes first", "[FilamentSync]")
+{
+    const ExtruderPlan row = plan_one(from_klipper("Spike", "PLA", "Spike PLA Galaxy Black", "#202020", "65a1f0"),
+                                      {cand("Spike PLA Black", "Spike", "PLA", "#000000"),
+                                       of_filament_db("Spike PLA Midnight", "Spike", "PLA", "#202040", "65a1f0"),
+                                       cand("Spike PLA Galaxy Black", "Spike", "PLA", "#202020")});
+    CHECK(row.action == Action::Select);
+    CHECK(row.preset == "Spike PLA Midnight");
+    // Its color is the filament's, whatever the preset's default says
+    CHECK(std::none_of(row.notes.begin(), row.notes.end(), [](const std::string &n) { return n.find("closest") != std::string::npos; }));
+}
+
+TEST_CASE("The Filament DB filament wins over its vendor and material", "[FilamentSync]")
+{
+    const ExtruderPlan row = plan_one(from_klipper("Spike", "PLA", "Spike PLA Red", "#FF0000", "65a1f0"),
+                                      {of_filament_db("My PLA", "Other", "PLA+", "#202040", "65a1f0"),
+                                       cand("Spike PLA Red", "Spike", "PLA", "#FF0000")});
+    CHECK(row.action == Action::Select);
+    CHECK(row.preset == "My PLA");
+}
+
+TEST_CASE("The selected preset of the Filament DB filament is kept", "[FilamentSync]")
+{
+    const ExtruderPlan row = plan_one(from_klipper("Spike", "PLA", "Spike PLA Red", "#FF0000", "65a1f0"),
+                                      {of_filament_db("Spike PLA Red @0.4", "Spike", "PLA", "#FF0000", "65a1f0"),
+                                       of_filament_db("Spike PLA Red @0.6", "Spike", "PLA", "#FF0000", "65a1f0")},
+                                      "Spike PLA Red @0.6");
+    CHECK(row.action == Action::Keep);
+    CHECK(row.preset == "Spike PLA Red @0.6");
+}
+
+TEST_CASE("Without a preset of the Filament DB filament the rest decides and says so", "[FilamentSync]")
+{
+    Candidate hidden = of_filament_db("Spike PLA Rose", "Spike", "PLA", "#FF0000", "65a1f0");
+    hidden.is_visible = false;
+    const ExtruderPlan row = plan_one(from_klipper("Spike", "PLA", "Spike PLA Rose", "#FF0000", "65a1f0"),
+                                      {hidden, cand("Spike PLA Red", "Spike", "PLA", "#FF0000")});
+    CHECK(row.preset == "Spike PLA Red");
+    CHECK(std::any_of(row.notes.begin(), row.notes.end(),
+                      [](const std::string &n) { return n == "No preset of Filament DB's Spike PLA Rose is installed for this extruder."; }));
+}

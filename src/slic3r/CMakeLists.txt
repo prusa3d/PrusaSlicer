@@ -415,6 +415,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/PrinterTools.cpp
     Utils/PrinterTools.hpp
     Utils/ConnectPrinterTools.cpp
+    Utils/MoonrakerPrinterTools.cpp
     Utils/Bonjour.cpp
     Utils/Bonjour.hpp
     Utils/PresetUpdater.cpp

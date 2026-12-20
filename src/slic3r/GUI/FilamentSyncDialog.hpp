@@ -23,7 +23,8 @@ namespace GUI {
 /// Where a sync reads the filaments from, for the edited FFF printer profile.
 enum class FilamentSyncSource {
     None,
-    /// The selected physical printer: PrusaLink, with an address.
+    /// The selected physical printer: PrusaLink, or OctoPrint (a Klipper printer's Moonraker), with
+    /// an address.
     PrusaLink,
     /// The user's Prusa Connect account (signed in to Prusa Account), when no PrusaLink physical
     /// printer is selected and the profile is a Prusa printer's (or saved from one) with a

@@ -327,7 +327,9 @@ FilamentSyncSource filament_sync_source()
         return FilamentSyncSource::None;
     if (const DynamicPrintConfig* cfg = bundle->physical_printers.get_selected_printer_config()) {
         const auto* host_type = cfg->option<ConfigOptionEnum<PrintHostType>>("host_type");
-        if (host_type && host_type->value == htPrusaLink && cfg->has("print_host") && !cfg->opt_string("print_host").empty())
+        // PrusaLink, or OctoPrint, as which a Klipper printer's Moonraker answers
+        if (host_type && (host_type->value == htPrusaLink || host_type->value == htOctoPrint) && cfg->has("print_host") &&
+            !cfg->opt_string("print_host").empty())
             return FilamentSyncSource::PrusaLink;
     }
     const UserAccount* account = user_account();
@@ -471,7 +473,8 @@ void sync_filaments_from_printer(wxWindow* parent)
         const UserAccount* account = user_account();
         const bool         signed_in = account && account->is_logged();
         wxString           text = _L("To read the filaments loaded in your printer, select a physical printer for this printer profile, "
-                                     "with PrusaLink as its host and its address and API key or password set.") +
+                                     "with PrusaLink as its host and its address and API key or password set, or for a "
+                                     "Klipper printer OctoPrint as its host and its address.") +
                         "\n\n" + _L("Add one with the cog icon next to the Printer list: Add physical printer.") + "\n\n";
         // Signed in, the profile is what keeps Prusa Connect out
         text += signed_in ? _L("Prusa Connect can't be read for this printer profile: it isn't a Prusa printer's profile with a "
@@ -501,7 +504,8 @@ void sync_filaments_from_printer(wxWindow* parent)
     case PrinterToolsStatus::Unsupported:
         show_info(parent,
                   format_wxstr(_L("%1% doesn't report the filaments in its tools. Syncing needs a CORE One INDX with "
-                                  "firmware that has Filament Slots."), pp.name),
+                                  "firmware that has Filament Slots, or a Klipper printer whose Moonraker reports a "
+                                  "[filaments] section."), pp.name),
                   dialog_title());
         return;
     case PrinterToolsStatus::AuthFailed:
@@ -524,7 +528,7 @@ void sync_filaments_from_printer(wxWindow* parent)
     update_filament_list_visibility();
 
     if (res.tools.tools.empty()) {
-        show_info(parent, format_wxstr(_L("%1% reports no tools: none of its docks is calibrated."), pp.name), dialog_title());
+        show_info(parent, format_wxstr(_L("%1% reports no tools: none of its docks is calibrated, or Klipper lists none."), pp.name), dialog_title());
         return;
     }
     preview_and_apply(parent, bundle, res.tools, pp.name, /* from_connect */ false);

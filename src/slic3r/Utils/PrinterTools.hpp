@@ -15,7 +15,9 @@ class DynamicPrintConfig;
 // The filament loaded in each tool, as a printer with Filament Slots reports it over PrusaLink
 // (GET /api/v1/tools, CORE One INDX firmware), or as Prusa Connect has it for a printer (GET
 // /slicer/v2/printers): what the printer reported, or the material assigned to the tool in
-// Connect's Tools page. Free of wx, so the test binary can use it.
+// Connect's Tools page; or as a Klipper printer's Moonraker reports it (GET
+// /printer/objects/query, printer.filaments.slots of the Core One INDX port of Klipper). Free of
+// wx, so the test binary can use it.
 
 /// One tool (dock) of the printer. The firmware leaves out docks that aren't calibrated, so the
 /// tools a printer reports can have gaps.
@@ -36,8 +38,14 @@ struct PrinterTool
     /// "#RRGGBB" in uppercase, or empty when the printer reports no color.
     std::string color_hex;
     /// The product name of a material assigned in Prusa Connect, without the brand ("Pro PCTG,
-    /// Translucent Cyan"); empty from PrusaLink and when Connect knows only the type.
+    /// Translucent Cyan"); from Klipper, the spool's name without its vendor ("PLA Galaxy Black");
+    /// empty from PrusaLink and when Connect knows only the type.
     std::string product;
+    /// From Klipper: the name of the spool's filament as it was named ("Prusament PLA Galaxy
+    /// Black"), and the id of that filament in Filament DB when the spool was picked from there
+    /// (a preset's filamentdb_id). Empty otherwise.
+    std::string name;
+    std::string filament_id;
     double      nozzle_diameter = 0.;
     bool        hardened        = false;
     bool        high_flow       = false;
@@ -160,6 +168,21 @@ std::string printer_colour(const std::string &product, const std::string &color_
 
 /// One line for the user from Prusa Connect's error reply: its "message", or "HTTP <status>".
 std::string connect_error_summary(const std::string &body, unsigned status);
+
+/// Parses Moonraker's reply to GET /printer/objects/query?filaments=slots,loaded&indx_nozzles=nozzles,
+/// {"result":{"status":{"filaments":{"slots":[...]},"indx_nozzles":{"nozzles":[...]}}}}. Tool
+/// T0 is extruder 0. named tells whether Klipper keeps each tool's spool (slots), or only its
+/// material (loaded). Returns false and sets error when the reply isn't JSON, or has no
+/// filaments or no list of tools; tool entries that can't be read are skipped with a warning.
+/// Never throws.
+bool parse_moonraker_json(const std::string &body, PrinterTools &out, bool &named, std::string &error);
+
+/// The part of a spool's name that names its color, without a leading vendor and material, as
+/// the name has them: "Prusament PLA Galaxy Black" is "Galaxy Black".
+std::string klipper_colour_name(const std::string &name, const std::string &vendor, const std::string &material);
+
+/// A spool's name without a leading vendor: "Prusament PLA Galaxy Black" is "PLA Galaxy Black".
+std::string klipper_product(const std::string &name, const std::string &vendor);
 
 /// Parses the body of GET /api/v1/tools, {"tools":{"1":{...},...}}. Returns false and sets
 /// error when the body isn't JSON or has no "tools" object; tool entries that can't be read are

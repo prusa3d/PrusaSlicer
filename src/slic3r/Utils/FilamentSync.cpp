@@ -662,8 +662,24 @@ Plan make_plan(const PrinterTools &tools, const std::vector<ExtruderState> &extr
                 invisible_system.push_back(&c);
         }
 
-        const Candidate *pick = best_of(want, visible);
-        if (pick) {
+        // The preset of the tool's very filament, when Klipper names one of Filament DB's: the
+        // spool was picked from there, and Filament DB made this preset for it (its filamentdb_id).
+        // It goes first, whatever its vendor, material and color say; the selected one of several.
+        const Candidate *same_filament = nullptr;
+        if (!tool.filament_id.empty()) {
+            std::vector<const Candidate *> same;
+            for (const Candidate &c : ex.candidates)
+                if (c.is_compatible && c.is_visible && c.filamentdb_id == tool.filament_id)
+                    same.push_back(&c);
+            const auto current = std::find_if(same.begin(), same.end(), [&](const Candidate *c) { return c->name == ex.selected; });
+            same_filament = current != same.end() ? *current : best_of(want, same);
+            if (!same_filament)
+                row.notes.emplace_back("No preset of Filament DB's " + (tool.name.empty() ? std::string("filament") : tool.name) +
+                                       " is installed for this extruder.");
+        }
+
+        const Candidate *pick = same_filament ? same_filament : best_of(want, visible);
+        if (pick && !same_filament) {
             const auto current = std::find_if(visible.begin(), visible.end(), [&](const Candidate *c) { return c->name == ex.selected; });
             if (current != visible.end() && fits_as_well(want, **current, *pick))
                 pick = *current;
@@ -671,7 +687,7 @@ Plan make_plan(const PrinterTools &tools, const std::vector<ExtruderState> &extr
         // A system preset that isn't installed, when nothing installed fits, only another color
         // does, or it fits Prusa Connect's product better
         bool install = false;
-        if (const Candidate *hidden = best_of(want, invisible_system);
+        if (const Candidate *hidden = same_filament ? nullptr : best_of(want, invisible_system);
             hidden && (!pick || (colour_tier(want, *pick) == 2 && fits_better(rank(want, *hidden), rank(want, *pick))) ||
                        names_product_better(want, *hidden, *pick))) {
             pick    = hidden;
@@ -681,7 +697,7 @@ Plan make_plan(const PrinterTools &tools, const std::vector<ExtruderState> &extr
         // A known vendor's filament whose presets are all another color gets one of its own
         std::optional<PendingCreate> create;
         std::string                  failure;
-        if (want.vendor_known && (!pick || colour_tier(want, *pick) == 2))
+        if (!same_filament && want.vendor_known && (!pick || colour_tier(want, *pick) == 2))
             create = new_preset(tool, ex, want, failure);
 
         if (create) {
@@ -705,7 +721,8 @@ Plan make_plan(const PrinterTools &tools, const std::vector<ExtruderState> &extr
         if (pick) {
             if (!tool.hardened && pick->is_abrasive)
                 row.notes.emplace_back(abrasive_note(tool, *pick));
-            if (colour_tier(want, *pick) == 2)
+            // (the tool's very filament is its color, whatever the preset's default color says)
+            if (!same_filament && colour_tier(want, *pick) == 2)
                 row.notes.emplace_back((boost::format("No %1% preset is %2%; %3% is the closest.") % tool.material %
                                         (want.colour.empty() ? tool.color_hex : tool.color) % pick->name).str());
         }
@@ -840,6 +857,8 @@ std::vector<ExtruderState> collect_extruder_states(const PresetBundle &bundle)
             c.is_compatible = f.is_compatible;
             c.is_abrasive   = (p->config.has("filament_abrasive") && p->config.opt_bool("filament_abrasive", 0u)) ||
                               is_fiber_filled(p->name);
+            if (const auto *id = p->config.option<ConfigOptionString>("filamentdb_id"))
+                c.filamentdb_id = id->value;
             ex.candidates.emplace_back(std::move(c));
         }
         out.emplace_back(std::move(ex));

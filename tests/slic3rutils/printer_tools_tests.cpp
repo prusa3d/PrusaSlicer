@@ -205,3 +205,118 @@ TEST_CASE("Tools that are listed but unreadable are recorded as such", "[Printer
     // "x" isn't a tool number, so it isn't among them
     CHECK(t.unreadable == std::vector<int>{1, 2});
 }
+
+// --- Moonraker: GET /printer/objects/query?filaments=slots,loaded&indx_nozzles=nozzles -----
+
+namespace {
+
+// The Core One INDX port of Klipper: T0 a spool of Filament DB, T1 one of Dockside's own list
+// (vendor and color name), T2 empty, T3 a material alone. Invented filaments.
+const std::string MOONRAKER_BODY =
+    R"({"result":{"eventtime":1.0,"status":{"filaments":{"loaded":["PLA","PETG","---","ASA"],"slots":[)"
+    R"({"material":"PLA","vendor":"Examplevendor","name":"Examplevendor PLA Ocean Blue","color":"#1f5fa8","filament_id":"65a1f0","spool_id":"65a1f1"},)"
+    R"({"material":"PETG","vendor":"Othervendor","name":"Signal Yellow","color":"#f5c400","filament_id":null,"spool_id":null},)"
+    R"({"material":"---","vendor":null,"name":null,"color":null,"filament_id":null,"spool_id":null},)"
+    R"({"material":"ASA","vendor":null,"name":null,"color":null,"filament_id":null,"spool_id":null}]},)"
+    R"("indx_nozzles":{"nozzles":[{"diameter":0.4,"high_flow":true,"hardened":false},)"
+    R"({"diameter":0.6,"high_flow":false,"hardened":true},{"diameter":0.4},null]}}}})";
+
+PrinterTools moonraker_ok(const std::string &body, bool expect_named = true)
+{
+    PrinterTools out;
+    std::string  error;
+    bool         named = false;
+    REQUIRE(parse_moonraker_json(body, out, named, error));
+    CHECK(named == expect_named);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Klipper's tools, as Moonraker reports them", "[PrinterTools]")
+{
+    const PrinterTools t = moonraker_ok(MOONRAKER_BODY);
+    REQUIRE(t.tools.size() == 4);
+    CHECK(t.warnings.empty());
+    CHECK(t.unreadable.empty());
+
+    const PrinterTool &db = t.tools[0];
+    CHECK(db.extruder_idx == 0);
+    CHECK(db.loaded);
+    CHECK(db.material == "PLA");
+    CHECK(db.vendor == "Examplevendor");
+    CHECK(db.name == "Examplevendor PLA Ocean Blue");
+    CHECK(db.color == "Ocean Blue");
+    CHECK(db.product == "PLA Ocean Blue");
+    CHECK(db.color_hex == "#1F5FA8");
+    CHECK(db.filament_id == "65a1f0");
+    CHECK(db.nozzle_diameter == Catch::Approx(0.4));
+    CHECK(db.high_flow);
+    CHECK_FALSE(db.hardened);
+
+    const PrinterTool &own = t.tools[1];
+    CHECK(own.vendor == "Othervendor");
+    CHECK(own.color == "Signal Yellow");
+    CHECK(own.filament_id.empty());
+    CHECK(own.hardened);
+    CHECK(own.nozzle_diameter == Catch::Approx(0.6));
+
+    CHECK_FALSE(t.tools[2].loaded);
+    CHECK(t.tools[2].material.empty());
+
+    const PrinterTool &bare = t.tools[3];
+    CHECK(bare.loaded);
+    CHECK(bare.material == "ASA");
+    CHECK(bare.vendor.empty());
+    CHECK(bare.color_hex.empty());
+    CHECK(bare.nozzle_diameter == Catch::Approx(0.));
+}
+
+TEST_CASE("A Klipper without slots reports the materials alone", "[PrinterTools]")
+{
+    const PrinterTools t = moonraker_ok(
+        R"({"result":{"status":{"filaments":{"loaded":["PLA","---",5]},"indx_nozzles":{"nozzles":"x"}}}})", false);
+    REQUIRE(t.tools.size() == 2);
+    CHECK(t.tools[0].material == "PLA");
+    CHECK_FALSE(t.tools[1].loaded);
+    CHECK(t.unreadable == std::vector<int>{2});
+    CHECK(t.warnings.size() == 1);
+}
+
+TEST_CASE("Moonraker replies that aren't Klipper's tools", "[PrinterTools]")
+{
+    for (const std::string &body :
+         {std::string("<html>"), std::string("{}"), std::string(R"({"result":{"status":{}}})"),
+          std::string(R"({"result":{"status":{"filaments":3}}})"), std::string(R"({"result":{"status":{"filaments":{"slots":"x"}}}})")}) {
+        PrinterTools out;
+        std::string  error;
+        bool         named = true;
+        CHECK_FALSE(parse_moonraker_json(body, out, named, error));
+        CHECK_FALSE(error.empty());
+    }
+}
+
+TEST_CASE("Moonraker slots that can't be read are skipped", "[PrinterTools]")
+{
+    const PrinterTools t = moonraker_ok(R"({"result":{"status":{"filaments":{"slots":[)"
+                                        R"("x",{"material":"PLA","vendor":5},)"
+                                        R"({"material":"PLA","color":"red","filament_id":"bad id!"}]}}}})");
+    REQUIRE(t.tools.size() == 1);
+    CHECK(t.tools[0].extruder_idx == 2);
+    CHECK(t.tools[0].color_hex.empty());
+    CHECK(t.tools[0].filament_id.empty());
+    CHECK(t.unreadable == std::vector<int>{0, 1});
+    CHECK(t.warnings.size() == 3);
+}
+
+TEST_CASE("The color of a spool's name", "[PrinterTools]")
+{
+    CHECK(klipper_colour_name("Prusament PLA Galaxy Black", "Prusament", "PLA") == "Galaxy Black");
+    CHECK(klipper_colour_name("prusament  pla galaxy black", "Prusament", "PLA") == "galaxy black");
+    CHECK(klipper_colour_name("Galaxy Black", "Prusament", "PLA") == "Galaxy Black");
+    CHECK(klipper_colour_name("3D-Fuel Pro PCTG White", "3D Fuel", "PCTG") == "Pro PCTG White");
+    CHECK(klipper_colour_name("PLA Red", "", "PLA") == "Red");
+    CHECK(klipper_colour_name("", "Spike", "PLA").empty());
+    CHECK(klipper_product("Prusament PLA Galaxy Black", "Prusament") == "PLA Galaxy Black");
+    CHECK(klipper_product("Galaxy Black", "") == "Galaxy Black");
+}
