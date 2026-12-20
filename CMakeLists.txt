@@ -95,17 +95,23 @@ set(SLIC3R_RESOURCES_DIR ${CMAKE_SOURCE_DIR}/resources)
 # The material database is downloaded by the deps build (deps/+matdb) and installed
 # into <deps prefix>/share/matdb. Copy it into the resources dir so the install step
 # and the application pick it up like any other resource.
-set(SLIC3R_MATDB_DIR "")
-foreach (_prefix ${CMAKE_PREFIX_PATH})
-    # CMAKE_PREFIX_PATH may be relative to the build directory.
-    get_filename_component(_prefix "${_prefix}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
-    if (IS_DIRECTORY "${_prefix}/share/matdb")
-        set(SLIC3R_MATDB_DIR "${_prefix}/share/matdb")
-        break()
-    endif ()
-endforeach ()
+if (NOT DEFINED SLIC3R_MATDB_DIR)
+    set(SLIC3R_MATDB_DIR "")
+    foreach (_prefix ${CMAKE_PREFIX_PATH})
+        # CMAKE_PREFIX_PATH may be relative to the build directory.
+        get_filename_component(_prefix "${_prefix}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
+        if (IS_DIRECTORY "${_prefix}/share/matdb")
+            set(SLIC3R_MATDB_DIR "${_prefix}/share/matdb")
+            break()
+        endif ()
+    endforeach ()
+endif ()
 if (NOT SLIC3R_MATDB_DIR)
-    message(FATAL_ERROR "Material database not found in CMAKE_PREFIX_PATH (<prefix>/share/matdb). Rebuild the dependencies in deps/.")
+    message(FATAL_ERROR "Material database not found. Set SLIC3R_MATDB_DIR to the matdb directory, or rebuild the dependencies in deps/ (expected <prefix>/share/matdb in CMAKE_PREFIX_PATH).")
+endif ()
+# The runtime opens <resources>/matdb/matdb.zip; anything else installed as matdb/ is ignored.
+if (NOT EXISTS "${SLIC3R_MATDB_DIR}/matdb.zip")
+    message(FATAL_ERROR "SLIC3R_MATDB_DIR (${SLIC3R_MATDB_DIR}) does not contain matdb.zip. The application reads matdb/matdb.zip from the resources directory; point SLIC3R_MATDB_DIR at a directory holding matdb.zip (e.g. <deps prefix>/share/matdb).")
 endif ()
 file(REMOVE_RECURSE "${SLIC3R_RESOURCES_DIR}/matdb")
 file(COPY "${SLIC3R_MATDB_DIR}" DESTINATION "${SLIC3R_RESOURCES_DIR}")
