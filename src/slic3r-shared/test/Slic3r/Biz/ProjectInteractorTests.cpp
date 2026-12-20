@@ -16,6 +16,8 @@
 #include "Slic3r/Biz/JsonValueJson.hpp"
 #include "Slic3r/Biz/Network/MockHttp.hpp"
 #include "Slic3r/Biz/Network/MockHttpFactory.hpp"
+#include "Slic3r/Biz/FileLoadingLogic.hpp"
+#include "Slic3r/Biz/IArrangeEventsListener.hpp"
 
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
@@ -1703,3 +1705,108 @@ TEST_CASE_METHOD(
             .has_common_print_preset(std::vector<bool>(selected_preset().materials.size(), true))
     );
 }
+
+#if SLIC3R_ENABLE_FORMAT_STEP
+namespace {
+struct NotArrangedCounter : Slic3r::Biz::IArrangeEventsListener
+{
+    void on_elements_not_arranged(Slic3r::Domain::SelectionId, const Slic3r::Domain::ElementRefs& e) override
+    {
+        count = e.size();
+    }
+    size_t count{0};
+};
+} // namespace
+
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "STEP import on a far bed keeps the bed position in the instance",
+    "[ProjectInteractor][Import][Arrange]"
+)
+{
+    using namespace Slic3r;
+    auto& config_container = selected_config_container();
+    auto& scene            = project_interactor->scene_interactor();
+    const SelectionId project_id = project_interactor->selected_project_id();
+
+    // Beds are placed side by side, so the bed index decides how far from the origin it is.
+    for (int i = 0; i < 6; ++i) {
+        scene.add_bed_instance(config_container.id().id);
+    }
+    const Domain::Vec3d bed_offset =
+        config_container.bed_instances().back()->transformation.get_matrix().translation();
+    REQUIRE(bed_offset.x() > 1000.);
+    const Domain::Vec2d bed_center{bed_offset.x() + 100., bed_offset.y() + 100.};
+
+    Biz::FileLoadingLogic::StepImportSettings step_settings{};
+    step_settings.show_dialog      = false;
+    step_settings.linear_precision = 0.003;
+    step_settings.angle_precision  = 0.5;
+    auto data = Biz::FileLoadingLogic::read_files_for_import(
+        {Tests::get_datadir() / "test_step" / "test.step"},
+        1,
+        nullptr,
+        &step_settings
+    );
+    REQUIRE(data.size() == 1);
+
+    const auto result =
+        Biz::FileLoadingLogic::add_imported_files_to_scene(std::move(data), scene, bed_center);
+    REQUIRE(result.instances.size() == 1);
+
+    const Domain::ModelInstance* instance = workbench.project(project_id).find_instance_by_id(
+        result.instances.front().object_id,
+        result.instances.front().instance_id
+    );
+    REQUIRE(instance != nullptr);
+    const Domain::ModelObject& object = *instance->get_object();
+
+    // The position on the bed belongs to the instance. The volume keeps the object centered.
+    constexpr double tolerance = 1.; // mm
+    CHECK(std::abs(instance->get_offset().x() - bed_center.x()) < tolerance);
+    CHECK(std::abs(instance->get_offset().y() - bed_center.y()) < tolerance);
+    const Domain::BoundingBox3d volume_box = object.volumes.front()->mesh().bounding_box();
+    const Domain::Vec3d volume_offset      = object.volumes.front()->get_offset();
+    CHECK(std::abs((volume_box.min.x() + volume_box.max.x()) / 2. + volume_offset.x()) < tolerance);
+    CHECK(std::abs((volume_box.min.y() + volume_box.max.y()) / 2. + volume_offset.y()) < tolerance);
+
+    // Arranging copies of the object must work as on a bed near the origin.
+    scene.set_object_selection({Biz::Scene::SelectionMode::Instance, {result.instances.front()}});
+    for (int i = 0; i < 3; ++i) {
+        scene.add_instance(Domain::Vec2d{0., 0.});
+    }
+
+    NotArrangedCounter not_arranged;
+    auto& arrange_interactor = project_interactor->arrange_interactor();
+    arrange_interactor.add_listener<Biz::IArrangeEventsListener>(&not_arranged);
+
+    std::vector<Biz::BedToArrange> beds;
+    Domain::ConstModelInstanceList instances;
+    for (const auto& bed : config_container.bed_instances()) {
+        beds.push_back({Domain::BedRef{config_container.id().id, bed->id().id}, bed->index()});
+        instances.insert(instances.end(), bed->model_instances.begin(), bed->model_instances.end());
+    }
+    const auto& unplaced = scene.unplaced_model_instances(project_id);
+    instances.insert(instances.end(), unplaced.begin(), unplaced.end());
+    REQUIRE(instances.size() == 4);
+
+    bool finished = false;
+    arrange_interactor.arrange(
+        project_id,
+        beds,
+        config_container.id().id,
+        instances,
+        Biz::Arrange::Settings{},
+        [&finished] { finished = true; }
+    );
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (!finished && std::chrono::steady_clock::now() < deadline) {
+        dispatcher.dispatch_enqueued();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    arrange_interactor.remove_listener<Biz::IArrangeEventsListener>(&not_arranged);
+
+    REQUIRE(finished);
+    CHECK(not_arranged.count == 0);
+}
+#endif

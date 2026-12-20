@@ -1304,11 +1304,20 @@ ImportToSceneResult add_imported_files_to_scene(
         }
 
         ASSERT(bbox.defined);
-        Transform3d xform = Transform3d::Identity();
-        xform.translate(-BoundingBox::center(bbox));
-        xform.translate(Vec3d(0., 0., BoundingBox::sizes(bbox).z() / 2.));
-        xform.translate(Vec3d{bed_center.x(), bed_center.y(), 0});
-        scene_interactor.transform_selection(xform.matrix());
+        // A transform that changes Z is applied to the volumes, not to the instances. Move
+        // the objects in XY on their own, so that the offset of the bed lands in the instances
+        // and not in the geometry of the volumes.
+        const Vec3d center = BoundingBox::center(bbox);
+        Transform3d xy_xform = Transform3d::Identity();
+        xy_xform.translate(Vec3d{bed_center.x() - center.x(), bed_center.y() - center.y(), 0.});
+        scene_interactor.transform_selection(xy_xform.matrix());
+
+        const double z_shift = BoundingBox::sizes(bbox).z() / 2. - center.z();
+        if (std::abs(z_shift) > Domain::EPSILON) {
+            Transform3d z_xform = Transform3d::Identity();
+            z_xform.translate(Vec3d{0., 0., z_shift});
+            scene_interactor.transform_selection(z_xform.matrix());
+        }
 
         added_instances.insert(added_instances.end(), new_instances.begin(), new_instances.end());
     }
