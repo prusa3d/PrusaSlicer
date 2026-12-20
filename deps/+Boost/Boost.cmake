@@ -19,6 +19,10 @@ endif ()
 add_cmake_project(Boost
     URL "https://github.com/boostorg/boost/releases/download/boost-1.86.0/boost-1.86.0-cmake.zip"
     URL_HASH SHA256=a66084ec52c9dfa838b3b225a29f29869b2d11e201b3f9e4b989431d95b671c2
+    # CMake 4.5 stops the configure of Boost.Locale 1.86: "is not a prefix of file .../locale.hpp".
+    # Backport of https://github.com/boostorg/locale/commit/f51b58cd34a2a0e3a1ce974287ec0ede0fc9d1fe
+    # (boostorg/boost#1162), in Boost 1.93.0. Remove the patch with an update to Boost 1.93.
+    PATCH_COMMAND ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/0001-Boost.Locale-CMake-4.5-source_group.patch
     #EMSCRIPTEN_PORT boost_headers
     LIST_SEPARATOR |
     CMAKE_ARGS
