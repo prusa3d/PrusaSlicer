@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "Slic3r/App/Plater/MeshErrorsNotification.hpp"
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
@@ -570,4 +571,55 @@ TEST_CASE_METHOD(FileLoadJobFixture, "Loading of empty paths reports Loaded and 
     );
     CHECK(results == std::vector<FileLoadResult>{FileLoadResult::Loaded, FileLoadResult::Loaded});
     CHECK(selected_objects().empty());
+}
+
+TEST_CASE_METHOD(
+    FileLoadJobFixture,
+    "Opened files keep the position of a far bed in the instance, not in the geometry",
+    "[FileOpen][FileLoadJob]"
+)
+{
+    using namespace Slic3r;
+    constexpr double tolerance{1.0}; // mm
+
+    // The beds are placed side by side, so a later bed is far from the origin.
+    Domain::ConfigContainer& config_container = project_interactor->selected_config_container();
+    for (int i = 0; i < 6; ++i) {
+        project_interactor->scene_interactor().add_bed_instance(config_container.id().id);
+    }
+    const Domain::BedInstance& bed = *config_container.bed_instances().back();
+    REQUIRE(bed.transformation.get_matrix().translation().x() > 1000.);
+    project_interactor->scene_interactor().bed_selection().select_one(
+        Domain::BedRef{config_container.id().id, bed.id().id}
+    );
+
+    const bool step = GENERATE(true, false);
+    CAPTURE(step);
+    const fs::path file = step ? fs::path{::Tests::get_datadir()} / "test_step" / "test.step" :
+                                 stl_file("part.stl");
+    opener().open({file});
+    REQUIRE(wait_until([&] { return selected_objects().size() == 1; }));
+    // The loading arranges the added instances on the bed.
+    dispatch_for(std::chrono::milliseconds{3000});
+
+    const Domain::ModelObject& object = *selected_objects().front();
+    REQUIRE(object.instances.size() == 1);
+    // The geometry stays near the origin of the object, the bed position is not in the volume.
+    const Domain::Vec3d volume_offset = object.volumes.front()->get_offset();
+    const Domain::BoundingBox3d volume_box = object.volumes.front()->mesh().bounding_box();
+    const Domain::Vec3d geometry_center =
+        (volume_box.min + volume_box.max) / 2. + volume_offset;
+    const double extent = (volume_box.max - volume_box.min).norm();
+    CHECK(std::abs(geometry_center.x()) < 2. * extent + tolerance);
+    CHECK(std::abs(geometry_center.y()) < 2. * extent + tolerance);
+
+    const Domain::BoundingBox3d box{
+        Biz::Algorithms::ModelObject::instance_bounding_box(object, *object.instances.front())
+    };
+    const Domain::Vec3d bed_offset = bed.transformation.get_matrix().translation();
+    const Domain::Vec2d bed_size{bed.bed.get().contour_aabb_extent()};
+    CHECK(box.min.x() >= bed_offset.x() - tolerance);
+    CHECK(box.min.y() >= bed_offset.y() - tolerance);
+    CHECK(box.max.x() <= bed_offset.x() + bed_size.x() + tolerance);
+    CHECK(box.max.y() <= bed_offset.y() + bed_size.y() + tolerance);
 }
