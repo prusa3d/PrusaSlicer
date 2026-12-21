@@ -48,18 +48,23 @@ std::string joined(std::vector<std::string>::const_iterator from, std::vector<st
     return out;
 }
 
-// The name's words after a leading part that spells the same words as part, case and
-// punctuation aside ("3D-Fuel" leads "3D-Fuel Pro PCTG"); all of them when it doesn't lead.
+// The name's words after leading whole words that spell part, case, spaces and punctuation
+// aside ("3D-Fuel" leads "3D-Fuel Pro PCTG" for the vendor "3D Fuel"); all of them when they don't.
 std::vector<std::string>::const_iterator after_part(const std::vector<std::string> &name,
                                                     std::vector<std::string>::const_iterator from, const std::string &part)
 {
-    const std::vector<std::string> p = words(part);
-    if (p.empty() || size_t(name.end() - from) < p.size())
+    const std::string p = folded(part);
+    if (p.empty())
         return from;
-    for (size_t i = 0; i < p.size(); ++i)
-        if (folded(*(from + i)) != folded(p[i]))
+    std::string lead;
+    for (auto it = from; it != name.end(); ++it) {
+        lead += folded(*it);
+        if (lead.size() >= p.size())
+            return lead == p ? it + 1 : from;
+        if (p.compare(0, lead.size(), lead) != 0)
             return from;
-    return from + p.size();
+    }
+    return from;
 }
 
 // A string field of a slot: "" for a missing or null one; false for another type
