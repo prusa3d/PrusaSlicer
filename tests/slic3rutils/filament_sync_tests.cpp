@@ -12,6 +12,7 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Utils.hpp"
+#include "slic3r/Utils/FilamentDB.hpp"
 #include "slic3r/Utils/FilamentSync.hpp"
 
 using namespace Slic3r;
@@ -1541,4 +1542,30 @@ TEST_CASE("Without a preset of the Filament DB filament the rest decides and say
     CHECK(row.preset == "Spike PLA Red");
     CHECK(std::any_of(row.notes.begin(), row.notes.end(),
                       [](const std::string &n) { return n == "No preset of Filament DB's Spike PLA Rose is installed for this extruder."; }));
+}
+
+TEST_CASE("Presets fetched from Filament DB keep the edited filament and its unsaved edits", "[FilamentSync]")
+{
+    // Extruder 2's filament is being edited. A fetched name sorting before it shifts the
+    // collection's selected index, and repairing that selects extruder 1's filament: the edits
+    // must stay on the preset they were made to.
+    Fixture           f;
+    PresetCollection &fil = f.bundle.filaments;
+    REQUIRE(fil.select_preset_by_name("My PLA", true));
+    fil.get_edited_preset().config.set_key_value("filament_vendor", new ConfigOptionString("Edited"));
+    fil.update_dirty();
+    REQUIRE(fil.current_is_dirty());
+
+    const auto presets = parse_filamentdb_bundle("[filament:A PLA]\nfilament_type = PLA\n"
+                                                 "filamentdb_id = 6b14b9ca940ce85115a94a4f\n");
+    CHECK(add_filamentdb_presets(f.bundle, presets) == 1);
+
+    REQUIRE(fil.find_preset("A PLA") != nullptr);
+    CHECK(fil.get_selected_preset_name() == "My PLA");
+    CHECK(fil.get_edited_preset().config.opt_string("filament_vendor") == "Edited");
+    CHECK(fil.current_is_dirty());
+    CHECK(fil.find_preset("My PLA", false, false)->config.opt_string("filament_vendor") == "Acme");
+    CHECK(fil.find_preset("Generic PETG @SYNC", false, false)->config.opt_string("filament_vendor") != "Edited");
+    CHECK(f.bundle.extruders_filaments[0].get_selected_preset_name() == "Generic PETG @SYNC");
+    CHECK(f.bundle.extruders_filaments[1].get_selected_preset_name() == "My PLA");
 }

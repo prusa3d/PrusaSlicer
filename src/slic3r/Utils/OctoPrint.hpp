@@ -6,6 +6,7 @@
 #ifndef slic3r_OctoPrint_hpp_
 #define slic3r_OctoPrint_hpp_
 
+#include <functional>
 #include <string>
 #include <wx/string.h>
 #include <boost/optional.hpp>
@@ -19,6 +20,13 @@ namespace Slic3r {
 
 class DynamicPrintConfig;
 class Http;
+
+// Klipper's objects that tell what each tool holds, for Moonraker's /printer/objects/query
+extern const char *const KLIPPER_TOOLS_PATH;
+// Reads a Klipper printer's tools from its Moonraker at url (make_url(KLIPPER_TOOLS_PATH)), for the
+// Moonraker host and for an OctoPrint host that is a Moonraker answering as OctoPrint
+void get_klipper_tools(const char *name, std::string url, const std::function<void(Http &)> &set_auth,
+                       bool ssl_revoke_best_effort, PrinterToolsResult &out, const PrinterToolsOptions &opts);
 
 class OctoPrint : public PrintHost
 {

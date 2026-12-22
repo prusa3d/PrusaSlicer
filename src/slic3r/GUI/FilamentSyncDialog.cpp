@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
 
 #include <boost/log/trivial.hpp>
 
@@ -23,6 +24,7 @@
 
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Print.hpp"
+#include "slic3r/Utils/FilamentDB.hpp"
 #include "slic3r/Utils/PrinterTools.hpp"
 #include "slic3r/Utils/ServiceConfig.hpp"
 
@@ -327,8 +329,10 @@ FilamentSyncSource filament_sync_source()
         return FilamentSyncSource::None;
     if (const DynamicPrintConfig* cfg = bundle->physical_printers.get_selected_printer_config()) {
         const auto* host_type = cfg->option<ConfigOptionEnum<PrintHostType>>("host_type");
-        // PrusaLink, or OctoPrint, as which a Klipper printer's Moonraker answers
-        if (host_type && (host_type->value == htPrusaLink || host_type->value == htOctoPrint) && cfg->has("print_host") &&
+        // PrusaLink, or a Klipper printer's Moonraker: its own host type, or OctoPrint, as which it answers
+        if (host_type &&
+            (host_type->value == htPrusaLink || host_type->value == htMoonraker || host_type->value == htOctoPrint) &&
+            cfg->has("print_host") &&
             !cfg->opt_string("print_host").empty())
             return FilamentSyncSource::PrusaLink;
     }
@@ -348,11 +352,54 @@ bool can_sync_filaments_from_printer() { return filament_sync_source() != Filame
 
 namespace {
 
+// A tool names the Filament DB filament its spool came from, and no preset here is that
+// filament's: fetch its presets from Filament DB (they'd come at the next start anyway), so the
+// plan selects one instead of creating a copy of another
+// Returns a note for the preview when Filament DB was asked and didn't answer.
+std::string install_missing_filamentdb_presets(wxWindow* parent, PresetBundle& bundle, const PrinterTools& tools)
+{
+    const std::string url = wxGetApp().app_config->get("filamentdb_url");
+    if (url.empty())
+        return {};
+    std::set<std::string> known;
+    for (const Preset& p : bundle.filaments)
+        if (const auto* id = p.config.option<ConfigOptionString>("filamentdb_id"); id && !id->value.empty())
+            known.insert(id->value);
+    std::vector<std::string> ids;
+    for (const PrinterTool& t : tools.tools)
+        if (t.loaded && !t.filament_id.empty() && !known.count(t.filament_id))
+            ids.push_back(t.filament_id);
+    if (ids.empty())
+        return {};
+
+    FilamentDBPresetFetch res;
+    {
+        wxBusyCursor wait;
+        wxBusyInfo   info(_L("Reading the filaments from Filament DB…"), parent);
+        res = fetch_filamentdb_presets_by_ids(bundle, url, ids);
+    }
+    if (res.installed > 0) {
+        wxGetApp().sidebar().update_presets(Preset::TYPE_FILAMENT);
+        if (Tab* tab = wxGetApp().get_tab(Preset::TYPE_FILAMENT))
+            tab->update_tab_ui();
+    }
+    BOOST_LOG_TRIVIAL(info) << "Filament sync: " << res.installed << " preset(s) from Filament DB"
+                            << (res.ok ? std::string() : ", which didn't answer: " + res.error);
+    if (res.ok || res.error.empty()) // answered, or nothing to ask
+        return {};
+    return format(_L("Filament DB (%1%) didn't answer (%2%), so the presets of the filaments the printer names "
+                     "couldn't be fetched from it."),
+                  url, res.error);
+}
+
 // The preview of what the reported tools would change, and the changes the user accepts
 void preview_and_apply(wxWindow* parent, PresetBundle& bundle, const PrinterTools& tools, const std::string& printer_name,
                        bool from_connect)
 {
-    const Plan plan = make_plan(tools, collect_extruder_states(bundle), taken_filament_names(bundle.filaments), printer_name_tag(bundle));
+    const std::string filamentdb_note = install_missing_filamentdb_presets(parent, bundle, tools);
+    Plan              plan = make_plan(tools, collect_extruder_states(bundle), taken_filament_names(bundle.filaments), printer_name_tag(bundle));
+    if (!filamentdb_note.empty())
+        plan.notes.push_back(filamentdb_note);
     FilamentSyncDialog dlg(parent, plan, printer_name, from_connect);
     if (dlg.ShowModal() != wxID_OK)
         return;
@@ -474,7 +521,7 @@ void sync_filaments_from_printer(wxWindow* parent)
         const bool         signed_in = account && account->is_logged();
         wxString           text = _L("To read the filaments loaded in your printer, select a physical printer for this printer profile, "
                                      "with PrusaLink as its host and its address and API key or password set, or for a "
-                                     "Klipper printer OctoPrint as its host and its address.") +
+                                     "Klipper printer Klipper (via Moonraker) as its host and its address.") +
                         "\n\n" + _L("Add one with the cog icon next to the Printer list: Add physical printer.") + "\n\n";
         // Signed in, the profile is what keeps Prusa Connect out
         text += signed_in ? _L("Prusa Connect can't be read for this printer profile: it isn't a Prusa printer's profile with a "

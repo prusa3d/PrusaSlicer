@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <mutex>
 #include <sstream>
@@ -89,6 +90,57 @@ std::vector<FilamentDBPreset> parse_filamentdb_bundle(const std::string &ini_con
     return presets;
 }
 
+// Loads presets parsed from a Filament DB bundle into the filament collection, unselected,
+// as the startup import does; a preset of the same name is replaced.
+int install_filamentdb_presets(PresetBundle &preset_bundle, const std::vector<FilamentDBPreset> &remote_presets)
+{
+    int loaded = 0;
+
+    for (const auto &rp : remote_presets) {
+        try {
+            // Start with default filament config
+            DynamicPrintConfig config;
+            config.apply(FullPrintConfig::defaults());
+
+            // Apply all key-value pairs from the remote preset
+            ConfigSubstitutionContext substitution_ctx(ForwardCompatibilitySubstitutionRule::Enable);
+            for (const auto &[key, value] : rp.config_pairs) {
+                try {
+                    config.set_deserialize(key, value, substitution_ctx);
+                } catch (const std::exception &) {
+                    // Skip unknown or invalid keys — the remote may have
+                    // keys from a newer PrusaSlicer version
+                    BOOST_LOG_TRIVIAL(trace) << "FilamentDB: Skipping unknown key '"
+                                             << key << "' for preset '" << rp.name << "'";
+                }
+            }
+
+            // Normalize the config (e.g. set extruder to 0 for single-extruder)
+            Preset::normalize(config);
+
+            // Load the preset into the filament collection.
+            // Pass config by const-ref so the overload that merges with
+            // default_preset().config is used — this ensures all required
+            // keys exist and prevents null-dereference in the filament tab UI.
+            preset_bundle.filaments.load_preset(
+                "",
+                rp.name,
+                config,
+                false  // don't select
+            );
+
+            BOOST_LOG_TRIVIAL(debug) << "FilamentDB: Loaded preset '" << rp.name << "'";
+            ++loaded;
+
+        } catch (const std::exception &ex) {
+            BOOST_LOG_TRIVIAL(warning) << "FilamentDB: Failed to load preset '"
+                                       << rp.name << "': " << ex.what();
+        }
+    }
+
+    return loaded;
+}
+
 int load_filaments_from_filamentdb(
     PresetBundle &preset_bundle,
     const std::string &api_url,
@@ -143,50 +195,7 @@ int load_filaments_from_filamentdb(
 
     BOOST_LOG_TRIVIAL(info) << "FilamentDB: Parsed " << remote_presets.size() << " presets";
 
-    int loaded = 0;
-
-    for (const auto &rp : remote_presets) {
-        try {
-            // Start with default filament config
-            DynamicPrintConfig config;
-            config.apply(FullPrintConfig::defaults());
-
-            // Apply all key-value pairs from the remote preset
-            ConfigSubstitutionContext substitution_ctx(ForwardCompatibilitySubstitutionRule::Enable);
-            for (const auto &[key, value] : rp.config_pairs) {
-                try {
-                    config.set_deserialize(key, value, substitution_ctx);
-                } catch (const std::exception &) {
-                    // Skip unknown or invalid keys — the remote may have
-                    // keys from a newer PrusaSlicer version
-                    BOOST_LOG_TRIVIAL(trace) << "FilamentDB: Skipping unknown key '"
-                                             << key << "' for preset '" << rp.name << "'";
-                }
-            }
-
-            // Normalize the config (e.g. set extruder to 0 for single-extruder)
-            Preset::normalize(config);
-
-            // Load the preset into the filament collection.
-            // Pass config by const-ref so the overload that merges with
-            // default_preset().config is used — this ensures all required
-            // keys exist and prevents null-dereference in the filament tab UI.
-            preset_bundle.filaments.load_preset(
-                "",
-                rp.name,
-                config,
-                false  // don't select
-            );
-
-            BOOST_LOG_TRIVIAL(debug) << "FilamentDB: Loaded preset '" << rp.name << "'";
-            ++loaded;
-
-        } catch (const std::exception &ex) {
-            BOOST_LOG_TRIVIAL(warning) << "FilamentDB: Failed to load preset '"
-                                       << rp.name << "': " << ex.what();
-        }
-    }
-
+    const int loaded = install_filamentdb_presets(preset_bundle, remote_presets);
     BOOST_LOG_TRIVIAL(info) << "FilamentDB: Successfully loaded " << loaded << " presets";
     return loaded;
 }
@@ -218,6 +227,76 @@ static void http_get(const std::string &url, unsigned &status, std::string &body
             error  = std::move(err);
         })
         .perform_sync();
+}
+
+int add_filamentdb_presets(PresetBundle &preset_bundle, const std::vector<FilamentDBPreset> &presets)
+{
+    if (presets.empty())
+        return 0;
+    PresetCollection &fil = preset_bundle.filaments;
+    // Inserting a preset unselected doesn't move the collection's selected index, so a name that
+    // sorts before the edited preset's shifts the selection: keep the edited preset's name and its
+    // unsaved edits, to put both back
+    const std::string  edited    = fil.get_selected_preset_name();
+    const bool         had_edits = fil.current_is_dirty();
+    DynamicPrintConfig edits;
+    if (had_edits)
+        edits = fil.get_edited_preset().config;
+    preset_bundle.cache_extruder_filaments_names();
+
+    const int installed = install_filamentdb_presets(preset_bundle, presets);
+    if (installed > 0) {
+        // The same preset again, before anything repairs the shifted index with another one
+        fil.select_preset_by_name(edited, true);
+        preset_bundle.reset_extruder_filaments();
+        preset_bundle.update_filaments_compatible(PresetSelectCompatibleType::Never);
+    }
+    // The edits go back only onto the preset they were made to
+    if (had_edits && fil.get_selected_preset_name() == edited && fil.get_edited_preset().config != edits) {
+        fil.get_edited_preset().config = std::move(edits);
+        fil.update_dirty();
+    }
+    return installed;
+}
+
+FilamentDBPresetFetch fetch_filamentdb_presets_by_ids(PresetBundle &preset_bundle, const std::string &api_url,
+                                                     const std::vector<std::string> &filament_ids)
+{
+    FilamentDBPresetFetch out;
+    std::string           ids;
+    for (const std::string &id : filament_ids)
+        if (filamentdb_detail::is_object_id(id) && ids.find(id) == std::string::npos)
+            ids += (ids.empty() ? "" : ",") + id;
+    if (ids.empty() || api_url.empty())
+        return out;
+
+    std::string url = api_url;
+    if (url.back() != '/')
+        url += '/';
+    url += "api/filaments/prusaslicer?ids=" + ids;
+    BOOST_LOG_TRIVIAL(info) << "FilamentDB: Fetching presets (GET " << url << ")";
+
+    unsigned    status = 0;
+    std::string body, error;
+    http_get(url, status, body, error);
+    if (status != 200) {
+        out.error = status == 0 ? error : "HTTP " + std::to_string(status);
+        BOOST_LOG_TRIVIAL(warning) << "FilamentDB: Fetching presets failed: " << out.error;
+        return out;
+    }
+    out.ok = true;
+    // Only presets this computer doesn't have: one of the same name is the user's, or already a
+    // copy of this filament's, and stays as it is
+    std::vector<FilamentDBPreset> missing;
+    for (FilamentDBPreset &rp : parse_filamentdb_bundle(body)) {
+        if (preset_bundle.filaments.find_preset(rp.name, false) != nullptr) {
+            BOOST_LOG_TRIVIAL(info) << "FilamentDB: Not replacing the installed preset '" << rp.name << "'";
+            continue;
+        }
+        missing.emplace_back(std::move(rp));
+    }
+    out.installed = add_filamentdb_presets(preset_bundle, missing);
+    return out;
 }
 
 FilamentCalibration fetch_filament_calibration(
@@ -682,6 +761,11 @@ static void parse_match_fields(FilamentDBSyncResult &result, const std::string &
 }
 
 namespace filamentdb_detail {
+
+bool is_object_id(const std::string &id)
+{
+    return id.size() == 24 && std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+}
 
 std::string config_first_string(const DynamicPrintConfig &cfg, const char *key)
 {

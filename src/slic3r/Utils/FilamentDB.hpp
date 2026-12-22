@@ -43,6 +43,28 @@ int load_filaments_from_filamentdb(
     std::string &error_message
 );
 
+// Loads presets parsed from a Filament DB bundle into the filament collection, unselected (as
+// load_filaments_from_filamentdb does at startup); a preset of the same name is replaced.
+// Returns how many were loaded.
+int install_filamentdb_presets(PresetBundle &preset_bundle, const std::vector<FilamentDBPreset> &remote_presets);
+
+// install_filamentdb_presets while the user works: the edited filament preset stays selected with
+// its unsaved edits, and the extruders' filament lists are rebuilt with their selections.
+int add_filamentdb_presets(PresetBundle &preset_bundle, const std::vector<FilamentDBPreset> &presets);
+
+struct FilamentDBPresetFetch {
+    bool        ok = false;    // Filament DB answered 200
+    int         installed = 0; // presets loaded from its answer
+    std::string error;         // why not, when it didn't
+};
+
+// Fetches the presets of the given Filament DB filaments (GET /api/filaments/prusaslicer?ids=...,
+// the startup bundle narrowed to them) and installs those whose name no installed preset has,
+// with install_filamentdb_presets. Ids that aren't Filament DB ObjectIds are left out; with none
+// left nothing is asked. Installed with add_filamentdb_presets.
+FilamentDBPresetFetch fetch_filamentdb_presets_by_ids(PresetBundle &preset_bundle, const std::string &api_url,
+                                                     const std::vector<std::string> &filament_ids);
+
 // Parse a PrusaSlicer INI config bundle string into FilamentDBPreset structs.
 // This is a standalone function for testability.
 std::vector<FilamentDBPreset> parse_filamentdb_bundle(const std::string &ini_content);
@@ -315,6 +337,9 @@ SpoolCheckResult check_filament_spool(
 );
 
 namespace filamentdb_detail {
+
+// A MongoDB ObjectId as Filament DB uses for its records: 24 hex digits.
+bool is_object_id(const std::string &id);
 
 // Extract a single string from a typed config option, preserving any embedded
 // commas/semicolons (e.g. a vendor like "Prusa Research, a.s.").

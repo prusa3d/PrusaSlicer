@@ -799,16 +799,17 @@ bool PrusaLink::get_storage(wxArrayString& storage_path, wxArrayString& storage_
     return res;
 }
 
-bool OctoPrint::get_tools(PrinterToolsResult& out, const PrinterToolsOptions& opts) const
+const char *const KLIPPER_TOOLS_PATH = "printer/objects/query?filaments=slots,loaded&indx_nozzles=nozzles";
+
+void get_klipper_tools(const char *name, std::string url, const std::function<void(Http &)> &set_auth,
+                       [[maybe_unused]] bool ssl_revoke_best_effort, PrinterToolsResult &out, const PrinterToolsOptions &opts)
 {
     namespace detail = printer_tools_detail;
-    const char* name = get_name();
     out = {};
-    auto url = make_url("printer/objects/query?filaments=slots,loaded&indx_nozzles=nozzles");
     BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Get Klipper's tools at: %2%") % name % url;
 
     auto http = Http::get(std::move(url));
-    // Moonraker takes OctoPrint's X-Api-Key, and lets a trusted client in without one
+    // Moonraker takes an X-Api-Key, and lets a trusted client in without one
     set_auth(http);
     http.header("Accept", "application/json")
         .timeout_connect(opts.timeout_connect_s)
@@ -852,9 +853,16 @@ bool OctoPrint::get_tools(PrinterToolsResult& out, const PrinterToolsOptions& op
             }
         })
 #ifdef WIN32
-        .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+        .ssl_revoke_best_effort(ssl_revoke_best_effort)
 #endif // WIN32
         .perform_sync();
+}
+
+bool OctoPrint::get_tools(PrinterToolsResult& out, const PrinterToolsOptions& opts) const
+{
+    // OctoPrint itself answers 404; a Klipper printer's Moonraker can answer as OctoPrint
+    get_klipper_tools(get_name(), make_url(KLIPPER_TOOLS_PATH), [this](Http &http) { set_auth(http); },
+                      m_ssl_revoke_best_effort, out, opts);
     return true;
 }
 

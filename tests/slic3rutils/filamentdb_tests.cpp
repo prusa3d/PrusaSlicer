@@ -1250,3 +1250,59 @@ TEST_CASE("apply_filament_calibrations: the pressure advance command is the prin
     apply_filament_calibrations(f.bundle, f.source());
     CHECK(start_gcode_of(f.printed(1)).find("SET_PRESSURE_ADVANCE ADVANCE=0.0310") != std::string::npos);
 }
+
+// ---------------------------------------------------------------------------
+// Presets of named filaments, for a printer sync (fetch_filamentdb_presets_by_ids)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("is_object_id: Filament DB's record ids", "[FilamentDB]")
+{
+    using filamentdb_detail::is_object_id;
+    CHECK(is_object_id("6b14b9ca940ce85115a94a4f"));
+    CHECK(is_object_id("6B14B9CA940CE85115A94A4F"));
+    CHECK_FALSE(is_object_id(""));
+    CHECK_FALSE(is_object_id("6b14b9ca940ce85115a94a4"));   // 23
+    CHECK_FALSE(is_object_id("6b14b9ca940ce85115a94a4f0")); // 25
+    CHECK_FALSE(is_object_id("6b14b9ca940ce85115a94a4g"));
+    CHECK_FALSE(is_object_id("6b14b9ca,40ce85115a94a4f"));
+}
+
+TEST_CASE("install_filamentdb_presets loads a bundle's presets unselected", "[FilamentDB]")
+{
+    TempDataDir  data;
+    AppConfig    app{AppConfig::EAppMode::Editor};
+    PresetBundle bundle;
+    bundle.setup_directories();
+    app.set("filamentdb_url", "");
+    bundle.load_presets(app, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+    const std::string selected = bundle.filaments.get_selected_preset_name();
+
+    const auto presets = parse_filamentdb_bundle("[filament:Panchroma PLA Matte Sapphire Blue]\n"
+                                                 "filament_type = PLA\n"
+                                                 "filament_vendor = Polymaker\n"
+                                                 "filament_colour = #0163A6\n"
+                                                 "filamentdb_id = 6b14b9ca940ce85115a94a4f\n");
+    REQUIRE(presets.size() == 1);
+    CHECK(install_filamentdb_presets(bundle, presets) == 1);
+
+    const Preset *p = bundle.filaments.find_preset("Panchroma PLA Matte Sapphire Blue");
+    REQUIRE(p != nullptr);
+    CHECK(binding(*p, "filamentdb_id") == "6b14b9ca940ce85115a94a4f");
+    CHECK(p->config.opt_string("filament_vendor") == "Polymaker");
+    CHECK(bundle.filaments.get_selected_preset_name() == selected);
+}
+
+TEST_CASE("fetch_filamentdb_presets_by_ids asks nothing without ids and reports no answer", "[FilamentDB]")
+{
+    PresetBundle bundle;
+    // No Filament DB id among them: not asked, and not a failure
+    FilamentDBPresetFetch none = fetch_filamentdb_presets_by_ids(bundle, "http://127.0.0.1:9", { "", "bad id!" });
+    CHECK_FALSE(none.ok);
+    CHECK(none.error.empty());
+    CHECK(none.installed == 0);
+    // A closed port: asked, no answer
+    FilamentDBPresetFetch closed = fetch_filamentdb_presets_by_ids(bundle, "http://127.0.0.1:9", { "6b14b9ca940ce85115a94a4f" });
+    CHECK_FALSE(closed.ok);
+    CHECK_FALSE(closed.error.empty());
+    CHECK(closed.installed == 0);
+}

@@ -321,12 +321,17 @@ TEST_CASE("Hosts other than PrusaLink and Klipper don't report tools", "[.PrusaL
         CHECK_FALSE(fetch_printer_tools(*printer_config("http://127.0.0.1:9", "key", false, htPrusaConnect), r));
         CHECK(r.status == PrinterToolsStatus::Unsupported);
     }
-    SECTION("An OctoPrint host is asked for Klipper's tools; a 404 means it has none")
+    SECTION("Moonraker and OctoPrint hosts are asked for Klipper's tools; a 404 means none")
     {
-        // The mock answers 404 to Moonraker's path, as OctoPrint itself does
-        PrinterToolsResult r;
-        CHECK(fetch_printer_tools(*printer_config(m.url, m.key, false, htOctoPrint), r));
-        CHECK(r.status == PrinterToolsStatus::Unsupported);
+        // The mock answers 404 to Moonraker's path, as OctoPrint itself and a Moonraker without
+        // Klipper's [filaments] objects do
+        for (PrintHostType type : {htMoonraker, htOctoPrint}) {
+            CAPTURE(int(type));
+            PrinterToolsResult r;
+            CHECK(fetch_printer_tools(*printer_config(m.url, m.key, false, type), r));
+            CHECK(r.status == PrinterToolsStatus::Unsupported);
+            CHECK(r.http_status == 404);
+        }
     }
 }
 

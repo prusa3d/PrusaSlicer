@@ -21,6 +21,7 @@
 #include "slic3r/GUI/format.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "Http.hpp"
+#include "OctoPrint.hpp"
 
 namespace fs = boost::filesystem;
 namespace pt = boost::property_tree;
@@ -235,6 +236,13 @@ bool Moonraker::upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, Erro
         .perform_sync();
 
     return res;
+}
+
+bool Moonraker::get_tools(PrinterToolsResult &out, const PrinterToolsOptions &opts) const
+{
+    get_klipper_tools(get_name(), make_url(KLIPPER_TOOLS_PATH), [this](Http &http) { set_auth(http); },
+                      m_ssl_revoke_best_effort, out, opts);
+    return true;
 }
 
 void Moonraker::set_auth(Http &http) const
