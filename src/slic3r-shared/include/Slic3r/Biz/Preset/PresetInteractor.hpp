@@ -197,6 +197,10 @@ public:
         MaterialSelectionLoadCallback load_callback,
         MaterialSelectionSaveCallback save_callback
     );
+    /** @brief Whether saved material selections exist for a printer preset. */
+    bool has_persisted_material_selection(const std::string& printer_preset_id) const;
+    /** @brief Restore saved printer materials once per container in a newly loaded project. */
+    void restore_persisted_materials_for_loaded_project(Domain::SelectionId project_id);
     bool can_save_user_preset() const;
 
     void save_user_preset(

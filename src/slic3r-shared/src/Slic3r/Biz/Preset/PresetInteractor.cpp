@@ -197,6 +197,24 @@ void PresetInteractor::set_material_selection_persistence(
     m_material_selection_save_callback = std::move(save_callback);
 }
 
+bool PresetInteractor::has_persisted_material_selection(const std::string& printer_preset_id) const
+{
+    if (!m_material_selection_load_callback)
+        return false;
+    const auto selection = m_material_selection_load_callback(printer_preset_id);
+    return selection && std::any_of(selection->begin(), selection->end(),
+                                    [](const std::string& id) { return !id.empty(); });
+}
+
+void PresetInteractor::restore_persisted_materials_for_loaded_project(Domain::SelectionId project_id)
+{
+    auto& pending = get_or_create_project_context(project_id).pending_material_restores;
+    for (const auto& container : m_workbench.project(project_id).config_containers()) {
+        if (container->print_technology() == Domain::PrinterTechnology::FFF)
+            pending.insert(container->id().id);
+    }
+}
+
 void PresetInteractor::update_vendor_presets(std::mutex& mut, Domain::Preset::Bundle& preset_bundle, const std::string& vendor_id)
 {
     spdlog::stopwatch sw;
@@ -1692,6 +1710,10 @@ void PresetInteractor::on_selected_config_container_changed(
     fill_print_presets(selected_preset, true, bag);
     fill_tools_presets(selected_preset, true, bag);
     fill_materials_presets(selected_preset, true, bag);
+    if (p.pending_material_restores.erase(container_id) != 0) {
+        restore_cached_materials(selected_preset, bag);
+        drop_unmatched_matdb_links(selected_preset);
+    }
 
     update_print_tool_cbi(selected_preset, container_id);
 

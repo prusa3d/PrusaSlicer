@@ -193,6 +193,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
         const SelectionId original_project_id = m_selection.project_id;
         project_id                            = this->add_project(std::move(result.project), bag);
         Project& added_project{m_workbench.project(project_id)};
+        const bool has_3mf_presets = !added_project.config_containers().empty();
 
         m_preset_interactor
             .load_vendor_bundle_from_3mf(project_id, std::move(result.vendor_bundles));
@@ -218,6 +219,32 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
             added_project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
             ConfigContainer* config_container = added_project.config_containers().back().get();
             m_preset_interactor.initialize_config_container_with_default(*config_container);
+        }
+
+        const bool has_saved_material_selection = has_3mf_presets && std::any_of(
+            added_project.config_containers().begin(),
+            added_project.config_containers().end(),
+            [this](const std::unique_ptr<ConfigContainer>& config_container) {
+                const auto& preset = config_container->selected_preset();
+                return preset.technology() == Domain::PrinterTechnology::FFF
+                    && !preset.materials.empty()
+                    && m_preset_interactor.has_persisted_material_selection(preset.printer.id);
+            }
+        );
+        if (has_saved_material_selection && m_dialog_provider != nullptr) {
+            auto use_3mf_materials = std::make_shared<bool>(true);
+            m_dialog_provider->show_yesno_dialog(
+                // TRN Dialog title when a 3MF and a printer both have filament selections.
+                Biz::_u8L("Filament selections"),
+                // TRN Yes keeps the 3MF filaments; No uses the saved printer filaments.
+                Biz::_u8L(
+                    "Use the filament selections saved in this 3MF?\n"
+                    "Choose No to use your saved selections for this printer instead."
+                ),
+                [use_3mf_materials](bool answer) { *use_3mf_materials = answer; }
+            );
+            if (!*use_3mf_materials)
+                m_preset_interactor.restore_persisted_materials_for_loaded_project(project_id);
         }
 
         m_extruder_interactor.enable_used_extruders(project_id);
