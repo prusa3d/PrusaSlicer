@@ -54,6 +54,9 @@ void to_json(nlohmann::ordered_json& j, const SelectedPresetMetadata& v)
     if (!v.material_matdb_uuids.empty()) {
         j["material_matdb_uuids"] = v.material_matdb_uuids;
     }
+    if (!v.enabled_extruders.empty()) {
+        j["enabled_extruders"] = v.enabled_extruders;
+    }
 }
 
 } // namespace Slic3r::Domain::Preset
@@ -77,6 +80,15 @@ tl::expected<std::vector<std::string>, std::string> load_strings(
 {
     try {
         return j.get<std::vector<std::string>>();
+    } catch (const nlohmann::json::exception& e) {
+        return tl::unexpected{e.what()};
+    }
+}
+
+tl::expected<std::vector<bool>, std::string> load_bools(const nlohmann::ordered_json& j)
+{
+    try {
+        return j.get<std::vector<bool>>();
     } catch (const nlohmann::json::exception& e) {
         return tl::unexpected{e.what()};
     }
@@ -126,6 +138,14 @@ tl::expected<Domain::Preset::SelectedPresetMetadata, std::string> load_preset_me
             return tl::unexpected{res.error()};
         } else {
             ret.material_matdb_uuids = std::move(res.value());
+        }
+    }
+
+    if (j.contains("enabled_extruders")) {
+        if (auto res = load_bools(j.at("enabled_extruders")); !res) {
+            return tl::unexpected{res.error()};
+        } else {
+            ret.enabled_extruders = std::move(res.value());
         }
     }
     return ret;

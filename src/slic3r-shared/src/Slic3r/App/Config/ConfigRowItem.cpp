@@ -11,7 +11,7 @@
 #include "Slic3r/App/AppServices.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include <Slic3r/Biz/I18N/I18N.hpp>
+#include <Slic3r/Biz/I18N.hpp>
 
 using namespace Slic3r::App::Yoga;
 
@@ -42,15 +42,10 @@ ConfigRowItem::ConfigRowItem(
 
     m_label = m_left_side->emplace_back<ConfigRowItemLabel>(
         m_force_label.value_or(Biz::_u8(data.def().label)));
-    m_label->set_height(40);
     m_label->callbacks().action = [name{data.def().name}]()
     { AppServices::instance().navigator().open_effective_values_dialog(name); };
 
-    m_revert_button = m_left_side->emplace_back<LayoutButton>(
-        std::string{},
-        Render::Icon::UndoGizmo,
-        Biz::_u8L("Revert to the initial profile value")
-    );
+    m_revert_button = m_left_side->emplace_back<LayoutButton>(std::string{}, Render::Icon::UndoGizmo);
     m_revert_button->set_background_color(Platform::Color::ButtonTransparent);
     m_revert_button->set_icon_tint(m_theme->color_imgui(Platform::Color::AccentTertiary));
     m_revert_button->set_self_align(YGAlignCenter);
@@ -58,6 +53,7 @@ ConfigRowItem::ConfigRowItem(
     m_revert_button->set_width(20);
     m_revert_button->set_height(20);
     m_revert_button->set_flex_shrink(0.f);
+    m_revert_button->set_tab_stop(false);
     m_revert_button->callbacks().action = [this]()
     { m_cb_setter.discard_item_changes(*m_state, m_cbi_index); };
 
@@ -155,6 +151,10 @@ void ConfigRowItem::on_data_update()
     }
 
     m_label->label_object()->set_text(m_force_label.value_or(Biz::_u8(m_state->def().label)));
+    m_label->set_enabled(!m_state->def().gui_only);
+    m_label->set_height(
+        m_state->def().gui_type == Domain::ConfigItemDef::GUIType::labels ? 24 : 40
+    );
 
     if (*m_state->def().type == typeid(std::optional<int>)) {
         std::optional<int> value = m_state->value().get<std::optional<int>>();

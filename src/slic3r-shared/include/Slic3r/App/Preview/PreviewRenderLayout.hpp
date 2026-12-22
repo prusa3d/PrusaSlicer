@@ -42,7 +42,8 @@ public:
         std::unique_ptr<InvalidDataDialog> invalid_data_dialog,
         std::unique_ptr<EffectiveValuesDialog> effective_values_dialog,
         std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
-        std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog
+        std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+        std::unique_ptr<AboutDialog> about_dialog
     );
     ~PreviewRenderLayout();
 

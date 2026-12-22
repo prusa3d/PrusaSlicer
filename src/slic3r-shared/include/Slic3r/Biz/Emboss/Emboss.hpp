@@ -446,7 +446,19 @@ enum class ReadShapeResult {
     cant_heal, // double point and self intersection
     success // no issue -> successfull
 };
+/**
+ *  @brief  Create shapes from the SVG data in shape.svg_file->file_data.
+ *          @note Never reads shape.svg_file->path from disk: the path may come from a project file (PD-31239).
+ *          Use read_shape_from_disk() for a file the user has just chosen.
+ */
 ReadShapeResult read_shape_from_file(Domain::EmbossShape& shape,
+    const std::optional<double>& volume_scale_x,
+    const std::optional<double>& volume_scale_y);
+/**
+ *  @brief  Read shape.svg_file->path from disk into shape.svg_file->file_data and create shapes from it.
+ *          Only for a path the user (or a script) has just chosen, never for a path loaded from a project.
+ */
+ReadShapeResult read_shape_from_disk(Domain::EmbossShape& shape,
     const std::optional<double>& volume_scale_x,
     const std::optional<double>& volume_scale_y);
 std::string to_string(ReadShapeResult issue, const std::string& file_path);

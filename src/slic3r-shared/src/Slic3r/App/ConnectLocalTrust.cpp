@@ -3,7 +3,7 @@
 #include "Slic3r/App/AppConfig.hpp"
 #include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/AppServices.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Log.hpp"
@@ -71,25 +71,20 @@ std::string candidate_pem_path()
 /** @brief Writes the trust to the app config and applies it. */
 void store(ServerTrustKind kind, const std::string& server_url, const std::string& pin)
 {
-    AppConfig& app_config                      = AppServices::instance().app_config();
     AppConfigInteractor& app_config_interactor = AppServices::instance().app_config_interactor();
 
-    app_config_interactor
-        .set_item_value("connect_local_trust_url", Domain::ConfigValue(server_url));
-    app_config_interactor.set_item_value("connect_local_trust_pin", Domain::ConfigValue(pin));
-    Domain::ConfigValue value =
-        app_config.get_config_box().items.opt("connect_local_trust").value();
-    value.set(kind);
-    app_config_interactor.set_item_value("connect_local_trust", value);
+    app_config_interactor.set("connect_local_trust_url", server_url);
+    app_config_interactor.set("connect_local_trust_pin", pin);
+    app_config_interactor.set("connect_local_trust", kind);
 
-    AppServices::instance().server_trust_store().apply(app_config.connect_local_trust());
+    AppServices::instance().server_trust_store().apply(app_config_interactor.connect_local_trust());
 }
 
 } // namespace
 
 ServerTrust stored_trust_for(const std::string& server_url)
 {
-    ServerTrust trust = AppServices::instance().app_config().connect_local_trust();
+    ServerTrust trust = AppServices::instance().app_config_interactor().connect_local_trust();
     if (!trust.is_custom() || trust.server_url != server_url) {
         return {};
     }
@@ -166,7 +161,7 @@ void discard_candidate_trust()
 
 void forget()
 {
-    const AppConfig& app_config = AppServices::instance().app_config();
+    const AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
     if (app_config.connect_local_trust().is_custom()
         || !app_config.get<std::string>("connect_local_trust_url").empty())
     {
@@ -178,8 +173,8 @@ void forget()
 
 void forget_if_stale()
 {
-    const AppConfig& app_config = AppServices::instance().app_config();
-    const std::string server    = app_config.connect_local_server().value_or(std::string());
+    const AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
+    const std::string server = app_config.connect_local_server().value_or(std::string());
     if (!Biz::Network::ServerTrustStore::keeps_trust(app_config.connect_local_trust(), server)) {
         forget();
     }

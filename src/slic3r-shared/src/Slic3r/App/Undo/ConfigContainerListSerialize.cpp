@@ -74,7 +74,15 @@ struct specialize<
 template <class Archive>
 void serialize(Archive& archive, Slic3r::Domain::Preset::SelectedPreset& preset)
 {
-    archive(preset.hw_config, preset.printer, preset.print, preset.tools, preset.materials);
+    archive(
+        preset.hw_config,
+        preset.printer,
+        preset.print,
+        preset.tools,
+        preset.materials,
+        preset.material_matdb_uuids,
+        preset.enabled_extruders
+    );
 }
 
 template <class Archive>
@@ -225,7 +233,10 @@ static void save_config_container(
 
     snapshot.separate_chunks[channel_id] = ConfigContainerChunk{
         oss.str(),
-        {config_container.selected_preset().hw_config.id, config_container.id().id}};
+        {config_container.selected_preset().hw_config.id,
+         config_container.id().id,
+         config_container.selected_preset().enabled_extruders}
+    };
     archive(channel_id);
 }
 
@@ -266,13 +277,11 @@ static void load_config_container(
             Slic3r::resources_dir(),
             context.project_id,
             config_container.id().id,
-            [&](Slic3r::Domain::SelectionId project_id,
-                Slic3r::Domain::SelectionId config_container_id)
+            [&](Slic3r::Domain::SelectionId project_id, Slic3r::Domain::SelectionId)
             {
-                return config_container.selected_preset()
-                    .printer.config_box()
-                    .items.opt("bed_shape")
-                    .get<Slic3r::Domain::Vec2ds>();
+                return context.preset_interactor.system_preset_bed_shape(
+                    project_id, config_container.selected_preset()
+                );
             }
         );
     }

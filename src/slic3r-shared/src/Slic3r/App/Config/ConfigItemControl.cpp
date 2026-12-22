@@ -14,10 +14,11 @@
 #include "Slic3r/App/Config/ConfigItemComboBoxes.hpp"
 #include "Slic3r/App/Config/ConfigItemSubstitutions.hpp"
 #include "Slic3r/App/Config/ConfigItemExtruderSelection.hpp"
+#include "Slic3r/App/Config/ConfigItemLabels.hpp"
 #include "Slic3r/App/Config/ConfigItemLanguageSelection.hpp"
 #include "Slic3r/App/Config/ConfigItemRammingParams.hpp"
 #include "Slic3r/App/Config/ConfigItemUnitPercentage.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <fmt/format.h>
 
@@ -287,6 +288,10 @@ ConfigItemControl* ConfigItemControl::config_item_control_factory(
             cb_setter,
             cbi_index
         );
+        break;
+    case Slic3r::Domain::ConfigItemDef::GUIType::labels:
+        item_control = container->emplace<
+            ConfigItemLabels>(child_index, data_index, item, cb_setter, cbi_index);
         break;
     default:
         PANIC("Unhandled GUIType", item.def().gui_type);

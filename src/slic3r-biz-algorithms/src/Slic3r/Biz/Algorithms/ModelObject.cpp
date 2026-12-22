@@ -362,15 +362,27 @@ Domain::Polygon convex_hull_2d(const Domain::ModelObject& model_object, const Do
 
 std::string get_export_filename(const Domain::ModelObject& model_object)
 {
+    // The name may come from a project file. Use it as a file name only, it must never choose the directory,
+    // where the CLI or the G-code export writes by default (PD-31239).
+    std::string file_name = model_object.name;
+    for (char& c : file_name)
+        if (c == '/' || c == '\\'
+#ifdef _WIN32
+            || c == ':' // drive letter or alternate data stream
+#endif
+        )
+            c = '_';
+    if (file_name == "." || file_name == "..")
+        file_name.clear();
+
     std::string ret = model_object.input_file;
-    if (!model_object.name.empty()) {
+    if (!file_name.empty()) {
         if (ret.empty()) {
             // input_file was empty, just use name
-            ret = model_object.name;
+            ret = file_name;
         } else {
-            // Replace file name in input_file with name, but keep the path and file extension.
-            ret = (boost::filesystem::path(model_object.name).parent_path().empty()) ? (boost::filesystem::path(ret).parent_path() / model_object.name).make_preferred().string()
-                                                                                     : model_object.name;
+            // Replace file name in input_file with name, but keep the path.
+            ret = (boost::filesystem::path(ret).parent_path() / file_name).make_preferred().string();
         }
     }
 

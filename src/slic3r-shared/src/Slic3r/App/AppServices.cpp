@@ -9,6 +9,7 @@
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Mouse3D/Mouse3DController.hpp"
+#include "Slic3r/App/Mcp/McpServerStatus.hpp"
 #include "Slic3r/Biz/Network/ServerTrustStore.hpp"
 
 #include <utility>
@@ -72,8 +73,8 @@ void AppServices::set_app_config(std::unique_ptr<AppConfig>&& app_config)
 {
     m_app_config = std::move(app_config);
     ASSERT(m_app_config != nullptr);
-    m_app_config_interactor =
-        std::make_unique<AppConfigInteractor>(m_app_config->get_config_box_ptr());
+    m_app_config_interactor = std::make_unique<AppConfigInteractor>();
+    m_app_config->bind(*m_app_config_interactor);
 }
 
 void AppServices::set_preset_updater_controller(
@@ -91,6 +92,11 @@ void AppServices::set_theme(std::unique_ptr<Theme>&& theme)
 void AppServices::set_mouse_3d_controller(std::unique_ptr<Mouse3D::Mouse3DController>&& controller)
 {
     m_mouse_3d_controller = std::move(controller);
+}
+
+void AppServices::set_mcp_server_status_model(std::unique_ptr<Mcp::McpServerStatusModel>&& model)
+{
+    m_mcp_server_status_model = std::move(model);
 }
 
 PopNotification::PopNotificationCenter& AppServices::pop_notification_center() const
@@ -116,12 +122,6 @@ Platform::IFileExplorerHandler& AppServices::file_explorer_handler() const
 {
     ASSERT(m_file_explorer_handler != nullptr);
     return *m_file_explorer_handler;
-}
-
-AppConfig& AppServices::app_config() const
-{
-    ASSERT(m_app_config != nullptr);
-    return *m_app_config;
 }
 
 AppConfigInteractor& AppServices::app_config_interactor() const
@@ -156,6 +156,12 @@ Mouse3D::Mouse3DController& AppServices::mouse_3d_controller() const
 bool AppServices::has_mouse_3d_controller() const
 {
     return m_mouse_3d_controller != nullptr;
+}
+
+Mcp::McpServerStatusModel& AppServices::mcp_server_status_model() const
+{
+    ASSERT(m_mcp_server_status_model != nullptr);
+    return *m_mcp_server_status_model;
 }
 
 } // namespace Slic3r::App

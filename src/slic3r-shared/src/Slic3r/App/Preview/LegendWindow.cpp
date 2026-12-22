@@ -10,7 +10,7 @@
 #include <Slic3r/App/libvgcode/Types.hpp>
 #include <Slic3r/App/libvgcode/FdmViewer.hpp>
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App::Preview {
 
@@ -18,7 +18,8 @@ using namespace Slic3r::App::Yoga;
 using namespace Slic3r::Biz;
 
 LegendWindow::LegendWindow(libvgcode::FdmViewer* viewer, FdmViewerWrapper* wrapper) :
-    CollapsibleWindow(_u8L("Legend"), "LegendWindow")
+    CollapsibleWindow(_u8L("Legend"), "LegendWindow"),
+    m_viewer(viewer)
 {
     set_transparent(true);
     set_flex_shrink(0);
@@ -54,7 +55,7 @@ LegendWindow::LegendWindow(libvgcode::FdmViewer* viewer, FdmViewerWrapper* wrapp
 
     // change to combobox later
     m_type_selector = m_settings->emplace_back<ComboBox>("Types");
-    m_type_selector->set_flags(ImGuiComboFlags_HeightLargest);
+    m_type_selector->set_max_list_items(0);
     m_type_selector->set_flex_grow(1.0);
     m_type_selector->callbacks().selection_changed = [this, viewer](int current_index)
     {
@@ -89,6 +90,7 @@ void LegendWindow::update_type_selector(
     m_type_option_types = option_types;
     m_type_selector->set_items(types);
     m_type_selector->set_current_index(selection);
+    update_show_time_estimate(*m_viewer);
 }
 
 void LegendWindow::update_show_time_estimate(const libvgcode::FdmViewer& viewer)

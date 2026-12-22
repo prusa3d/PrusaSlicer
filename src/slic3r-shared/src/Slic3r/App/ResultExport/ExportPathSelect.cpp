@@ -4,10 +4,11 @@
 #include "Slic3r/App/Wildcards.hpp"
 #include "Slic3r/App/PopNotification/PopNotificationCenter.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include <Slic3r/Biz/Platform/PlatformServices.hpp>
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "boost/filesystem/path.hpp"
 
@@ -124,7 +125,7 @@ ExportNameData get_export_name_data(const Biz::ProjectInteractor& project_intera
 
     std::string ext = project_interactor.output_extension(
         project_interactor.selected_project_id(),
-        AppServices::instance().app_config().get<std::string>("last_used_extension")
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_extension")
     );
     
     std::string last_used_ext_lower = ext;
@@ -210,7 +211,7 @@ void show_export_modal_dialog(
     boost::filesystem::path default_folder = project_interactor.output_dir(
         project_interactor.selected_project_id(),
         default_path_at_removable,
-        AppServices::instance().app_config().get<std::string>("last_used_directory")
+        AppServices::instance().app_config_interactor().get<std::string>("last_used_directory")
     );
 
     ExportNameData name_data = get_export_name_data(project_interactor);

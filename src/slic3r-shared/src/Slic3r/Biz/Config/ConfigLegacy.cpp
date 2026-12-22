@@ -63,10 +63,10 @@ namespace {
                 "external_perimeter_speed", "external_perimeters_first", "extra_loading_move", "extra_perimeters",
                 "extra_perimeters_on_overhangs", "extruder_clearance_height", "extruder_clearance_radius", "extruder_colour",
                 "extruder_offset", "extrusion_axis", "extrusion_multiplier", "extrusion_width", "fan_always_on",
-                "fan_below_layer_time", "filament_abrasive", "filament_colour", "filament_cooling_final_speed",
+                "fan_below_layer_time", "filament_abrasive", "filament_bridge_flow_ratio", "filament_colour", "filament_cooling_final_speed",
                 "filament_cooling_initial_speed", "filament_cooling_moves", "filament_cost", "filament_density",
                 "filament_deretract_speed", "filament_diameter", "filament_flush_speed", "filament_flush_volume",
-                "filament_infill_max_crossing_speed", "filament_infill_max_speed",
+                "filament_infill_max_crossing_speed", "filament_infill_max_speed", "filament_internal_bridge_flow_ratio",
                 "filament_change_time", "filament_loading_speed", "filament_loading_speed_start", "filament_max_volumetric_speed",
                 "filament_minimal_purge_on_wipe_tower", "filament_multitool_ramming", "filament_multitool_ramming_flow",
                 "filament_multitool_ramming_volume", "filament_notes", "filament_purge_multiplier", "filament_ramming_parameters",
@@ -88,15 +88,15 @@ namespace {
                 "host_type", "idle_temperature", "infill_acceleration", "infill_anchor", "infill_anchor_max", "infill_every_layers",
                 "infill_extruder", "infill_extrusion_width", "infill_first", "infill_overlap", "infill_speed", "interface_shells",
                 "interlocking_beam", "interlocking_beam_layer_count", "interlocking_beam_width", "interlocking_boundary_avoidance",
-                "interlocking_depth", "interlocking_orientation", "ironing", "ironing_flowrate", "ironing_spacing", "ironing_speed",
+                "interlocking_depth", "interlocking_orientation", "internal_bridge_flow_ratio", "ironing", "ironing_flowrate", "ironing_spacing", "ironing_speed",
                 "ironing_type", "layer_gcode", "layer_height", "machine_limits_usage", "machine_max_acceleration_e",
                 "machine_max_acceleration_extruding", "machine_max_acceleration_retracting", "machine_max_acceleration_travel",
                 "machine_max_acceleration_x", "machine_max_acceleration_y", "machine_max_acceleration_z", "machine_max_feedrate_e",
                 "machine_max_feedrate_x", "machine_max_feedrate_y", "machine_max_feedrate_z", "machine_max_jerk_e",
                 "machine_max_jerk_x", "machine_max_jerk_y", "machine_max_jerk_z", "machine_max_junction_deviation", "machine_min_extruding_rate",
-                "machine_min_travel_rate", "max_fan_speed", "max_layer_height", "max_print_height", "max_print_speed",
+                "machine_min_travel_rate", "max_fan_speed", "max_layer_height", "max_print_height",
                 "max_volumetric_extrusion_rate_slope_negative", "max_volumetric_extrusion_rate_slope_positive",
-                "max_volumetric_speed", "min_bead_width", "min_fan_speed", "min_feature_size", "min_layer_height", "min_print_speed",
+                "min_bead_width", "min_fan_speed", "min_feature_size", "min_layer_height", "min_print_speed",
                 "min_skirt_length", "mmu_segmented_region_interlocking_depth", "mmu_segmented_region_max_width",
                 "multimaterial_purging", "notes", "nozzle_diameter", "nozzle_high_flow", "only_one_perimeter_first_layer",
                 "only_retract_when_crossing_perimeters", "ooze_prevention", "output_filename_format", "over_bridge_speed",
@@ -127,8 +127,8 @@ namespace {
                 "support_material_with_sheath", "support_material_xy_spacing", "support_tree_angle", "support_tree_angle_slow",
                 "support_tree_branch_diameter", "support_tree_branch_diameter_angle", "support_tree_branch_diameter_double_wall",
                 "support_tree_branch_distance", "support_tree_tip_diameter", "support_tree_top_rate", "temperature",
-                "template_custom_gcode", "thick_bridges", "thin_walls", "thumbnails", "thumbnails_format", "toolchange_gcode",
-                "toolchange_ordering",
+                "template_custom_gcode", "thick_bridges", "thick_internal_bridges", "thin_walls", "thumbnails",
+                "thumbnails_format", "toolchange_gcode", "toolchange_ordering",
                 "top_fill_pattern", "top_infill_extrusion_width", "top_one_perimeter_type", "top_solid_infill_acceleration",
                 "top_solid_infill_speed", "top_solid_layers", "top_solid_min_thickness", "travel_acceleration",
                 "travel_lift_before_obstacle", "travel_max_lift", "travel_ramping_lift",
@@ -145,6 +145,7 @@ namespace {
                 "filament_retract_length", "filament_retract_lift", "filament_retract_lift_above", "filament_retract_lift_below", "filament_retract_speed",
                 "filament_travel_max_lift", "filament_deretract_speed", "filament_retract_restart_extra", "filament_retract_before_travel",
                 "filament_retract_length_toolchange", "filament_retract_restart_extra_toolchange",
+                "filament_bridge_flow_ratio", "filament_internal_bridge_flow_ratio",
                 // bools
                 "filament_retract_layer_change", "filament_wipe", "filament_travel_lift_before_obstacle", "filament_travel_ramping_lift",
                 // percents
@@ -629,6 +630,42 @@ static void split_raft_first_layer_params(Slic3rLegacy::DynamicPrintConfig& cfg)
     }
 }
 
+static void replace_auto_speeds_with_defaults(Slic3rLegacy::DynamicPrintConfig& cfg)
+{
+    static const std::vector<std::string> autospeed_keys{
+        "perimeter_speed", "external_perimeter_speed", "small_perimeter_speed",
+        "infill_speed", "solid_infill_speed", "top_solid_infill_speed",
+        "bridge_speed", "support_material_speed", "support_material_interface_speed",
+    };
+    for (const std::string& key : autospeed_keys) {
+        if (!cfg.has(key)) {
+            continue;
+        }
+        const Slic3rLegacy::ConfigOption* opt = cfg.option(key);
+        const bool is_zero = (opt->type() == Slic3rLegacy::coFloat
+                              && static_cast<const Slic3rLegacy::ConfigOptionFloat*>(opt)->value == 0.)
+                          || (opt->type() == Slic3rLegacy::coFloatOrPercent
+                              && static_cast<const Slic3rLegacy::ConfigOptionFloatOrPercent*>(opt)->value == 0.);
+        if (is_zero) {
+            cfg.set_key_value(key, Slic3rLegacy::print_config_def.get(key)->default_value->clone());
+        }
+    }
+}
+
+static void move_max_volumetric_speed_to_filaments(Slic3rLegacy::DynamicPrintConfig& cfg)
+{
+    if (!cfg.has("max_volumetric_speed") || !cfg.has("filament_max_volumetric_speed")) {
+        return;
+    }
+    const double print_limit{cfg.option<Slic3rLegacy::ConfigOptionFloat>("max_volumetric_speed")->value};
+    if (print_limit <= 0.) {
+        return;
+    }
+    for (double& filament_limit : cfg.option<Slic3rLegacy::ConfigOptionFloats>("filament_max_volumetric_speed")->values) {
+        filament_limit = filament_limit == 0. ? print_limit : std::min(filament_limit, print_limit);
+    }
+}
+
 static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 {
     if (!cfg.has("printer_technology")
@@ -644,6 +681,12 @@ static void convert_legacy_fdm_options(Slic3rLegacy::DynamicPrintConfig& cfg)
 
     // Since PrusaSlicer 3.0.0, raft_first_layer_density/expansion are split into separate raft and support parameters.
     split_raft_first_layer_params(cfg);
+
+    // Since PrusaSlicer 3.0.0, zero (auto) speeds are no longer supported.
+    replace_auto_speeds_with_defaults(cfg);
+
+    // Since PrusaSlicer 3.0.0, the print-level max_volumetric_speed is removed in favor of filament_max_volumetric_speed.
+    move_max_volumetric_speed_to_filaments(cfg);
 }
 
 ConfigPack convert_dynamic_print_config_to_new(Slic3rLegacy::DynamicPrintConfig& cfg)
@@ -667,7 +710,7 @@ ConfigPack convert_dynamic_print_config_to_new(Slic3rLegacy::DynamicPrintConfig&
             }
 
             fill_config_box_from_legacy(cfg, out.printer, legacy_data);
-            fill_config_box_from_legacy(cfg, out.print, legacy_data);
+            fill_config_box_from_legacy(cfg, out.print, legacy_data, extruder_num == 1 ? 0 : -1);
 
             for (int i = 0; i < extruder_num; ++i) {
                 fill_config_box_from_legacy(cfg, out.tool[i], legacy_data, i, extruder_num > 1);
@@ -877,8 +920,7 @@ std::string serialize_as_legacy_config(
                 }
             }
             if (item) {
-                if (hw_config.material_slot_count() != hw_config.tool_count
-                    && item->def().overrides_in.contains(FDMConfigLocation::Tool))
+                if (filament_id == -1 && item->def().overrides_in.contains(FDMConfigLocation::Tool))
                 {
                     for (std::size_t i{}; i < hw_config.material_slot_count(); ++i) {
                         convert_new_to_old(*item, opt, *cfg_old->def()->get(key), i);

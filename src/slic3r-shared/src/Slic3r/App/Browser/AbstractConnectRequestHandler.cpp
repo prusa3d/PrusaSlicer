@@ -2,6 +2,7 @@
 
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp>
+#include <Slic3r/App/AppConfigInteractor.hpp>
 #include <Slic3r/App/Theme.hpp>
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
@@ -45,6 +46,7 @@ AbstractConnectRequestHandler::AbstractConnectRequestHandler(
     m_actions["LOG_IN_IN_BROWSER"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_log_in_in_browser, this, std::placeholders::_1);
     m_actions["UNSUPPORTED_WEBVIEW"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_unsupported_webview, this, std::placeholders::_1);
     m_actions["OPEN_CONNECT_IN_BROWSER"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_open_connect_in_browser, this, std::placeholders::_1);
+    m_actions["REQUEST_FILE_DOWNLOAD"] = std::bind(&AbstractConnectRequestHandler::on_connect_action_request_file_download, this, std::placeholders::_1);
 }
 
 std::string AbstractConnectRequestHandler::get_engine_check_script() const
@@ -111,6 +113,12 @@ std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_actio
 
 std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_action_open_connect_in_browser(const std::string& message_data)
 {
+    return {};
+}
+
+std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_action_request_file_download(const std::string& message_data)
+{
+    SPDLOG_WARN("This view does not download files of Connect.");
     return {};
 }
 
@@ -198,11 +206,11 @@ std::vector<BrowserLogicCommand> AbstractConnectRequestHandler::on_connect_actio
     }
 
     const std::string theme =
-        AppServices::instance().app_config().get<Theme::Style>("theme") == Theme::Style::Light ?
+        AppServices::instance().app_config_interactor().get<Theme::Style>("theme") == Theme::Style::Light ?
         "LIGHT" :
         "DARK";
     std::string lang_app_conf =
-        AppServices::instance().app_config().get<std::string>("translation_language");
+        AppServices::instance().app_config_interactor().get<std::string>("translation_language");
 
     nlohmann::json init_options = {
         {"clientVersion", SLIC3R_VERSION},

@@ -4,7 +4,11 @@
 #include "Slic3r/App/Browser/BrowserLogicConnectPage.hpp"
 #include "Slic3r/App/Browser/BrowserLogicLogInRedirect.hpp"
 #include "Slic3r/Biz/Connect/ConnectMessageHandler.hpp"
+#include "Slic3r/Biz/FileDownloader/FileDownloaderJobData.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
+#include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
+#include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/UserAccount/UserAccountInteractor.hpp"
 #include "Slic3r/Assert.hpp"
@@ -12,14 +16,53 @@
 
 #include <nlohmann/json.hpp>
 
+#include <any>
+#include <chrono>
+#include <optional>
 #include <utility>
 
 namespace Slic3r::App::Browser {
 
+using Biz::Platform::JobManager::IJobManagerStatusChangedListener;
+
+namespace {
+constexpr std::chrono::seconds DOWNLOAD_STARTED_NOTIFICATION_TIMEOUT{10};
+constexpr std::chrono::seconds DOWNLOAD_FINISHED_NOTIFICATION_TIMEOUT{20};
+constexpr std::chrono::seconds DOWNLOAD_FAILED_NOTIFICATION_STAYS_UNTIL_CLOSED{0};
+} // namespace
+
+std::optional<WebNotificationContent> download_ended_notification(
+    const Biz::Platform::JobManager::Progress& progress,
+    const std::string& requested_file_name
+)
+{
+    if (progress.status != Domain::JobStatus::Finished
+        && progress.status != Domain::JobStatus::Failed)
+    {
+        return std::nullopt;
+    }
+    const auto* downloaded = std::any_cast<Biz::FileDownloader::FileDownloaderJobProgressPayload>(
+        &progress.progress_detail.payload
+    );
+    if (progress.status == Domain::JobStatus::Finished && downloaded != nullptr) {
+        return WebNotificationContent{
+            .header  = Biz::_u8L("Download finished"),
+            .text    = downloaded->final_path.string(),
+            .timeout = DOWNLOAD_FINISHED_NOTIFICATION_TIMEOUT,
+        };
+    }
+    return WebNotificationContent{
+        .header  = Biz::_u8L("Download failed"),
+        .text    = requested_file_name,
+        .timeout = DOWNLOAD_FAILED_NOTIFICATION_STAYS_UNTIL_CLOSED,
+    };
+}
+
 AbstractConnectPageLogic::AbstractConnectPageLogic(
     Biz::ProjectInteractor& project_interactor,
     const std::string& connect_page_url,
-    std::unique_ptr<IConnectPageAuth> page_auth
+    std::unique_ptr<IConnectPageAuth> page_auth,
+    WebNotificationStyleProvider notification_style_provider
 ) :
     AbstractBrowserLogic(connect_page_url, {"_prusaSlicer"}, LOADING_PAGE, ERROR_PAGE),
     AbstractConnectRequestHandler(
@@ -28,8 +71,39 @@ AbstractConnectPageLogic::AbstractConnectPageLogic(
         [this](std::vector<BrowserLogicCommand> commands) { push_commands(std::move(commands)); },
         ERROR_PAGE
     ),
+    m_notification_style_provider(std::move(notification_style_provider)),
     m_navigation_lock(connect_page_url, LOADING_PAGE)
-{}
+{
+    Biz::Platform::PlatformServices::instance()
+        .job_manager()
+        .add_listener<IJobManagerStatusChangedListener>(this);
+}
+
+AbstractConnectPageLogic::~AbstractConnectPageLogic()
+{
+    Biz::Platform::PlatformServices::instance()
+        .job_manager()
+        .remove_listener<IJobManagerStatusChangedListener>(this);
+}
+
+void AbstractConnectPageLogic::on_job_manager_status_changed(
+    const Biz::Platform::JobManager::JobManagerStatus& status
+)
+{
+    for (const auto& [job_name, progress] : status) {
+        const auto download = m_file_name_by_download_job.find(job_name);
+        if (download == m_file_name_by_download_job.end()) {
+            continue;
+        }
+        const std::optional<WebNotificationContent> ended =
+            download_ended_notification(progress, download->second);
+        if (!ended) {
+            continue;
+        }
+        m_file_name_by_download_job.erase(download);
+        push_commands(web_notification_commands(*ended));
+    }
+}
 
 bool AbstractConnectPageLogic::is_connect_url(const std::string& url) const
 {
@@ -287,6 +361,31 @@ AbstractConnectPageLogic::on_connect_action_open_connect_in_browser(const std::s
     return {{BrowserLogicCommandType::OpenExternalBrowser, m_url}};
 }
 
+std::vector<BrowserLogicCommand>
+AbstractConnectPageLogic::on_connect_action_request_file_download(const std::string& message_data)
+{
+    const std::optional<Biz::Connect::ConnectFileDownload> download =
+        m_project_interactor.connect_message_handler().handle_file_download_message(message_data, m_url);
+    if (!download) {
+        return {};
+    }
+    m_file_name_by_download_job.insert_or_assign(download->job_name, download->file_name);
+    return web_notification_commands(WebNotificationContent{
+        .header  = Biz::_u8L("Download started"),
+        .text    = download->file_name,
+        .timeout = DOWNLOAD_STARTED_NOTIFICATION_TIMEOUT,
+    });
+}
+
+std::vector<BrowserLogicCommand>
+AbstractConnectPageLogic::web_notification_commands(const WebNotificationContent& content)
+{
+    if (!m_notification_style_provider) {
+        return {};
+    }
+    return {{BrowserLogicCommandType::RunScript, web_notification_script(content, m_notification_style_provider())}};
+}
+
 void AbstractConnectPageLogic::emplace_define_css_commands(std::vector<BrowserLogicCommand>& res)
 {
     if (m_styles_defined) {
@@ -312,13 +411,21 @@ void AbstractConnectPageLogic::emplace_define_css_commands(std::vector<BrowserLo
 #endif
 }
 
-std::unique_ptr<AbstractBrowserLogic>
-make_connect_page_logic(Biz::ProjectInteractor& project_interactor)
+std::unique_ptr<AbstractBrowserLogic> make_connect_page_logic(
+    Biz::ProjectInteractor& project_interactor,
+    WebNotificationStyleProvider notification_style_provider
+)
 {
     if (Biz::Network::ServiceConfig::instance().is_connect_local()) {
-        return std::make_unique<BrowserLogicConnectLocalPage>(project_interactor);
+        return std::make_unique<BrowserLogicConnectLocalPage>(
+            project_interactor,
+            std::move(notification_style_provider)
+        );
     }
-    return std::make_unique<BrowserLogicConnectPage>(project_interactor);
+    return std::make_unique<BrowserLogicConnectPage>(
+        project_interactor,
+        std::move(notification_style_provider)
+    );
 }
 
 } // namespace Slic3r::App::Browser

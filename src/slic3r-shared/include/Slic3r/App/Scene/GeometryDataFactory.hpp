@@ -3,6 +3,7 @@
 #include "Slic3r/App/Render/GeometryManager.hpp"
 #include "Slic3r/App/Scene/TriangleMeshManager.hpp"
 #include "Slic3r/App/Scene/Scene.hpp"
+#include "Slic3r/Assert.hpp"
 
 namespace Slic3r::App::Scene {
 

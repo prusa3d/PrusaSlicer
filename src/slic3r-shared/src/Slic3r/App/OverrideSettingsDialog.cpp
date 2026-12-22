@@ -1,7 +1,7 @@
 #include "Slic3r/App/OverrideSettingsDialog.hpp"
 
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
@@ -89,7 +89,7 @@ OverrideSettingsDialog::OverrideSettingsDialog(Biz::ProjectInteractor& project_i
 
     m_category_filter = std::make_shared<OverrideConfigFilter>();
     m_category_filter->set_filter_fn(
-        [this](const Biz::OverrideItem& item) -> bool
+        [this](const Biz::OverrideItem& item, size_t) -> bool
         { return item.is_override() && item.config_item->def().category == m_current_category; }
     );
     m_category_filter->set_sort_fn(

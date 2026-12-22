@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Rectangle.hpp"
 #include "Slic3r/App/Yoga/RectangleButton.hpp"
 
 namespace Slic3r::Biz {
@@ -9,6 +10,7 @@ class ProjectInteractor;
 
 namespace Slic3r::Biz::ObjectList {
 struct ListRow;
+enum class ClickModifier;
 } // namespace Slic3r::Biz::ObjectList
 
 namespace Slic3r::App {
@@ -91,6 +93,28 @@ public:
     LeafButton(NodeLevel level);
 };
 
+/**
+ * @brief Shown at the cursor while rows are dragged: the icon of the dragged rows and their
+ * count, just the icon for a single row.
+ * @note A child of the dragged row to be laid out, but rendered only by render_at().
+ */
+class GhostItem : public Yoga::Rectangle
+{
+public:
+    GhostItem(Render::Icon icon, size_t count);
+
+    /**
+     * @brief Renders nothing: the ghost is not shown in the place of its parent.
+     */
+    void render(const Yoga::Vec2f& pos, const Yoga::Vec2f& size) override;
+
+    /**
+     * @brief Renders the ghost at @p pos, nothing while it is not laid out yet (in the frame it
+     * was created).
+     */
+    void render_at(const Yoga::Vec2f& pos);
+};
+
 enum class PrintableItem
 {
     Object,
@@ -112,9 +136,29 @@ ActionButton* add_printable_button(
     std::function<void()> on_update_visibility
 );
 
-Yoga::Icon* add_icon(Yoga::Item* parent, Render::Icon render_icon, Yoga::Unit size = Yoga::Unit(20.f));
+Yoga::Icon* add_icon(Yoga::Item* parent, Render::Icon render_icon, Yoga::Unit size = Yoga::Unit(20.f, Yoga::Unit::Type::FigmaPixel));
 
-ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit(18.f));
+/**
+ * @return The tint of the icon of an object or a volume: the error color if errors remain in
+ * its mesh, no tint otherwise.
+ */
+ImColor mesh_errors_tint(const Platform::AbstractTheme& theme, bool has_remaining_mesh_errors);
+
+/**
+ * @return The color of the name of an object or a volume: the error color if errors remain in
+ * its mesh, the regular text color otherwise.
+ */
+ImColor mesh_errors_text_color(
+    const Platform::AbstractTheme& theme,
+    bool has_remaining_mesh_errors
+);
+
+ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit(18.f, Yoga::Unit::Type::FigmaPixel));
+
+/**
+ * @return The Ctrl/Shift modifier currently held, as applied by a click on a row.
+ */
+Biz::ObjectList::ClickModifier held_click_modifier();
 
 /**
  * @brief Left click on @p row: applies it to the selection with the Ctrl/Shift modifier currently
@@ -123,12 +167,11 @@ ExtruderIcon* add_extruder_icon(Yoga::Item* parent, Yoga::Unit size = Yoga::Unit
 void select_row(Biz::ProjectInteractor& project_interactor, const Biz::ObjectList::ListRow& row);
 
 /**
- * @brief Right-click on a row: a checked row whose selection mode matches the current selection
- * keeps the selection (so the menu applies to a whole multi-selection), otherwise the selection
- * is replaced by just this row (no Ctrl/Shift handling). Then the context menu matching the
- * resulting selection is requested at the mouse position.
- * @param row_checked Whether the clicked row is shown as selected, highlighted or bordered (which
- * is also the case when only a part of the row is selected, e.g. a volume of the object).
+ * @brief Right-click on a row: selects it as
+ * Biz::ObjectList::ObjectListInteractor::select_row_unless_selected() does (no Ctrl/Shift
+ * handling), then the context menu matching the resulting selection is requested at the mouse
+ * position.
+ * @param row_checked See Biz::ObjectList::ObjectListSelector::modifier_to_select().
  */
 void request_context_menu(
     Biz::ProjectInteractor& project_interactor,

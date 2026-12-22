@@ -76,6 +76,8 @@ set(SLIC3R_RENDER_FILES
         include/Slic3r/App/Render/IResourceResolver.hpp
         src/Slic3r/App/Render/TextImageGenerator.cpp
         include/Slic3r/App/Render/TextImageGenerator.hpp
+        include/Slic3r/App/Imgui/ImguiExtension.hpp
+        src/Slic3r/App/Imgui/ImguiExtension.cpp
 
         include/Slic3r/Memory.hpp
 )

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <utility>
+
 #include "Slic3r/Domain/Types.hpp"
 
 #include "Geometry.hpp"
@@ -219,8 +222,12 @@ private:
         if (IndexTypeTraits<I>::index_type == IndexTypeTraits<DestI>::index_type)
             return false;
         const auto size = src.size();
-        if (size > std::numeric_limits<DestI>::max())
+        // The largest index decides whether the indices fit into the smaller type.
+        if (!src.empty()
+            && std::cmp_greater(std::ranges::max(src), std::numeric_limits<DestI>::max()))
+        {
             return false;
+        }
 
         destType = IndexTypeTraits<DestI>::index_type;
         dest = std::make_unique<char[]>(size * sizeof(DestI));

@@ -91,7 +91,8 @@ public:
         const Slic3r::Biz::Preset::PresetSelectionNames& preset_names,
         const Slic3r::Biz::Preset::PresetSelectionNames& preset_names_new,
         const Slic3r::Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
+        bool new_printer_has_multiple_extruders,
+        Slic3r::Biz::Preset::UnsavedChangesDialogMode mode
     ) override;
     std::string show_save_dialog(
         Domain::Preset::PresetKind kind,

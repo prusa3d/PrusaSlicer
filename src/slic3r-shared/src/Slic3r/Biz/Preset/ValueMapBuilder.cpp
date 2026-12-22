@@ -21,6 +21,13 @@ void append_printer_values(Expr::ValueMap& values, const Domain::Preset::HwPrint
     append_values(values, "printer.", printer.features);
     append_value(values, "printer.tool_count", printer.tool_count);
 
+    append_feeder_values(values, printer);
+
+    append_sheet_values(values, printer.sheet);
+}
+
+void append_feeder_values(Expr::ValueMap& values, const Domain::Preset::HwPrinterConfig& printer)
+{
     if (printer.feeders.empty()) {
         append_value(values, "feeder.", Domain::Preset::HwModel{});
         append_value(values, "feeder.single_mode", true);
@@ -33,8 +40,23 @@ void append_printer_values(Expr::ValueMap& values, const Domain::Preset::HwPrint
         // TODO: proper setting
         append_value(values, "feeder.single_mode", false);
     }
+}
 
-    append_sheet_values(values, printer.sheet);
+std::vector<Expr::ValueMap> tool_value_list(const Domain::Preset::HwPrinterConfig& printer)
+{
+    std::vector<Expr::ValueMap> list;
+    list.reserve(printer.tools.size());
+    for (const auto& tool : printer.tools)
+        append_tool_values(list.emplace_back(), tool);
+    return list;
+}
+
+std::vector<Expr::ValueMap> feeder_value_list(const Domain::Preset::HwPrinterConfig& printer)
+{
+    // At the moment only single feeder is supported
+    std::vector<Expr::ValueMap> list(1);
+    append_feeder_values(list.front(), printer);
+    return list;
 }
 
 void append_printer_preset_feature_values(

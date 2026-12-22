@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FileLoadingLogic.hpp"
 #include "Slic3r/Biz/ArrangeInteractor.hpp"
 #include "Slic3r/Biz/ClipboardInteractor.hpp"
 #include "Slic3r/Biz/FDMResultCache.hpp"
@@ -7,7 +8,7 @@
 #include "Slic3r/Biz/IMdb.hpp"
 #include "Slic3r/Biz/PrintModeInteractor.hpp"
 #include "Slic3r/Biz/ProjectSettingsInteractor.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/SLAResultCache.hpp"
 #include "Slic3r/Biz/SLAObjectCache.hpp"
@@ -55,6 +56,7 @@ class IMessageDialogProvider;
 
 namespace FileLoadingLogic {
 struct ImportedFileData;
+struct ImportOptions;
 } // namespace FileLoadingLogic
 
 enum class EmptyProjectAction
@@ -110,7 +112,11 @@ class ProjectInteractor final :
         IConfigContainerListChangedListener>
 {
 public:
-    ProjectInteractor(Domain::Workbench& workbench, Platform::IMainThreadDispatcher& dispatcher, Biz::Slicing::IThumbnailImageGenerator& thumbnail_image_generator) :
+    ProjectInteractor(
+        Domain::Workbench& workbench,
+        Platform::IMainThreadDispatcher& dispatcher,
+        Biz::Slicing::IThumbnailImageGenerator& thumbnail_image_generator
+    ) :
         m_workbench(workbench),
         m_scene_interactor(workbench),
         m_backup_store(*this),
@@ -121,24 +127,43 @@ public:
         m_clipboard_interactor(m_scene_interactor, m_arrange_interactor, workbench),
         m_matdb_interactor(m_workbench, *this),
         m_project_settings_interactor(workbench, m_matdb_interactor),
-        m_virtual_extruder_interactor(workbench),
+        m_extruder_interactor(workbench, m_preset_interactor, m_scene_interactor),
         m_result_export_interactor(dispatcher),
         m_user_account_interactor(dispatcher),
         m_preset_updater_interactor(dispatcher, m_user_account_interactor),
         m_removable_drive_service(dispatcher),
         m_file_downloader_interactor(dispatcher),
         m_file_opening_interactor(*this),
-        m_physical_printer_interactor(workbench, *this, dispatcher, m_preset_interactor, m_user_account_interactor),
-        m_export_destination_interactor(m_physical_printer_interactor, m_user_account_interactor, m_removable_drive_service),
-        m_connect_message_handler(dispatcher, m_preset_interactor, m_physical_printer_interactor.connect_printer_service(), m_physical_printer_interactor),
+        m_physical_printer_interactor(
+            workbench,
+            *this,
+            dispatcher,
+            m_preset_interactor,
+            m_user_account_interactor
+        ),
+        m_export_destination_interactor(
+            m_physical_printer_interactor,
+            m_user_account_interactor,
+            m_removable_drive_service
+        ),
+        m_connect_message_handler(
+            dispatcher,
+            m_preset_interactor,
+            m_physical_printer_interactor.connect_printer_service(),
+            m_physical_printer_interactor,
+            m_user_account_interactor,
+            m_file_downloader_interactor
+        ),
         m_project_list(*this),
         m_undo_provider(std::make_unique<NoopUndoProvider>())
     {
         m_scene_interactor.set_preset_visual_getter(&m_preset_interactor);
+        m_preset_interactor.set_printer_change_adapter(&m_extruder_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_preset_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_scene_interactor);
         add_listener<ISelectedConfigContainerChangedListener>(&m_project_settings_interactor);
         add_listener<ISelectedProjectChangedListener>(&m_scene_interactor);
+        add_listener<IProjectsChangedListener>(&m_scene_interactor);
         add_listener<ISelectedProjectChangedListener>(&m_preset_interactor);
         m_scene_interactor.add_listener<ISelectedBedInstancesChangedListener>(this);
         add_listener<ISelectedProjectChangedListener>(&m_slicing_interactor);
@@ -146,12 +171,11 @@ public:
         m_preset_interactor.add_listener<ISlicingInputChangedListener>(this);
         m_preset_interactor.add_listener<Preset::IPresetChangedListener>(&m_scene_interactor);
         m_preset_interactor.add_listener<Preset::IPresetChangedListener>(&m_project_settings_interactor);
-        m_preset_interactor.add_listener<Preset::IPresetChangedListener>(&m_virtual_extruder_interactor);
         m_preset_interactor.add_listener<Preset::IPresetChangedListener>(&m_print_mode_interactor);
         m_slicing_interactor.add_listener<Slicing::IBackgroundProcessStateListener>(&m_print_mode_interactor);
         m_project_settings_interactor.add_listener<IColorsChangedListener>(this);
         m_project_settings_interactor.add_listener<ISlicingInputChangedListener>(this);
-        m_virtual_extruder_interactor.add_listener<IVirtualExtrudersChangedListener>(this);
+        m_extruder_interactor.add_listener<IVirtualExtrudersChangedListener>(this);
         m_slicing_interactor.set_listener<Slicing::IFDMResultListener>(&m_fdm_result_cache);
         m_slicing_interactor.set_listener<Slicing::ISLAResultListener>(&m_sla_result_cache);
         m_slicing_interactor.set_listener<Slicing::ISLAObjectListener>(&m_sla_object_cache);
@@ -227,6 +251,21 @@ public:
         FileOpen::FileLoadDoneFn on_done        = {}
     );
     /**
+     * @brief Load project from the file and tell the messages of the loading to the given provider.
+     *
+     * @param dialog_provider Used instead of the provider of the application. The loading job
+     * calls it on the main thread and it must live until on_done is destroyed. With null the
+     * messages are not shown.
+     * @return The name of the job, which the job manager stops in request_job_stop.
+     */
+    std::string load_project(
+        const boost::filesystem::path& file_path,
+        EmptyProjectAction empty_project_action,
+        bool temporary_file,
+        FileOpen::FileLoadDoneFn on_done,
+        IMessageDialogProvider* dialog_provider
+    );
+    /**
      * @brief Load projects from files
      * @param restored project - if set to true, will remove files after sucessfull loading,
      * and adjust the project name
@@ -241,16 +280,32 @@ public:
      * @{
      */
     /**
-     * @brief Save project into the file
+     * @brief Save project into the file, on failure listeners get on_project_save_failed()
      */
-    void save_selected_project(const boost::filesystem::path& file_path, const Store3mfParam& params);
+    tl::expected<void, std::string> save_selected_project(
+        const boost::filesystem::path& file_path,
+        const Store3mfParam& params
+    );
     /**
-     * @brief Save project into the file
+     * @brief Save project into the file, on failure listeners get on_project_save_failed()
      */
-    void save_project(
+    tl::expected<void, std::string> save_project(
         Domain::SelectionId project_id,
         const boost::filesystem::path& file_path,
         const Store3mfParam& params
+    );
+    /**
+     * @brief Save project into the file and ask the given provider instead of the application,
+     * on failure listeners get on_project_save_failed()
+     *
+     * @param dialog_provider With null nothing is asked and the original SVG files are stored
+     * with their local paths, so they stay editable.
+     */
+    tl::expected<void, std::string> save_project(
+        Domain::SelectionId project_id,
+        const boost::filesystem::path& file_path,
+        const Store3mfParam& params,
+        IMessageDialogProvider* dialog_provider
     );
 
     /**
@@ -472,9 +527,9 @@ public:
         return m_backup_store;
     }
 
-    VirtualExtruderInteractor& virtual_extruder_interactor()
+    ExtruderInteractor& extruder_interactor()
     {
-        return m_virtual_extruder_interactor;
+        return m_extruder_interactor;
     }
 
     /**
@@ -585,6 +640,23 @@ public:
         std::vector<boost::filesystem::path> paths,
         bool temporary_sources           = false,
         FileOpen::FileLoadDoneFn on_done = {}
+    );
+    /**
+     * @brief Reads the files in a job and adds them as new objects into the selected project, with
+     * the answers and the dialog provider of the caller.
+     *
+     * @param import_options Its answers are used, a question without an answer goes to the dialog
+     * provider.
+     * @param on_done Called as in the overload above, with the instances of the added objects.
+     * @param dialog_provider Used instead of the provider of the application, as in load_project.
+     * @return The name of the job, which the job manager stops in request_job_stop. Empty for empty
+     * paths.
+     */
+    std::string load_models_to_project(
+        std::vector<boost::filesystem::path> paths,
+        const FileLoadingLogic::ImportOptions& import_options,
+        std::function<void(FileOpen::FileLoadResult, const Domain::ElementRefs&)> on_done,
+        IMessageDialogProvider* dialog_provider
     );
 
     /**
@@ -783,7 +855,7 @@ private:
      * project is then removed and the previous selection restored).
      */
     tl::expected<Domain::SelectionId, std::string> do_load_project(
-        Domain::Project&& project,
+        FileLoadingLogic::ProjectLoadData&& project,
         const std::optional<boost::filesystem::path>& project_file_path = std::nullopt
     );
 
@@ -803,15 +875,20 @@ private:
     /**
      * @brief Reads the files for import in a job.
      * @param project_id Closing the project cancels the job.
+     * @param dialog_provider Asked the questions of the reading, see load_project.
+     * @param import_options Answers to the questions of the reading.
      * @param apply Adds the read files into the scene, called on the main thread. Its result,
      * or Failed when it throws, is passed to on_done.
      * @param on_done Called after apply, or when the job failed or was cancelled.
+     * @return The name of the job.
      */
-    void start_file_read_job(
+    std::string start_file_read_job(
         const std::string& kind,
         std::vector<boost::filesystem::path> paths,
         int tool_count,
         Domain::SelectionId project_id,
+        IMessageDialogProvider* dialog_provider,
+        const FileLoadingLogic::ImportOptions& import_options,
         std::function<FileOpen::FileLoadResult(std::vector<FileLoadingLogic::ImportedFileData>)> apply,
         FileOpen::FileLoadDoneFn on_done
     );
@@ -854,7 +931,7 @@ private:
     ClipboardInteractor m_clipboard_interactor;
     MatDb::MatDbInteractor m_matdb_interactor;
     ProjectSettingsInteractor m_project_settings_interactor;
-    VirtualExtruderInteractor m_virtual_extruder_interactor;
+    ExtruderInteractor m_extruder_interactor;
     FDMResultCache m_fdm_result_cache;
     SLAResultCache m_sla_result_cache;
     SLAObjectCache m_sla_object_cache;

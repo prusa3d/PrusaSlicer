@@ -1,7 +1,7 @@
 #include "Slic3r/App/Lua/PublicKeyRegistry.hpp"
 #include "Slic3r/App/Lua/Plugin.hpp"
 #include "Slic3r/Assert.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <boost/filesystem/path.hpp>
 #include <boost/nowide/cstdio.hpp>

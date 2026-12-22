@@ -27,7 +27,7 @@
 #include "Slic3r/Utils.hpp" // append(ExPolygons)
 
 #include "fmt/format.h"
-#include <Slic3r/Biz/I18N/I18N.hpp> // translations
+#include <Slic3r/Biz/I18N.hpp> // translations
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <imgui/imstb_truetype.h>
@@ -773,12 +773,10 @@ ReadShapeResult read_shape_from_file(Domain::EmbossShape& shape,
     const std::optional<double>& volume_scale_y) {
     ASSERT(shape.svg_file.has_value());
     Domain::EmbossShape::SvgFile& svg_file = *shape.svg_file;
-    if (svg_file.file_data == nullptr) {
-        svg_file.file_data = read_from_disk(svg_file.path);
-        if (svg_file.file_data == nullptr)
-            return ReadShapeResult::file_inaccessible;
-        svg_file.image = nullptr;
-    }
+    // Never read svg_file.path from disk here: the path may come from a project file and this function
+    // is called without any user action (PD-31239).
+    if (svg_file.file_data == nullptr)
+        return ReadShapeResult::file_inaccessible;
     if (svg_file.image == nullptr) {
         ASSERT(svg_file.file_data != nullptr);
         // init svg image
@@ -805,6 +803,19 @@ ReadShapeResult read_shape_from_file(Domain::EmbossShape& shape,
 
     return ReadShapeResult::success;
 }
+ReadShapeResult read_shape_from_disk(Domain::EmbossShape& shape,
+    const std::optional<double>& volume_scale_x,
+    const std::optional<double>& volume_scale_y) {
+    ASSERT(shape.svg_file.has_value());
+    Domain::EmbossShape::SvgFile& svg_file = *shape.svg_file;
+    svg_file.file_data = read_from_disk(svg_file.path);
+    svg_file.image = nullptr;
+    shape.shapes_with_ids = {};
+    if (svg_file.file_data == nullptr)
+        return ReadShapeResult::file_inaccessible;
+    return read_shape_from_file(shape, volume_scale_x, volume_scale_y);
+}
+
 std::string to_string(ReadShapeResult issue, const std::string& svg_file_path) {
     auto add_file = [&svg_file_path](const std::string& message) {
         return fmt::format(fmt::runtime(message), svg_file_path);};

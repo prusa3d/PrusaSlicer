@@ -1,6 +1,6 @@
 #include "Slic3r/Biz/PrintHost/PrintHostPrusaConnect.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Log.hpp"
 #include "Slic3r/Time.hpp"

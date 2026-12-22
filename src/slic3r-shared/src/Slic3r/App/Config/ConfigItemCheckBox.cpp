@@ -1,9 +1,10 @@
 #include "Slic3r/App/Config/ConfigItemCheckBox.hpp"
 
 #include "Slic3r/Biz/IConfigBoxSetter.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Config/ConfigItemUtils.hpp"
+#include "Slic3r/App/Yoga/Tooltip.hpp"
 
 namespace Slic3r::App {
 

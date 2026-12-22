@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 #define MAX_LIGHTS 4
 
@@ -23,14 +23,14 @@ uniform Light lights[MAX_LIGHTS];
 // Color lookup table (MM_PALETTE_SIZE x 1 texels): one RGBA texel per paint state, indexed by v_palette_index.
 uniform sampler2D mm_palette_tex;
 
-attribute vec3 v_position;
-attribute vec3 v_normal;
-attribute float v_palette_index;
+in vec3 v_position;
+in vec3 v_normal;
+in float v_palette_index;
 
 // x = tainted, y = specular;
-varying vec2 intensity;
-varying vec3 world_position;
-varying vec4 vertex_color;
+out vec2 intensity;
+out vec3 world_position;
+out vec4 vertex_color;
 
 vec3 light_direction(Light light)
 {
@@ -53,6 +53,6 @@ void main()
         intensity.y += lights[i].specular * pow(max(dot(v, reflect(-dir, eye_normal)), 0.0), lights[i].shininess);
     }
     world_position = (model_matrix * vec4(v_position, 1.0)).xyz;
-    vertex_color = texture2DLod(mm_palette_tex, vec2((v_palette_index + 0.5) / float(MM_PALETTE_SIZE), 0.5), 0.0);
+    vertex_color = textureLod(mm_palette_tex, vec2((v_palette_index + 0.5) / float(MM_PALETTE_SIZE), 0.5), 0.0);
     gl_Position = projection_matrix * eye_position;
 }

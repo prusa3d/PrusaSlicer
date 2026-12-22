@@ -1,11 +1,13 @@
 #include "Slic3r/App/Plater/PlaterRenderModule.hpp"
 
+#include "Slic3r/App/Plater/ThumbnailRenderer.hpp"
+
 #include "Slic3r/Directories.hpp"
 #include "Slic3r/Domain/Types.hpp"
 #include "Slic3r/Domain/Image.hpp"
 
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Scene/NodeBuilder.hpp"
 #include "Slic3r/App/Scene/LightingHelper.hpp"
@@ -27,6 +29,7 @@
 #include "Slic3r/App/Plater/PlaceOnFaceGizmo.hpp"
 #include "Slic3r/App/Plater/SimplifyGizmo.hpp"
 #include "Slic3r/App/Plater/SimplifyNotification.hpp"
+#include "Slic3r/App/Plater/MeshErrorsNotification.hpp"
 #include "Slic3r/App/Plater/PaintOnSupportsGizmo.hpp"
 #include "Slic3r/App/Plater/PaintOnSupportsDialog.hpp"
 #include "Slic3r/App/Plater/SlaHollowGizmo.hpp"
@@ -60,6 +63,7 @@
 #include "Slic3r/App/Scene/CameraHelper.hpp"
 
 #include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Plater/History.hpp"
 #include "Slic3r/App/CubeView.hpp"
 #include "Slic3r/App/SidebarBed.hpp"
@@ -82,6 +86,7 @@
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/App/SidebarStackLayout.hpp"
 #include "Slic3r/App/ColorMix/ColorMixDialog.hpp"
+#include "Slic3r/App/ExtruderListDialog.hpp"
 #include "Slic3r/App/PrinterSettingsDialog.hpp"
 #include "Slic3r/App/PhysicalPrinterForm.hpp"
 #include "Slic3r/App/PrinterAdvancedSettingsDialog.hpp"
@@ -94,10 +99,12 @@
 #include "Slic3r/App/UIItemCommand.hpp"
 #include "Slic3r/App/MenuBuilder.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Config/ConfigItemControl.hpp"
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 #include "Slic3r/App/Lua/PluginDialog.hpp"
 #include "Slic3r/App/CrashedProjectsDialog.hpp"
+#include "Slic3r/App/AboutDialog.hpp"
 
 #include <imgui/imgui.h>
 #include <Eigen/SVD>
@@ -182,6 +189,8 @@ void PlaterRenderModule::set_modal_dialog(ModalDialog modal_dialog)
     handle_dialog(m_invalid_data_dialog.get(), ModalDialog::InvalidData);
     handle_dialog(m_effective_values_dialog.get(), ModalDialog::EffectiveValues);
     handle_dialog(m_loading_progress_dialog.get(), ModalDialog::LoadingProgress);
+    handle_dialog(m_about_dialog.get(), ModalDialog::About);
+    handle_dialog(m_extruder_list_dialog.get(), ModalDialog::EditExtruders);
     if (modal_dialog == ModalDialog::MsgBox) {
         msg_box_handler()->open_modal();
     } else {
@@ -265,7 +274,8 @@ void PlaterRenderModule::navigate_to_item(const Domain::ConfigItem* config_item)
                     break;
                 }
             } else if constexpr (std::is_same_v<T, Domain::AppConfigLocation>) {
-                dialog_to_open = m_preferences_dialog.get();
+                m_render_module_navigator->set_modal_dialog(ModalDialog::Preferences);
+                m_preferences_dialog->navigate_to_item(config_item);
             }
 
             if (dialog_to_open) {
@@ -347,7 +357,7 @@ void PlaterRenderModule::on_init(
     // force update on various UI elements
     update_object_selection();
 
-    if (!AppServices::instance().app_config().get<bool>("initialized")) {
+    if (!AppServices::instance().app_config_interactor().get<bool>("initialized")) {
         m_render_module_navigator->set_modal_dialog(ModalDialog::Welcome);
     }
 }
@@ -586,11 +596,14 @@ void PlaterRenderModule::init_scene_layout()
     );
     m_crashed_projects_dialog =
         std::make_unique<CrashedProjectsDialog>(m_project_interactor, *m_render_module_navigator);
+    m_about_dialog = std::make_unique<AboutDialog>(*m_render_module_navigator);
     m_loading_progress_dialog = std::make_unique<LoadingProgressDialog>(
         AppServices::instance().navigator(),
         Biz::Platform::PlatformServices::instance().job_manager(),
         Biz::Platform::PlatformServices::instance().timer_queue()
     );
+    m_extruder_list_dialog =
+        std::make_unique<ExtruderListDialog>(m_project_interactor, *m_render_module_navigator);
 
     // >> This code is same for Plater/PreviewRenderModule
     m_top_bar = std::make_unique<TopBar>(
@@ -652,7 +665,9 @@ void PlaterRenderModule::init_scene_layout()
         m_plugin_system.init_dialog().release(),
         m_crashed_projects_dialog.release(),
         m_preset_updater_dialog.release(),
-        m_loading_progress_dialog.release()
+        m_about_dialog.release(),
+        m_loading_progress_dialog.release(),
+        m_extruder_list_dialog.release()
     ));
     m_layout->init();
 
@@ -840,7 +855,6 @@ void PlaterRenderModule::init_dialog_navigation()
     m_dialog_navigation.insert_dialog(&m_sidebar_print->print_settings_dialog());
     m_dialog_navigation.insert_dialog(m_sidebar_print->tool_to_feature_dialog());
     m_dialog_navigation.insert_dialog(&m_sidebar_print->print_mode_dialog());
-    m_dialog_navigation.insert_dialog(m_preferences_dialog.get());
     m_dialog_navigation.insert_dialog(m_invalid_data_dialog.get());
     m_dialog_navigation.insert_dialog(m_effective_values_dialog.get());
 
@@ -1120,6 +1134,11 @@ void PlaterRenderModule::init_gizmos()
         m_height_range_gizmo
     );
 
+    m_mesh_errors_notification = std::make_unique<MeshErrorsNotification>(
+        m_project_interactor,
+        AppServices::instance().pop_notification_center()
+    );
+
     m_command_binding_manager.set_gizmos_command_registry(&m_gizmo_manager->command_registry());
 }
 
@@ -1257,6 +1276,27 @@ void PlaterRenderModule::set_camera_synch_data(const Platform::CameraSynchData& 
         m_scene_presenter->scene().camera_trackball()
     );
     m_scene_presenter->set_camera_synch_data(data);
+}
+
+std::optional<Scene::ViewCamera> PlaterRenderModule::view_camera()
+{
+    if (m_scene_presenter == nullptr || !m_scene_presenter->project_ready()) {
+        return std::nullopt;
+    }
+
+    Scene::Scene& scene = m_scene_presenter->scene();
+    return Scene::ViewCamera{scene.camera(), scene.camera_trackball(), *m_animation_manager};
+}
+
+tl::expected<Domain::Image, std::string>
+PlaterRenderModule::render_view_image(const int longer_edge)
+{
+    if (m_scene_presenter == nullptr || !m_scene_presenter->project_ready()) {
+        return tl::unexpected(std::string("The view shows nothing yet."));
+    }
+
+    return ThumbnailRenderer{*m_device}
+        .generate_view_image(m_scene_presenter->scene(), *m_scene_presenter, longer_edge);
 }
 
 void PlaterRenderModule::render_scene(Render::CommandBuffer& cmd_buffer)
@@ -1400,8 +1440,6 @@ void PlaterRenderModule::on_deactivated()
     m_scene_presenter->scene().camera().update_synch_data(data);
     m_scene_presenter->scene().camera_trackball().update_synch_data(data);
     m_scene_presenter->set_camera_synch_data(data);
-
-    m_layout->save_column_sizes();
 }
 
 void PlaterRenderModule::on_scene_selection_changed(
@@ -1438,6 +1476,12 @@ void PlaterRenderModule::on_preset_selection_changed(
     SelectionId config_container_id,
     Biz::Preset::PresetItemType type
 )
+{
+    this->update_toolbar_visibility();
+}
+
+void PlaterRenderModule::
+    on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
 {
     this->update_toolbar_visibility();
 }

@@ -1,13 +1,10 @@
 #include "Slic3r/App/ColorDropdown.hpp"
 #include "Slic3r/App/ExtruderIcon.hpp"
-#include "Slic3r/App/Imgui/ImguiExtension.hpp"
 #include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
-#include "Slic3r/App/Yoga/ImGuiUtils.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <algorithm>
-#include <imgui_internal.h>
 
 using Slic3r::Biz::ProjectInteractor;
 using Slic3r::Domain::ColorRGB;
@@ -18,138 +15,9 @@ using Slic3r::Domain::Preset::SelectedPreset;
 
 using Slic3r::Biz::Algorithms::VirtualExtruder::effective_color;
 
-namespace Slic3r::App::Yoga {
+using namespace Slic3r::App::Yoga;
 
-ColorMenuItem::ColorMenuItem(
-    const std::string& label,
-    const std::vector<Domain::ColorRGBA>& colors,
-    bool selectable,
-    bool dropdown_indicator,
-    bool hollow,
-    std::optional<size_t> index
-) :
-    m_dropdown_indicator(dropdown_indicator)
-{
-    set_min_height(24_fpx);
-    set_flex_shrink(0);
-    set_width_percent(100);
-    set_content_padding(
-        m_dropdown_indicator ? Yoga::Paddings{8_fpx, 3_fpx, 24_fpx, 3_fpx} : Yoga::Paddings{8_fpx, 3_fpx}
-    );
-    set_content_align_items(YGAlignCenter);
-    set_content_justify_content(YGJustifyFlexStart);
-    set_background_color(Platform::Color::ButtonTransparent);
-    if (selectable) {
-        set_background_color_checked(Platform::Color::Button);
-        set_checkable(true);
-    }
-
-    m_swatch = emplace_back<ExtruderIcon>();
-
-    auto* spacer = emplace_back<Yoga::Item>();
-    spacer->set_flex_grow(1);
-
-    set_entry(label, colors, hollow, index);
-}
-
-void ColorMenuItem::set_entry(
-    const std::string& label,
-    const std::vector<Domain::ColorRGBA>& colors,
-    const bool hollow,
-    std::optional<size_t> index
-)
-{
-    m_label = label;
-    std::vector<ImColor> imgui_colors;
-    for (const Domain::ColorRGBA& color : colors) {
-        imgui_colors.emplace_back(color.r_uchar(), color.g_uchar(), color.b_uchar(), color.a_uchar());
-    }
-
-    if (imgui_colors.empty()) {
-        imgui_colors.push_back(m_theme->color_imgui(Platform::Color::Text));
-    }
-
-    if (hollow) {
-        m_swatch->set_invalid();
-    } else {
-        m_swatch->set_width(index ? 16_fpx : 14_fpx);
-        m_swatch->set_extruders_colors(imgui_colors);
-    }
-
-    if (index) {
-        m_swatch->set_extruder_index(*index);
-    }else {
-        m_swatch->set_extruder_index_visible(false);
-    }
-}
-
-static float fpx(float value) {
-    constexpr float imgui_scale_factor{18.0f / 14.0f};
-    return value * imgui_scale_factor;
-}
-
-void ColorMenuItem::render(const Yoga::Vec2f& pos, const Yoga::Vec2f& size)
-{
-    Yoga::RectangleButton::render(pos, size);
-
-    const ImRect bb{to_im(pos), to_im(pos + size)};
-
-    const ImVec2 swatch_pos{to_im(m_swatch->get_global_pos())};
-    const float swatch_right{swatch_pos.x + m_swatch->width()};
-
-    const float text_left{swatch_right + fpx(6)};
-    const float right_padding{fpx(4)};
-    float text_right{bb.Max.x - right_padding};
-
-    if (!m_dropdown_indicator) {
-        ImRect text_rect{ImVec2(text_left, bb.Min.y), ImVec2(text_right, bb.Max.y)};
-        ImGui::RenderTextClipped(
-            text_rect.Min,
-            text_rect.Max,
-            m_label.c_str(),
-            nullptr,
-            nullptr,
-            ImVec2(0.f, 0.5f),
-            &text_rect
-        );
-        return;
-    }
-
-    ImDrawList* draw_list{ImGui::GetWindowDrawList()};
-    if (draw_list == nullptr) {
-        return;
-    }
-
-    const ImGuiStyle& style{GImGui->Style};
-    const float arrow_size{ImGui::GetFrameHeight()};
-    const float value_x2{ImMax(bb.Min.x, bb.Max.x - arrow_size)};
-
-    text_right = value_x2 - style.FramePadding.x;
-    ImRect text_rect{ImVec2(text_left, bb.Min.y), ImVec2(text_right, bb.Max.y)};
-    ImGui::RenderTextClipped(
-        text_rect.Min,
-        text_rect.Max,
-        m_label.c_str(),
-        nullptr,
-        nullptr,
-        ImVec2(0.f, 0.5f),
-        &text_rect
-    );
-
-    const ImU32 text_col{ImGui::GetColorU32(hovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled)};
-    if (value_x2 + arrow_size - style.FramePadding.x <= bb.Max.x) {
-        const float w{arrow_size - 2.f * style.FramePadding.x};
-        const float h{GImGui->FontSize};
-        Yoga::YGRenderArrow(
-            draw_list,
-            ImVec2(value_x2 + style.FramePadding.x, bb.Min.y + style.FramePadding.y),
-            ImVec2(w, h),
-            text_col,
-            ImGuiDir_Down,
-            1.0f
-        );
-    }
-}
+namespace Slic3r::App {
 
 static std::vector<std::pair<ColorRGBA, std::string>> get_material_colors(
     const ProjectInteractor& project_interactor,
@@ -205,6 +73,7 @@ ColorDropdown::ColorDropdown(
     bool with_numbers,
     bool with_virtual
 ) :
+    Yoga::ComboBox("ColorDropdown"),
     m_project_interactor{project_interactor},
     m_with_default{with_default},
     m_with_numbers{with_numbers},
@@ -216,39 +85,28 @@ ColorDropdown::ColorDropdown(
     m_project_interactor.preset_interactor().add_listener<Biz::Preset::IPresetChangedListener>(
         this
     );
-    m_project_interactor.virtual_extruder_interactor()
-        .add_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().add_listener<IVirtualExtrudersChangedListener>(this);
 
-    set_object_name("ColorDropdown");
-
-    m_trigger = emplace_back<ColorMenuItem>(std::string{}, std::vector{Domain::ColorRGBA{}}, true, true);
-    m_trigger->set_flex_grow(1);
-    m_trigger->set_background_color(Platform::Color::Button);
-    m_trigger->set_background_color_checked(
-        m_theme->color_imgui(Platform::Color::Button, Platform::ColorGroup::Hovered)
+    set_item_factory(
+        [this](int index, bool) { return make_entry(static_cast<std::size_t>(index)); }
     );
-
-    m_popup = m_trigger->emplace_back<Yoga::ContextPopup>("MMPaintingColorDropdownPopup");
-    m_popup->content_item()->set_orientation(Yoga::Orientation::Vertical);
-    m_popup->set_width_percent(100);
-    m_popup->set_padding({2_fpx, 2_fpx});
-    m_popup->content_item()->set_gap(2_fpx);
-    m_popup->set_offset(2);
-    m_popup->set_position(Yoga::Position::Bottom);
-
-    m_trigger->callbacks().action = [this]()
+    callbacks().selection_changed = [this](int index)
     {
-        if (m_popup->opened()) {
-            m_popup->close();
-        } else {
-            m_popup->open();
-        }
+        m_current_index = static_cast<std::size_t>(index);
+        show_current_index();
+        on_color_selected(*m_current_index);
     };
 
-    m_popup->callbacks().opened = [this]() { m_trigger->set_checked(true); };
-    m_popup->callbacks().closed = [this]() { m_trigger->set_checked(false); };
-
     m_default_colors = {m_theme->color(Platform::Color::Text)};
+
+    m_is_extruder_enabled = [this](int extruder_id)
+    {
+        return m_project_interactor.extruder_interactor().is_extruder_enabled(
+            m_project_interactor.selected_project_id(),
+            m_project_interactor.selected_config_container_id(),
+            extruder_id
+        );
+    };
 
     this->reload_items();
 }
@@ -261,8 +119,9 @@ ColorDropdown::~ColorDropdown()
     m_project_interactor.preset_interactor().remove_listener<Biz::Preset::IPresetChangedListener>(
         this
     );
-    m_project_interactor.virtual_extruder_interactor()
-        .remove_listener<IVirtualExtrudersChangedListener>(this);
+    m_project_interactor.extruder_interactor().remove_listener<IVirtualExtrudersChangedListener>(
+        this
+    );
 }
 
 void ColorDropdown::on_colors_changed(
@@ -303,6 +162,16 @@ ColorDropdown::on_virtual_extruders_changed(SelectionId project_id, SelectionId 
 
 void ColorDropdown::
     on_config_container_selection_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    if (config_container_id != m_project_interactor.selected_config_container_id()) {
+        return;
+    }
+
+    this->reload_items();
+}
+
+void
+ColorDropdown::on_enabled_extruders_changed(SelectionId project_id, SelectionId config_container_id)
 {
     if (config_container_id != m_project_interactor.selected_config_container_id()) {
         return;
@@ -360,6 +229,13 @@ void ColorDropdown::reload_items()
     }
 }
 
+void
+ColorDropdown::set_extruder_enabled_fn(std::function<bool(int extruder_id)> is_extruder_enabled)
+{
+    m_is_extruder_enabled = std::move(is_extruder_enabled);
+    reload();
+}
+
 void ColorDropdown::set_items(
     const std::vector<std::pair<Domain::ColorRGBA, std::string>>& material_colors
 )
@@ -399,10 +275,17 @@ void ColorDropdown::append_default_color_of_extruder(const int extruder_id)
     }
 }
 
-void ColorDropdown::reload() {
+void ColorDropdown::reload()
+{
     reload_default_colors();
-    rebuild_popup_items();
-    update_trigger_label();
+
+    m_items.clear();
+    const std::size_t count{m_material_colors.size() + (m_with_default ? 1 : 0)};
+    for (std::size_t index{}; index < count; ++index) {
+        m_items.push_back(entry_text(index));
+    }
+    items_changed();
+    show_current_index();
 }
 
 void ColorDropdown::set_current_index(std::optional<std::size_t> index)
@@ -411,26 +294,19 @@ void ColorDropdown::set_current_index(std::optional<std::size_t> index)
         return;
     }
 
-    if (!index) {
-        m_current_index = std::nullopt;
-        update_trigger_label();
-        return;
+    m_current_index = index;
+    show_current_index();
+}
+
+void ColorDropdown::show_current_index()
+{
+    const bool valid{m_current_index && *m_current_index < m_items.size()};
+    if (valid) {
+        ComboBox::set_current_index(static_cast<int>(*m_current_index));
     }
-
-    const std::size_t items_count{
-        m_material_colors.size() + (m_with_default ? std::size_t{1} : std::size_t{0})
-    };
-
-    m_current_index = *index;
-
-    if (m_current_index >= items_count) {
-        rebuild_popup_items();
-    }
-
-    for (std::size_t i{}; i < m_popup_items.size(); ++i) {
-        m_popup_items[i]->set_checked(i == m_current_index);
-    }
-    update_trigger_label();
+    const bool overridden{!valid && !m_material_colors.empty()};
+    set_override_label(overridden ? entry_text(m_current_index) : std::string{});
+    set_override_item(overridden ? make_entry(m_current_index) : nullptr);
 }
 
 void ColorDropdown::reload_default_colors()
@@ -503,20 +379,6 @@ void ColorDropdown::reload_default_colors()
     }
 }
 
-void ColorDropdown::set_current_index_internal(std::size_t index)
-{
-    const std::size_t items_count{
-        m_material_colors.size() + (m_with_default ? std::size_t{1} : std::size_t{0})
-    };
-
-    ASSERT(index < items_count);
-    m_current_index = index;
-    for (std::size_t i{}; i < m_popup_items.size(); ++i) {
-        m_popup_items[i]->set_checked(i == m_current_index);
-    }
-    update_trigger_label();
-}
-
 std::size_t ColorDropdown::current_index() const
 {
     ASSERT(m_current_index);
@@ -553,15 +415,6 @@ std::optional<std::size_t> ColorDropdown::index_of_extruder_id(int extruder_id) 
     return std::nullopt;
 }
 
-void ColorDropdown::style_node()
-{
-    if (m_popup != nullptr && m_trigger != nullptr) {
-        m_popup->set_width(m_trigger->width());
-    }
-
-    Yoga::Item::style_node();
-}
-
 struct Label
 {
     std::vector<Domain::ColorRGBA> colors;
@@ -570,7 +423,7 @@ struct Label
     std::optional<size_t> index;
 };
 
-Label get_label(
+static Label get_label(
     std::optional<std::size_t> index,
     bool with_default,
     bool with_numbers,
@@ -631,36 +484,64 @@ Label get_label(
     }
 }
 
-void ColorDropdown::rebuild_popup_items()
+Yoga::ItemPtr ColorDropdown::make_entry(std::optional<std::size_t> index)
 {
-    while (!m_popup->content_item()->items().empty()) {
-        m_popup->content_item()->remove(m_popup->content_item()->items().back());
+    const Label label{get_label(
+        index,
+        m_with_default,
+        m_with_numbers,
+        m_material_colors,
+        m_default_colors,
+        get_default_text()
+    )};
+
+    std::vector<ImColor> colors;
+    for (const Domain::ColorRGBA& color : label.colors) {
+        colors.emplace_back(color.r_uchar(), color.g_uchar(), color.b_uchar(), color.a_uchar());
+    }
+    if (colors.empty()) {
+        colors.push_back(m_theme->color_imgui(Platform::Color::Text));
     }
 
-    m_popup_items.clear();
+    auto entry{std::make_unique<Yoga::Item>()};
+    const int extruder_id{index ? extruder_id_at(*index) : 0};
+    entry->set_enabled(extruder_id == 0 || m_is_extruder_enabled(extruder_id));
+    entry->set_flex_grow(1);
+    entry->set_align_items(YGAlignCenter);
+    entry->set_gap(6_fpx);
 
-    const std::size_t items_count{
-        m_material_colors.size() + (m_with_default ? std::size_t{1} : std::size_t{0})
-    };
-
-    for (std::size_t index{}; index < items_count; ++index) {
-        const auto& [colors, name, hollow, index_id]{get_label(index,
-                                                                   m_with_default,
-                                                                   m_with_numbers,
-                                                                   m_material_colors,
-                                                                   m_default_colors,
-                                                                   get_default_text())};
-        ColorMenuItem* item{
-            m_popup->emplace_back<ColorMenuItem>(name, colors, true, false, hollow, index_id)};
-        item->set_checked(index == m_current_index);
-        m_popup_items.push_back(item);
-        item->callbacks().action = [this, index]()
-        {
-            set_current_index_internal(index);
-            on_color_selected(index);
-            m_popup->close();
-        };
+    ExtruderIcon* swatch{entry->emplace_back<ExtruderIcon>()};
+    swatch->set_width(label.index ? 16_fpx : 14_fpx);
+    swatch->set_flex_shrink(0);
+    if (label.hollow) {
+        swatch->set_invalid();
+    } else {
+        swatch->set_extruders_colors(colors);
     }
+    if (label.index) {
+        swatch->set_extruder_index(*label.index);
+    } else {
+        swatch->set_extruder_index_visible(false);
+    }
+
+    Yoga::Text* name{entry->emplace_back<Yoga::Text>(label.name)};
+    name->set_wrap_mode(Yoga::Text::WrapMode::WrapElide);
+    name->set_flex_grow(1);
+
+    return entry;
+}
+
+std::string ColorDropdown::entry_text(std::optional<std::size_t> index)
+{
+    const Label label{get_label(
+        index,
+        m_with_default,
+        m_with_numbers,
+        m_material_colors,
+        m_default_colors,
+        get_default_text()
+    )};
+    return label.index ? fmt::format("{} {}", *label.index, label.name) : label.name;
 }
 
 std::string ColorDropdown::get_default_text()
@@ -673,19 +554,4 @@ std::string ColorDropdown::get_default_text()
     return Biz::_u8L("Inherit from settings");
 }
 
-void ColorDropdown::update_trigger_label()
-{
-    if (m_material_colors.empty()) {
-        m_trigger->set_entry({}, {Domain::ColorRGBA{}});
-        return;
-    }
-    const auto& [colors, name, hollow, index]{get_label(m_current_index,
-                                                        m_with_default,
-                                                        m_with_numbers,
-                                                        m_material_colors,
-                                                        m_default_colors,
-                                                        get_default_text())};
-    m_trigger->set_entry(name, colors, hollow, index);
-}
-
-} // namespace Slic3r::App::Yoga
+} // namespace Slic3r::App

@@ -126,7 +126,7 @@ void init_common_fdm_sla_config_items(ConfigDefinitions& defs, const PrinterTech
     def->label = L("Format of G-code thumbnails");
     def->category = ConfigItemDef::Category::Hidden;
     def->gui_type = ConfigItemDef::GUIType::combobox;
-    def->tooltip = L("Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware");
+    def->tooltip = L("Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware.");
     def->init_fn = init_with(
         GCodeThumbnailsFormat::PNG,
         {{int(GCodeThumbnailsFormat::PNG), "PNG", "PNG"},

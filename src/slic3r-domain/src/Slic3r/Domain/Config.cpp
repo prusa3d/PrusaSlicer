@@ -8,6 +8,7 @@
 #include "Slic3r/Domain/MacroOverrides.hpp"
 
 #include <algorithm>
+#include <map>
 #include <numeric>
 
 namespace std {
@@ -70,10 +71,29 @@ ConfigItems::ConfigItems(const ConfigDefinitions& defs, const ConfigLocation& lo
     m_location{location}
 {
     for (const ConfigItemDef& def : defs.defs()) {
-        if (def.location == location) {
+        if (def.location == location && !def.gui_only) {
             m_items.push_back(ConfigItem(def, location));
         }
     }
+}
+
+const std::vector<ConfigItem>& gui_only_items(const ConfigLocation& location)
+{
+    static const std::map<ConfigLocation, std::vector<ConfigItem>> items = []
+    {
+        std::map<ConfigLocation, std::vector<ConfigItem>> result;
+        for (const ConfigDefinitions* defs : {&get_defs_fdm(), &get_defs_sla()}) {
+            for (const ConfigItemDef& def : defs->defs()) {
+                if (def.gui_only) {
+                    result[def.location].emplace_back(def, def.location);
+                }
+            }
+        }
+        return result;
+    }();
+    static const std::vector<ConfigItem> none;
+    const auto it = items.find(location);
+    return it == items.end() ? none : it->second;
 }
 
 const ConfigItem& ConfigItems::opt(const std::string_view key) const

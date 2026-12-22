@@ -729,6 +729,14 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(1));
 
+    def          = this->add("internal_bridge_flow_ratio", coFloat);
+    def->label   = "Internal bridge flow ratio";
+    def->tooltip = "Internal bridge flow ratio introduced in slicer 3.0";
+    def->min     = 0;
+    def->max     = 2;
+    def->mode    = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0));
+
     def = this->add("top_one_perimeter_type", coEnum);
     def->label = L("Single perimeter on top surfaces");
     def->category = L("Layers and Perimeters");
@@ -2400,16 +2408,8 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloats { 0. });
 
-    def = this->add("max_print_speed", coFloat);
-    def->label = L("Max print speed");
-    def->tooltip = L("When setting other speed settings to 0 Slic3r will autocalculate the optimal speed "
-                   "in order to keep constant extruder pressure. This experimental setting is used "
-                   "to set the highest print speed you want to allow.");
-    def->sidetext = L("mm/s");
-    def->min = 1;
-    def->mode = comExpert;
-    def->set_default_value(new ConfigOptionFloat(80));
-
+    // Removed in 3.0.0. Kept in the legacy definition so that it is loaded
+    // and merged into filament_max_volumetric_speed during the conversion.
     def = this->add("max_volumetric_speed", coFloat);
     def->label = L("Max volumetric speed");
     def->tooltip = L("This experimental setting is used to set the maximum volumetric speed your "
@@ -3710,6 +3710,12 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(true));
 
+    def          = this->add("thick_internal_bridges", coBool);
+    def->label   = "Thick internal bridges";
+    def->tooltip = "Thick internal bridges introduced in slicer 3.0";
+    def->mode    = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(true));
+
     def = this->add("thin_walls", coBool);
     def->label = L("Detect thin walls");
     def->category = L("Layers and Perimeters");
@@ -4109,6 +4115,8 @@ void PrintConfigDef::init_fff_params()
 
     // Declare values for filament profile, overriding printer's profile.
     for (const char *opt_key : {
+        // Floats
+        "bridge_flow_ratio", "internal_bridge_flow_ratio",
         // Floats or Percents
         "seam_gap_distance"}) {
 
@@ -4116,6 +4124,10 @@ void PrintConfigDef::init_fff_params()
         assert(it_opt != options.end());
 
         switch (it_opt->second.type) {
+            case coFloat: {
+                def = this->add_nullable(std::string("filament_") + opt_key, coFloats);
+                break;
+            }
             case coFloatOrPercent: {
                 def = this->add_nullable(std::string("filament_") + opt_key, coFloatsOrPercents);
                 break;
@@ -4133,6 +4145,11 @@ void PrintConfigDef::init_fff_params()
         def->mode       = it_opt->second.mode;
 
         switch (def->type) {
+            case coFloats: {
+                const auto &default_value = *static_cast<const ConfigOptionFloat *>(it_opt->second.default_value.get());
+                def->set_default_value(new ConfigOptionFloatsNullable{default_value.value});
+                break;
+            }
             case coFloatsOrPercents: {
                 const auto &default_value = *static_cast<const ConfigOptionFloatOrPercent *>(it_opt->second.default_value.get());
                 def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{{default_value.value, default_value.percent}});
@@ -5171,6 +5188,7 @@ static std::set<std::string> PrintConfigDef_ignore = {
     "wiping_volumes_extruders", // Removed in 2.7.3-alpha1.
     "wipe_tower_x", "wipe_tower_y", "wipe_tower_rotation_angle", // Removed in 2.9.0
     "support_points_minimal_distance", // End of the using in 2.9.1 (change algorithm for the support generator)
+    "max_print_speed", // Removed in 3.0.0 together with autospeed.
 };
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)
@@ -6428,7 +6446,7 @@ static std::map<t_custom_gcode_key, t_config_option_keys> s_CustomGcodeSpecificP
     {"before_layer_gcode",      {"layer_num", "layer_z", "max_layer_z"}},
     {"layer_gcode",             {"layer_num", "layer_z", "max_layer_z"}},
     {"toolchange_gcode",        {"layer_num", "layer_z", "max_layer_z", "previous_extruder", "next_extruder", "toolchange_z"}},
-    {"color_change_gcode",      {"color_change_extruder"}},
+    {"color_change_gcode",      {"color_change_extruder", "color_change_color"}},
     {"pause_print_gcode",       {"color_change_extruder"}},
 };
 
@@ -6473,6 +6491,14 @@ CustomGcodeSpecificConfigDef::CustomGcodeSpecificConfigDef()
     // TRN: This is a label in custom g-code editor dialog, belonging to color_change_extruder. Denoted index of the extruder for which color change is performed.
     def->label = L("Color change extruder");
     def->tooltip = L("Index of the extruder for which color change will be performed. The index is zero based (first extruder has index 0).");
+
+    def = this->add("color_change_color", coString);
+    // TRN: This is a label in custom g-code editor dialog, belonging to color_change_color. Denotes color of the filament loaded during color change.
+    def->label   = L("Color change color");
+    def->tooltip = L(
+        "Color of the new filament loaded during color change, in the \"#RRGGBB\" format. "
+        "Use color_to_int(color_change_color) to get the color as an RGB integer."
+    );
 }
 
 const CustomGcodeSpecificConfigDef custom_gcode_specific_config_def;

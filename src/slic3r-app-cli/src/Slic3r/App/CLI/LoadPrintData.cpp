@@ -8,6 +8,7 @@
 #include "Slic3r/App/Init.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"
 #include "Slic3r/Biz/Config/ConfigLoad.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/FileLoadingLogic.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Domain/Bed.hpp"
@@ -183,7 +184,10 @@ static bool apply_preset_and_config(CLIRuntime& runtime, const PresetAndConfig& 
     preset_interactor.select_print_preset(preset_to_select.print.id);
 
     for (size_t tool_idx = 0; tool_idx < preset_to_select.tools.size(); ++tool_idx) {
-        preset_interactor.select_tool_print_preset(tool_idx, preset_to_select.tools[tool_idx].id);
+        if (preset_to_select.has_tool_print_preset(tool_idx)) {
+            preset_interactor
+                .select_tool_print_preset(tool_idx, preset_to_select.tools[tool_idx].id);
+        }
     }
 
     for (size_t slot_idx = 0; slot_idx < preset_to_select.materials.size(); ++slot_idx) {
@@ -226,10 +230,19 @@ static std::optional<SelectionId> load_3mf_project(
 
     SPDLOG_INFO("Loading project from the 3MF file {}.", input_file);
 
+    // A failed load falls back to the previously selected project, so there has to be one. The
+    // empty project is replaced by the loaded one.
+    if (project_interactor.workbench().projects().empty()) {
+        project_interactor.new_project();
+    }
+
     ProjectLoadResultListener load_result_listener;
     project_interactor.add_listener<IProjectsChangedListener>(&load_result_listener);
 
-    project_interactor.load_project(boost::filesystem::path{input_file});
+    project_interactor.load_project(
+        boost::filesystem::path{input_file},
+        EmptyProjectAction::Replace
+    );
     runtime.wait_until([&load_result_listener]() { return load_result_listener.finished(); });
 
     project_interactor.remove_listener<IProjectsChangedListener>(&load_result_listener);
@@ -549,6 +562,9 @@ bool load_print_data(
         if (!apply_config_overrides(runtime, init_params)) {
             return false;
         }
+
+        project_interactor.extruder_interactor().enable_used_extruders(project_id);
+        project_interactor.preset_interactor().disable_uncombinable_extruders(project_id);
     }
 
     if (!init_params.transform.dont_arrange.value_or(false)) {

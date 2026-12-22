@@ -81,14 +81,17 @@ static std::vector<std::string> compare_files_by_lines(std::istream& a, std::ist
     return result;
 }
 
-static std::vector<std::string> roundtrip_and_get_diff_lines(const fs::path& filename)
+static std::vector<std::string>
+roundtrip_and_get_diff_lines(const fs::path& filename, const uint32_t slot_count = 1)
 {
     Domain::ConfigPack cfg = Biz::load_config_from_legacy_file(filename.string());
 
     // HwConfig cannot be loaded just from ini, hence the nozzle diameters are lost.
     // Mock the hw config, to mirror the ini.
     Domain::Preset::HwPrinterConfig hw_config{Test::create_dummy_hw_config(1, 0.4)};
-    hw_config.feeders[{0}] = Domain::Preset::HwFeederConfig{.slot_count = 5};
+    if (slot_count > 1) {
+        hw_config.feeders[{0}] = Domain::Preset::HwFeederConfig{.slot_count = slot_count};
+    }
 
     // Serialize the config again in the legacy format.
     std::stringstream ss;
@@ -124,54 +127,83 @@ TEST_CASE("SLA INI roundtrip", "[config]")
     REQUIRE(diff_lines.empty());
 }
 
+TEST_CASE("Legacy print values are written for every tool", "[config]")
+{
+    Domain::ConfigPack config{Biz::load_config_from_legacy_file(
+        (fs::path(TEST_DATA_DIR) / "test_fdm_single_extruder.ini").string()
+    )};
+    Domain::ConfigPackFDM& fdm_config{std::get<Domain::ConfigPackFDM>(config)};
+    fdm_config.tool.resize(2);
+    fdm_config.filament.resize(2, fdm_config.filament.front());
+
+    const std::string legacy_config{
+        Biz::serialize_as_legacy_config(config, Test::create_dummy_hw_config(2, 0.4))
+    };
+    CHECK(legacy_config.find("\nwipe = 1,1\n") != std::string::npos);
+    CHECK(legacy_config.find("\nretract_length = 0.7,0.7\n") != std::string::npos);
+}
+
 TEST_CASE("FDM INI roundtrip", "[config]")
 {
-    std::vector<std::string> diff_lines = roundtrip_and_get_diff_lines(fs::path(TEST_DATA_DIR) / "test_fdm.ini");
-    remove_lines_which_start_with(
-        diff_lines,
-        {
-            "# generated",
-            "compatible_printers_condition_cummulative",
-            "default_filament_profile",
-            "default_print_profile",
-            "filament_settings_id",
-            "print_host",
-            "print_settings_id",
-            "printhost_apikey",
-            "printhost_cafile",
-            "printer_settings_id",
+    const std::vector<std::pair<std::string, uint32_t>>
+        files_and_slot_counts{{"test_fdm.ini", 5}, {"test_fdm_single_extruder.ini", 1}};
+    for (const auto& [filename, slot_count] : files_and_slot_counts) {
+        INFO(filename);
+        std::vector<std::string> diff_lines =
+            roundtrip_and_get_diff_lines(fs::path(TEST_DATA_DIR) / filename, slot_count);
+        remove_lines_which_start_with(
+            diff_lines,
+            {
+                "# generated",
+                "compatible_printers_condition_cummulative",
+                "default_filament_profile",
+                "default_print_profile",
+                "filament_settings_id",
+                "print_host",
+                "print_settings_id",
+                "printhost_apikey",
+                "printhost_cafile",
+                "printer_settings_id",
 
-            // In slicer 3 filament_load_time and filament_unload_time became filament_change_time.
-            // Also, 4 new parameters were introduced:
-            // - enable_pressure_advance_during_ramming
-            // - stuck_filament_detection
-            // - filament_ramming_initial_delay
-            // - filament_ramming_temperature_delta
-            "enable_pressure_advance_during_ramming",
-            "filament_change_time",
-            "filament_load_time",
-            "filament_ramming_initial_delay",
-            "filament_ramming_temperature_delta",
-            "filament_unload_time",
-            "stuck_filament_detection",
+                // In slicer 3 filament_load_time and filament_unload_time became filament_change_time.
+                // Also, 4 new parameters were introduced:
+                // - enable_pressure_advance_during_ramming
+                // - stuck_filament_detection
+                // - filament_ramming_initial_delay
+                // - filament_ramming_temperature_delta
+                "enable_pressure_advance_during_ramming",
+                "filament_change_time",
+                "filament_load_time",
+                "filament_ramming_initial_delay",
+                "filament_ramming_temperature_delta",
+                "filament_unload_time",
+                "stuck_filament_detection",
 
-            // Since PrusaSlicer 3.0.0, brim_type is the primary on/off control, and brim_width defaults to 5mm.
-            // Legacy configs with brim_width = 0 (brim off) are migrated to brim_type = no_brim
-            // with brim_width = 5, so these two keys intentionally differ after a roundtrip.
-            "brim_type",
-            "brim_width",
+                // Since PrusaSlicer 3.0.0, brim_type is the primary on/off control, and brim_width defaults to 5mm.
+                // Legacy configs with brim_width = 0 (brim off) are migrated to brim_type = no_brim
+                // with brim_width = 5, so these two keys intentionally differ after a roundtrip.
+                "brim_type",
+                "brim_width",
 
-            // Since PrusaSlicer 3.0.0, support_material is a single enum (SupportMode) that replaces the
-            // legacy support_material + support_material_auto bool pair. support_material_auto is consumed
-            // by the migration and dropped, so these two keys intentionally differ after a roundtrip.
-            "support_material",
-            "support_material_auto",
+                // Since PrusaSlicer 3.0.0, support_material is a single enum (SupportMode) that replaces the
+                // legacy support_material + support_material_auto bool pair. support_material_auto is consumed
+                // by the migration and dropped, so these two keys intentionally differ after a roundtrip.
+                "support_material",
+                "support_material_auto",
+
+                // Since PrusaSlicer 3.0.0, internal bridges have their own flow ratio and thick bridges
+                // switch and both bridge flow ratios can be overridden in filament settings.
+                "internal_bridge_flow_ratio",
+                "thick_internal_bridges",
+                "filament_bridge_flow_ratio",
+                "filament_internal_bridge_flow_ratio",
+            }
+        );
+        for (const std::string& line : diff_lines) {
+            std::cout << line << "\n";
         }
-    );
-    for (const std::string& line : diff_lines) {
-        std::cout << line << "\n";
+        CHECK(diff_lines.empty());
     }
-    REQUIRE(diff_lines.empty());
 }
 
 class Zip {
@@ -260,6 +292,8 @@ const std::string model_file{"3D/3dmodel.model"};
 
 const std::map<std::string, std::vector<std::string>> fdm_whitelist{
     {config_file, {
+        "; max_print_speed",
+        "; max_volumetric_speed",
         "; first_layer_infill_speed",
         "; compatible_printers_condition_cummulative",
         "; default_filament_profile",
@@ -283,6 +317,10 @@ const std::map<std::string, std::vector<std::string>> fdm_whitelist{
         "; brim_width",
         "; support_material",
         "; support_material_auto",
+        "; internal_bridge_flow_ratio",
+        "; thick_internal_bridges",
+        "; filament_bridge_flow_ratio",
+        "; filament_internal_bridge_flow_ratio",
     }},
     {model_config_file, {
         "<metadata type=\"volume\" key=\"matrix\"",
@@ -564,7 +602,7 @@ TEST_CASE("Legacy SLA 3MF support points follow a tilted and scaled instance", "
     // Loading the project bakes the tilt and scale of the instance into the volumes.
     const Domain::Preset::Bundle bundle =
         Biz::Preset::IO::load_bundle(Biz::Preset::IO::BundlePaths::make_test_runtime(Tests::get_datadir()));
-    const Domain::Project project = Biz::FileLoadingLogic::load_file_as_project(file_path, bundle, nullptr);
+    const Domain::Project project = Biz::FileLoadingLogic::load_file_as_project(file_path, bundle, nullptr).project;
     boost::system::error_code cleanup_error;
     fs::remove_all(temp_dir, cleanup_error);
 

@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 
 #include <miniz.h>
 #include <libdeflate.h>
@@ -63,6 +64,10 @@ public:
     mz_zip_archive* raw_archive();
 
     mz_zip_error last_error() const;
+    /**
+     * @brief First OS error (errno) of a failed open, write or close, empty when none.
+     */
+    std::error_code os_error() const;
 
     /**
      * @brief Decompresses (or copies, for stored entries) the whole entry into buf.
@@ -105,6 +110,7 @@ private:
     ZipArchive() = default;
 
     bool finalize();
+    bool record_os_error(bool ok);
 
     bool inflate_and_verify(
         const std::string& raw,
@@ -120,6 +126,7 @@ private:
     Mode m_mode = Mode::Read;
     std::string m_path;
     std::unique_ptr<mz_zip_archive> m_archive;
+    std::error_code m_os_error;
     libdeflate_compressor* m_compressor     = nullptr;
     int m_compressor_level                  = -1;
     libdeflate_decompressor* m_decompressor = nullptr;

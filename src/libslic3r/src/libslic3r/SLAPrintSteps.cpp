@@ -682,10 +682,12 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
 
     // Just get the first record that is from the model:
     auto slindex_it = closest_slice_record(po.m_slice_index, float(bb3d.min(Z)));
-    if(slindex_it == po.m_slice_index.end())
-        //TRN To be shown at the status bar on SLA slicing error.
-        throw Slic3r::RuntimeError(format("Model named: %s can not be sliced. This can be caused by the model mesh being broken. "
-                                          "Repairing it might fix the problem.", po.model_object()->name));
+    if (slindex_it == po.m_slice_index.end()) {
+        throw Biz::Slicing::Exception{Biz::Slicing::Error{
+            .code            = Biz::Slicing::ErrorCode::NoLayers,
+            .model_object_id = po.model_object()->id(),
+        }};
+    }
 
     po.m_model_height_levels.clear();
     po.m_model_height_levels.reserve(po.m_slice_index.size());

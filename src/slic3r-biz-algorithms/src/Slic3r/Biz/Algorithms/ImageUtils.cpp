@@ -1,4 +1,5 @@
 #include "Slic3r/Biz/Algorithms/ImageUtils.hpp"
+#include "Slic3r/Utils.hpp"
 #include <cstring>
 #include <algorithm>
 
@@ -6,6 +7,10 @@
 #include "stb_image_resize2.h"
 #define STB_DXT_IMPLEMENTATION
 #include "stb_dxt.h"
+
+// The zlib names of miniz are macros. One of them is compress, the name of a function here.
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#include <miniz.h>
 
 #if ENABLE_DEBUG_EXPORT_TO_PNG
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -276,6 +281,37 @@ void fill(Image& image, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
         }
         idx = (idx + 1) % n_channels;
     }
+}
+
+std::optional<std::vector<uint8_t>> encode_png(const Image& image)
+{
+    const bool has_supported_format =
+        image.format() == PixelFormat::RGB8 || image.format() == PixelFormat::RGBA8;
+    if (!has_supported_format || image.width() <= 0 || image.height() <= 0) {
+        return std::nullopt;
+    }
+
+    const int channel_count_of_image = image.format() == PixelFormat::RGBA8 ? 4 : 3;
+    constexpr mz_bool flips_rows     = MZ_FALSE;
+    size_t png_size                  = 0;
+    void* png_data                   = tdefl_write_image_to_png_file_in_memory_ex(
+        image.pixels.data(),
+        image.width(),
+        image.height(),
+        channel_count_of_image,
+        &png_size,
+        MZ_DEFAULT_LEVEL,
+        flips_rows
+    );
+    if (png_data == nullptr) {
+        return std::nullopt;
+    }
+
+    ScopeGuard png_data_release([png_data]() { mz_free(png_data); });
+
+    const uint8_t* png_bytes = static_cast<const uint8_t*>(png_data);
+    std::vector<uint8_t> encoded_image(png_bytes, png_bytes + png_size);
+    return encoded_image;
 }
 
 #if ENABLE_DEBUG_EXPORT_TO_PNG

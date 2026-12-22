@@ -1,6 +1,6 @@
 #include "Slic3r/App/Plater/ToolGizmosUiInfo.hpp"
 #include "Slic3r/App/Platform/CommandName.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 namespace Slic3r::App::Plater {
 
@@ -56,7 +56,7 @@ static const std::unordered_map<Scene::ToolType, ToolGizmoUiInfo> tool_gizmos_ui
       Platform::KeyCode::H,
       Render::Icon::PaintFuzzySkin}},
     {Scene::ToolType::MultiMaterialPaintingGizmo,
-     {Biz::L("Multimaterial painting"),
+     {Biz::L("Multi-material painting"),
       Platform::CommandName::MultiMaterialPaintingGizmo,
       Platform::KeyCode::N,
       Render::Icon::PaintMultiMaterial}},

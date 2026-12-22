@@ -6,7 +6,7 @@
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/App/SearchPopup.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 
 using namespace Slic3r::App::Yoga;

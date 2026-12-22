@@ -1,4 +1,4 @@
-#version 100
+#version 300 es
 
 precision highp float;
 
@@ -7,22 +7,19 @@ uniform vec4 wireframe_color;
 uniform float wireframe_width;
 
 // x = tainted, y = specular;
-varying vec2 intensity;
+in vec2 intensity;
 
-noperspective varying vec3 edge_distance;
+in vec3 barycentric;
+
+out vec4 out_color;
 
 void main()
 {
-    float d = min(edge_distance.x, min(edge_distance.y, edge_distance.z));
-    float mix_val = 0.0;
-    if (d < wireframe_width - 1.0)
-        mix_val = 1.0;
-    else if (d > wireframe_width + 1.0)
-        mix_val = 0.0;
-    else {
-        float x = d - (wireframe_width - 1.0);
-        mix_val = exp2(-2.0 * x * x);
-    }
+    // Wireframe detection using barycentric coordinates and fwidth()
+    float min_dist = min(min(barycentric.x, barycentric.y), barycentric.z);
+    float edge_width = wireframe_width * fwidth(min_dist);
+    float mix_val = 1.0 - smoothstep(edge_width - fwidth(min_dist), edge_width + fwidth(min_dist), min_dist);
+
     vec4 color = mix(uniform_color, wireframe_color, mix_val);
-    gl_FragColor = vec4(vec3(intensity.y) + color.rgb * intensity.x, color.a);
+    out_color = vec4(vec3(intensity.y) + color.rgb * intensity.x, color.a);
 }

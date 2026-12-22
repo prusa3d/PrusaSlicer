@@ -75,6 +75,11 @@ TEST_CASE("URLs under the Connect Local server", "[Url]")
     CHECK(url_belongs_to_server("https://10.0.0.5/connect#x", with_path));
     CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/connector", with_path));
     CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/Connect/api", with_path));
+    CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/connect/../api", with_path));
+    CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/connect/./api", with_path));
+    CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/connect/%2e%2E/api", with_path));
+    CHECK_FALSE(url_belongs_to_server("https://10.0.0.5/connect/api/..", with_path));
+    CHECK(url_belongs_to_server("https://10.0.0.5/connect/..api/a.b", with_path));
 }
 
 TEST_CASE("Resolving a URL reference", "[Url]")

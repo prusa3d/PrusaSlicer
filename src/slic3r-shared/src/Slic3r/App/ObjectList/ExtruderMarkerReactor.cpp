@@ -23,8 +23,7 @@ void ExtruderMarkerReactor::bind(
     if (config_container_id) {
         m_colors_listener_scope.emplace(project_interactor.project_settings_interactor(), *this);
         m_preset_listener_scope.emplace(project_interactor.preset_interactor(), *this);
-        m_virtual_extruders_listener_scope
-            .emplace(project_interactor.virtual_extruder_interactor(), *this);
+        m_virtual_extruders_listener_scope.emplace(project_interactor.extruder_interactor(), *this);
         m_scene_changed_listener_scope.emplace(project_interactor.scene_interactor(), *this);
     }
 
@@ -63,6 +62,16 @@ void ExtruderMarkerReactor::on_preset_value_changed(
             && item.name() == "extruder"
         || item.name().ends_with("_extruder"))
     {
+        refresh();
+    }
+}
+
+void ExtruderMarkerReactor::on_enabled_extruders_changed(
+    Domain::SelectionId project_id,
+    Domain::SelectionId config_container_id
+)
+{
+    if (m_config_container_id && config_container_id == *m_config_container_id) {
         refresh();
     }
 }
@@ -119,7 +128,13 @@ void ExtruderMarkerReactor::refresh()
     result.visible = true;
     result.colors.reserve(candidates.size());
     for (unsigned candidate : candidates) {
-        if (candidate >= extruder_colors.size()) {
+        if (candidate >= extruder_colors.size()
+            || !m_project_interactor->extruder_interactor().is_extruder_enabled(
+                m_project_interactor->selected_project_id(),
+                *m_config_container_id,
+                candidate + 1
+            ))
+        {
             result.has_invalid_extruder = true;
             continue;
         }

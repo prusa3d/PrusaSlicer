@@ -184,6 +184,10 @@ HwBundleEvaluator::evaluate_config(const Domain::Preset::HwPrinterConfig& extern
         hw_config.feeders[addr] = from_def(vendor_data, *feeder_def);
     }
 
+    if (const auto* sheet_def = vendor_data.find_sheet_config_def_by_id(external_config.sheet.id)) {
+        hw_config.sheet = from_def(vendor_data, *sheet_def);
+    }
+
     hw_config.name       = Domain::Preset::suggest_name(hw_config, vendor_data, false);
     hw_config.short_name = Domain::Preset::suggest_name(hw_config, vendor_data, true);
 

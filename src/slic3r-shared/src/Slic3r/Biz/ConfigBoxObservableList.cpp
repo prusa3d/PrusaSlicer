@@ -2,6 +2,7 @@
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 
 #include <algorithm>
+#include <ranges>
 
 namespace Slic3r::Biz {
 
@@ -41,10 +42,14 @@ void ConfigBoxObservableList::set_config_box(
     m_items.clear();
     m_items.reserve(all_items.size());
     for (const Domain::ConfigItem& config_item : all_items) {
-        const Domain::ConfigItem* original_config_item =
-            original_config_box ? original_config_box->find(config_item.name()).item : nullptr;
-
-        m_items.emplace_back(config_item.name(), &config_item, original_config_item);
+        m_items.emplace_back(
+            config_item.name(),
+            &config_item,
+            find_original_config_item(config_item, original_config_box)
+        );
+    }
+    for (const Domain::ConfigItem& config_item : Domain::gui_only_items(m_config_box->location)) {
+        m_items.emplace_back(config_item.name(), &config_item, nullptr);
     }
 
     invoke_listeners<IListObserver<ConfigItemContext>>([&](IListObserver<ConfigItemContext>* l)
@@ -62,7 +67,10 @@ void ConfigBoxObservableList::set_original_config_box(const Domain::ConfigBox* o
     // config items are still the same.
     const bool same_items = std::ranges::equal(
         m_config_box->items.all_items(),
-        m_items,
+        m_items
+            | std::views::filter(
+                [](const ConfigItemContext& item) { return !item.config_item->def().gui_only; }
+            ),
         [](const Domain::ConfigItem& config_item, const ConfigItemContext& item)
         { return &config_item == item.config_item; }
     );
@@ -76,7 +84,7 @@ void ConfigBoxObservableList::set_original_config_box(const Domain::ConfigBox* o
 
     for (ConfigItemContext& item : m_items) {
         item.original_config_item =
-            original_config_box ? original_config_box->find(item.name).item : nullptr;
+            find_original_config_item(*item.config_item, original_config_box);
     }
 
     invoke_listeners<IListObserver<ConfigItemContext>>(
@@ -185,6 +193,17 @@ void ConfigBoxObservableList::update_effective_value_statuses(const Domain::Slic
                 [index](IListObserver<ConfigItemContext>* l) { l->on_updated(index); });
         }
     }
+}
+
+const Domain::ConfigItem* ConfigBoxObservableList::find_original_config_item(
+    const Domain::ConfigItem& config_item,
+    const Domain::ConfigBox* original_config_box
+) const
+{
+    if (!original_config_box || !config_item.def().is_revertable) {
+        return nullptr;
+    }
+    return original_config_box->find(config_item.name()).item;
 }
 
 const Domain::ConfigValue* ConfigBoxObservableList::find(const std::string& name) const

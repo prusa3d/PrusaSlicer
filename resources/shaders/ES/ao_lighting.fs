@@ -1,4 +1,7 @@
-#version 100
+#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
 
 #define MAX_LIGHTS 4
 #define MAX_MATERIALS 255
@@ -72,7 +75,9 @@ uniform sampler2D g_color;
 uniform sampler2D ssao;
 uniform sampler2D shadowsmap;
 
-varying vec2 tex_coord;
+in vec2 tex_coord;
+
+out vec4 out_color;
 
 vec3 world_position_from_depth(vec2 uv, float depth)
 {
@@ -132,19 +137,19 @@ float shadow_pcf(vec4 position, float NdotL)
 
     // PCF
     float shadow = 0.0;
-    vec2 texel_size = 1.0 / textureSize(shadowsmap, 0);
+    vec2 texel_size = 1.0 / vec2(textureSize(shadowsmap, 0));
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
-            float pcf_depth = texture(shadowsmap, proj_coords.xy + vec2(x, y) * texel_size).r;
-            // Unified test: 
+            float pcf_depth = texture(shadowsmap, proj_coords.xy + vec2(float(x), float(y)) * texel_size).r;
+            // Unified test:
             // If z > 1, use the shadowsmap as a silhouette
             // If z <= 1, use the standard biased depth test
             float compare_val = (proj_coords.z > 1.0) ? 1.0 : proj_coords.z - bias;
             shadow += (compare_val > pcf_depth) ? 1.0 : 0.0;
-        }    
+        }
     }
     shadow /= 9.0;
-    
+
     return 1.0 - shadows_intensity * shadow;
 }
 
@@ -176,8 +181,8 @@ vec3 lighting_phong(vec3 in_color, float depth, vec3 eye_position, vec3 eye_norm
 
 float ior_to_f0(float ior)
 {
-    float num = ior - 1.0f;
-    float denom = ior + 1.0f;
+    float num = ior - 1.0;
+    float denom = ior + 1.0;
     return num * num / (denom * denom);
 }
 
@@ -225,7 +230,7 @@ vec3 light_radiance(vec3 F0, vec3 v, vec3 n, vec3 l, float diffuse, Material mat
 
     // energy conservation
     vec3 kD = vec3(1.0) - F;
-    // multiply kD by the inverse metalness such that only non-metals 
+    // multiply kD by the inverse metalness such that only non-metals
     // have diffuse lighting, or a linear blend if partly metal (pure metals
     // have no diffuse light).
     kD *= 1.0 - material.metal;
@@ -268,7 +273,7 @@ void main()
         discard;
 
     vec3 eye_normal = octahedral_normal_decoding(texture(g_eye_normal, tex_coord).xy);
-    int material_id = int(color.w * MAX_MATERIALS + 0.5);
+    int material_id = int(color.w * float(MAX_MATERIALS) + 0.5);
 
     vec3 world_position = world_position_from_depth(tex_coord, depth);
     vec3 eye_position = (view_matrix * vec4(world_position, 1.0)).xyz;
@@ -281,5 +286,5 @@ void main()
 
     color.rgb = apply_pbr ? lighting_pbr(color.rgb, depth, eye_position, eye_normal, material_id, shadow, ao) :
         lighting_phong(color.rgb, depth, eye_position, eye_normal, shadow, ao);
-    gl_FragColor = select_color(world_position, vec4(color.rgb, 1.0));
+    out_color = select_color(world_position, vec4(color.rgb, 1.0));
 }

@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/trompeloeil.hpp>
 
+#include "Slic3r/Biz/Algorithms/ModelObject.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
@@ -9,6 +11,7 @@
 #include "Slic3r/Biz/SecretStoreDummy.hpp"
 #include "Slic3r/Biz/AppInstance/AppInstanceMessageHandlerFactory.hpp"
 #include "Slic3r/Biz/Connect/ConnectMessageHandler.hpp"
+#include "Slic3r/Biz/Preset/HwConfigEvaluator.hpp"
 #include "Slic3r/Biz/Preset/PrinterPresetSelector.hpp"
 #include "Slic3r/Biz/JsonValueJson.hpp"
 #include "Slic3r/Biz/Network/MockHttp.hpp"
@@ -362,6 +365,17 @@ struct PhysicalPrinterFromProjectFixture : public ProjectInteractorFixture
         return stored_uuids.back();
     }
 
+    Slic3r::Domain::Preset::HwSheetConfig other_sheet()
+    {
+        const Slic3r::Domain::Preset::HwPrinterConfig& hw_config = current_hw_config();
+        const auto items = project_interactor->preset_interactor().get_sheet_items(hw_config);
+        REQUIRE(items.sheet_defs.size() > 1);
+        return Slic3r::Biz::Preset::from_def(
+            workbench.preset_bundle().vendor_bundles.at(hw_config.vendor_id).vendor_data,
+            items.sheet_defs[items.selected_sheet == 0 ? 1 : 0]
+        );
+    }
+
     fs::path store_selected_project()
     {
         const fs::path path = temp_dir / fs::unique_path("project-%%%%-%%%%.3mf");
@@ -580,6 +594,22 @@ TEST_CASE_METHOD(
     CHECK(current_hw_config().name == hw_config_name);
 }
 
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "Picked physical printer gives its sheet to the config container",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const Slic3r::Domain::Preset::HwSheetConfig sheet = other_sheet();
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config = current_hw_config();
+    hw_config.sheet                                   = sheet;
+
+    create_stored_printer("Local printer", hw_config);
+
+    CHECK(selected_config_container().selected_preset().hw_config.sheet.id == sheet.id);
+    CHECK(current_hw_config().sheet.id == sheet.id);
+}
+
 namespace {
 
 struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
@@ -609,6 +639,13 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
 
     ~ConnectSelectPrinterFixture()
     {
+        Slic3r::Biz::PhysicalPrinter::PhysicalPrinterStorage storage;
+        for (const nlohmann::json& printer : printer_list["printers"]) {
+            const std::string uuid = printer["uuid"].get<std::string>();
+            if (storage.all_printers().contains(uuid)) {
+                storage.remove_one(uuid);
+            }
+        }
         physical_printers()
             .printer_preset_selector()
             .remove_listener<Slic3r::Biz::Preset::IPrinterPresetSelectorListener>(this);
@@ -661,7 +698,22 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
         connect_message_handler().handle_select_printer_message(
             nlohmann::json{{"uuid", uuid}}.dump()
         );
+        dispatch_until(finished);
+    }
 
+    template <typename Predicate>
+    void refetch_connect_printers(Predicate&& finished)
+    {
+        physical_printers().connect_printer_service().fetch_printer_list(
+            [](const std::string&) {},
+            [](const std::string&) {}
+        );
+        dispatch_until(finished);
+    }
+
+    template <typename Predicate>
+    void dispatch_until(Predicate&& finished)
+    {
         const std::chrono::steady_clock::time_point deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!finished() && std::chrono::steady_clock::now() < deadline) {
@@ -680,6 +732,22 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
                 && hw_config.tool_count == 1
                 && hw_config.feeders.empty()
                 && hw_config.tools.at(0).id != current_hw_config().tools.at(0).id)
+            {
+                return &hw_config;
+            }
+        }
+        return nullptr;
+    }
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* find_other_model_config()
+    {
+        const auto& items = project_interactor->preset_interactor().printer_configs().items();
+        for (size_t i = 0, n = items.size(); i < n; ++i) {
+            const auto& hw_config =
+                workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+            if (hw_config.technology == current_hw_config().technology
+                && !(hw_config.model == current_hw_config().model)
+                && hw_config.feeders.empty())
             {
                 return &hw_config;
             }
@@ -717,9 +785,55 @@ struct ConnectSelectPrinterFixture : public PhysicalPrinterFromProjectFixture,
         return value->holds_alternative<std::string>() ? value->get<std::string>() : std::string{};
     }
 
+    PhysicalPrinterConfig selected_printer()
+    {
+        return *physical_printers().selected_physical_printer_data();
+    }
+
+    nlohmann::json& connect_tool(size_t tool_index)
+    {
+        return printer_list["printers"][0]["tools"][std::to_string(tool_index)];
+    }
+
+    Slic3r::Biz::PhysicalPrinter::LoadedMaterial loaded_material(size_t slot)
+    {
+        return Slic3r::Biz::PhysicalPrinter::
+            loaded_material(physical_printers().selected_physical_printer_data(), slot);
+    }
+
+    Slic3r::Biz::PhysicalPrinter::ConnectMatch material_match(size_t slot)
+    {
+        return Slic3r::Biz::PhysicalPrinter::material_match(
+            physical_printers().selected_physical_printer_data(),
+            project_interactor->preset_interactor().selected_printer_preset(),
+            slot
+        );
+    }
+
+    Slic3r::Biz::PhysicalPrinter::ConnectMatch nozzle_match(size_t tool)
+    {
+        return Slic3r::Biz::PhysicalPrinter::nozzle_match(
+            physical_printers().selected_physical_printer_data(),
+            project_interactor->preset_interactor().selected_printer_preset(),
+            tool
+        );
+    }
+
     nlohmann::json printer_list{{"printers", nlohmann::json::array()}};
     std::vector<std::string> errors;
     std::vector<std::string> warnings;
+};
+
+struct PrinterUpdateCounter : public Slic3r::Biz::PhysicalPrinter::IPhysicalPrinterChangedListener
+{
+    void on_selected_physical_printer_changed() override {}
+
+    void on_selected_physical_printer_updated() override
+    {
+        ++count;
+    }
+
+    int count{0};
 };
 
 } // namespace
@@ -762,6 +876,37 @@ TEST_CASE_METHOD(
     CHECK(errors.size() == 1);
     CHECK(physical_printers().selected_uuid() == uuid);
     CHECK(current_hw_config().name == hw_config_name);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "A Connect file download request for another server is reported and not started",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const std::shared_ptr<size_t> request_count = std::make_shared<size_t>(0);
+    Slic3r::Biz::Network::MockHttpProvider::get().set_create_fn(
+        [request_count](
+            Slic3r::Biz::Network::IHttp::RequestMethod,
+            const std::string& url,
+            Slic3r::Biz::Network::IHttp::RetryFn retry_fn
+        )
+        {
+            ++*request_count;
+            return std::make_unique<Slic3r::Biz::Network::MockHttp>(url, std::move(retry_fn));
+        }
+    );
+
+    const std::optional<Slic3r::Biz::Connect::ConnectFileDownload> started =
+        connect_message_handler().handle_file_download_message(
+            R"({"action":"REQUEST_FILE_DOWNLOAD","name":"part.bgcode","url":"https://evil.example/part.bgcode"})",
+            "https://connect.prusa3d.com"
+        );
+    dispatcher.dispatch_enqueued();
+
+    CHECK_FALSE(started.has_value());
+    CHECK(errors.size() == 1);
+    CHECK(*request_count == 0);
 }
 
 TEST_CASE_METHOD(
@@ -843,3 +988,718 @@ TEST_CASE_METHOD(
     CHECK(selected_filament_type(0) == filament_type);
 }
 
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match follows the material type loaded in the printer",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+    using Slic3r::Biz::PhysicalPrinter::IPhysicalPrinterChangedListener;
+
+    const std::string filament_type = selected_filament_type(0);
+    REQUIRE(!filament_type.empty());
+
+    CHECK(material_match(0) == ConnectMatch::None);
+    CHECK(nozzle_match(0) == ConnectMatch::None);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {filament_type});
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    CHECK(loaded_material(0).type == filament_type);
+    CHECK(loaded_material(0).matdb_uuid.empty());
+    CHECK(loaded_material(1).type.empty());
+    CHECK(material_match(0) == ConnectMatch::Match);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+    CHECK(material_match(1) == ConnectMatch::None);
+
+    PrinterUpdateCounter counter;
+    physical_printers().add_listener<IPhysicalPrinterChangedListener>(&counter);
+
+    connect_tool(0)["material_package_instance"]["package"]["material"]["type"] =
+        "UNKNOWN_FILAMENT";
+    refetch_connect_printers([&] { return counter.count > 0; });
+
+    CHECK(counter.count == 1);
+    CHECK(material_match(0) == ConnectMatch::Mismatch);
+
+    connect_tool(0)["material_package_instance"] = nullptr;
+    refetch_connect_printers([&] { return counter.count > 1; });
+
+    CHECK(material_match(0) == ConnectMatch::None);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+
+    physical_printers().remove_listener<IPhysicalPrinterChangedListener>(&counter);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match compares the material when the printer reports its uuid",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+
+    const std::string filament_type = selected_filament_type(0);
+    REQUIRE(!filament_type.empty());
+
+    const std::string uuid       = "c0ffee00-0000-0000-0000-000000000001";
+    const std::string spool_uuid = "f7bf0baf-0419-51ee-89ec-f6fc6020f7b6";
+    add_connect_printer(uuid, current_hw_config(), {filament_type});
+    connect_tool(0)["material_package_instance"]["package"]["material"]["uuid"] = spool_uuid;
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    CHECK(loaded_material(0).matdb_uuid == spool_uuid);
+    CHECK(material_match(0) == ConnectMatch::Mismatch);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, spool_uuid);
+
+    CHECK(material_match(0) == ConnectMatch::Match);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect match follows the nozzle of the printer",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using Slic3r::Biz::PhysicalPrinter::ConnectMatch;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* other = find_other_tool_config();
+    REQUIRE(other != nullptr);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+    CHECK(nozzle_match(0) == ConnectMatch::Match);
+
+    connect_tool(0)["features"] = other->tools.at(0).features;
+    refetch_connect_printers([&] { return nozzle_match(0) == ConnectMatch::Mismatch; });
+
+    CHECK(nozzle_match(0) == ConnectMatch::Mismatch);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Saved Connect printer changes the nozzle of the current config container only",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* other = find_other_tool_config();
+    REQUIRE(other != nullptr);
+    const std::string other_tool_id    = other->tools.at(0).id;
+    const std::string reported_tool_id = current_hw_config().tools.at(0).id;
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {"UNKNOWN_FILAMENT"});
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+    const SelectionId first_container = project_interactor->selected_config_container_id();
+
+    project_interactor->add_config_container();
+    REQUIRE(physical_printers().select_uuid(uuid));
+    REQUIRE(current_hw_config().tools.at(0).id == reported_tool_id);
+    auto& preset_interactor = project_interactor->preset_interactor();
+    CHECK(preset_interactor.get_tool_items(*selected_printer().hw_config).tool_defs.size() > 1);
+    CHECK(preset_interactor.get_sheet_items(*selected_printer().hw_config).sheet_defs.size() > 1);
+    const size_t warning_count = warnings.size();
+
+    PhysicalPrinterConfig edited  = selected_printer();
+    edited.hw_config->tools.at(0) = other->tools.at(0);
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+
+    CHECK(physical_printers().selected_uuid() == uuid);
+    CHECK(selected_config_container().physical_printer_selection().uuid == uuid);
+    CHECK(current_hw_config().tools.at(0).id == other_tool_id);
+    CHECK(selected_printer().hw_config->tools.at(0).id == reported_tool_id);
+    CHECK(nozzle_match(0) == ConnectMatch::Mismatch);
+    CHECK(
+        physical_printers().with_selected_nozzles(selected_printer()).hw_config->tools.at(0).id
+        == other_tool_id
+    );
+    CHECK_FALSE(is_physical_printer_compatible(selected_printer(), current_hw_config()));
+    CHECK(is_physical_printer_compatible(selected_printer(), current_hw_config(), false));
+    CHECK(warnings.size() == warning_count);
+
+    project_interactor->select_config_container(first_container);
+    CHECK(current_hw_config().tools.at(0).id == reported_tool_id);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Sheet saved for a Connect printer is kept and reaches the config container",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwSheetConfig sheet = other_sheet();
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    PhysicalPrinterConfig edited = selected_printer();
+    REQUIRE(edited.hw_config->sheet.id != sheet.id);
+    edited.hw_config->sheet = sheet;
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+
+    CHECK(current_hw_config().sheet.id == sheet.id);
+    CHECK(selected_printer().hw_config->sheet.id == sheet.id);
+
+    connect_tool(0)["material_package_instance"]["package"]["material"]["type"] = "PLA";
+    refetch_connect_printers([&] { return loaded_material(0).type == "PLA"; });
+
+    CHECK(selected_printer().hw_config->sheet.id == sheet.id);
+    CHECK(physical_printers().observable_list().size() == 1);
+
+    const PhysicalPrinterStorage storage;
+    REQUIRE(storage.all_printers().contains(uuid));
+    const PhysicalPrinterConfig& stored = storage.all_printers().at(uuid);
+    CHECK(is_connect_printer(stored));
+    CHECK(stored.hw_config->sheet.id == sheet.id);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Sheet saved for a Connect printer is dropped when it reports another model",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const Slic3r::Domain::Preset::HwSheetConfig sheet          = other_sheet();
+    const Slic3r::Domain::Preset::HwPrinterConfig* other_model = find_other_model_config();
+    REQUIRE(other_model != nullptr);
+    REQUIRE(other_model->sheet.id != sheet.id);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config());
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(physical_printers().selected_uuid() == uuid);
+
+    PhysicalPrinterConfig edited = selected_printer();
+    edited.hw_config->sheet      = sheet;
+    REQUIRE(physical_printers().create_or_save_physical_printer(edited));
+    REQUIRE(selected_printer().hw_config->sheet.id == sheet.id);
+
+    printer_list["printers"].clear();
+    add_connect_printer(uuid, *other_model);
+    const auto& printers = physical_printers().observable_list();
+    refetch_connect_printers([&] { return printers.at(0).hw_config->model == other_model->model; });
+
+    REQUIRE(printers.at(0).hw_config->model == other_model->model);
+    CHECK(printers.at(0).hw_config->sheet.id != sheet.id);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Connect printer with a feeder gets loaded materials per slot",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    using namespace Slic3r::Biz::PhysicalPrinter;
+
+    const Slic3r::Domain::Preset::HwPrinterConfig* with_feeder = nullptr;
+    const auto& items = project_interactor->preset_interactor().printer_configs().items();
+    for (size_t i = 0, n = items.size(); i < n && with_feeder == nullptr; ++i) {
+        const auto& hw_config =
+            workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+        if (!hw_config.feeders.empty()) {
+            with_feeder = &hw_config;
+        }
+    }
+    REQUIRE(with_feeder != nullptr);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, *with_feeder);
+    for (const auto& [address, feeder] : with_feeder->feeders) {
+        connect_tool(address.at(0))["feeder"] = {
+            {"type", "MMU"},
+            {"model", feeder.model.model},
+            {"base_model", feeder.model.base_model},
+            {"num_slots", feeder.slot_count},
+        };
+    }
+
+    const auto& printers = physical_printers().observable_list();
+    refetch_connect_printers([&] { return printers.size() > 0 && printers.at(0).uuid == uuid; });
+
+    REQUIRE(printers.size() > 0);
+    const PhysicalPrinterConfig& printer = printers.at(0);
+    REQUIRE(printer.uuid == uuid);
+    REQUIRE_FALSE(has_unresolved_model(printer));
+    const size_t slot_count = with_feeder->material_slot_count();
+    CHECK(slot_count > with_feeder->tool_count);
+    CHECK(std::get<ConnectUpload>(printer.payload).loaded_materials.size() == slot_count);
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
+    "Material loaded in the Connect printer is listed after the selected material",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    auto& matdb = project_interactor->matdb_interactor();
+    REQUIRE(matdb.init_client((Tests::get_datadir() / "matdb" / "matdb-mini.zip").string()));
+
+    const auto uuid_at = [&](size_t index) { return matdb.result().at(index).material.uuid; };
+    const auto query   = [&]
+    {
+        const std::string loaded_uuid = loaded_material(0).matdb_uuid;
+        matdb.query(
+            0,
+            {},
+            std::nullopt,
+            false,
+            loaded_uuid.empty() ? std::nullopt : std::optional{loaded_uuid}
+        );
+    };
+
+    query();
+    REQUIRE(matdb.result().size() >= 4);
+    const std::string loaded = uuid_at(2);
+    const std::string other  = uuid_at(3);
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {selected_filament_type(0)});
+    connect_tool(0)["material_package_instance"]["package"]["material"]["uuid"] = loaded;
+    select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+    REQUIRE(loaded_material(0).matdb_uuid == loaded);
+
+    query();
+    CHECK(uuid_at(0) == loaded);
+    CHECK(matdb.result().at(0).is_loaded);
+    CHECK_FALSE(matdb.result().at(0).is_selected);
+    CHECK_FALSE(matdb.result().at(1).is_loaded);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, other);
+    query();
+    CHECK(uuid_at(0) == other);
+    CHECK(matdb.result().at(0).is_selected);
+    CHECK_FALSE(matdb.result().at(0).is_loaded);
+    CHECK(uuid_at(1) == loaded);
+    CHECK(matdb.result().at(1).is_loaded);
+
+    project_interactor->preset_interactor().set_material_matdb_uuid(0, loaded);
+    query();
+    CHECK(uuid_at(0) == loaded);
+    CHECK(matdb.result().at(0).is_selected);
+    CHECK(matdb.result().at(0).is_loaded);
+    CHECK(uuid_at(1) != loaded);
+}
+
+namespace {
+
+struct EnabledExtrudersFixture :
+    public PhysicalPrinterFromProjectFixture,
+    public Slic3r::Biz::Preset::IPresetChangedListener
+{
+    EnabledExtrudersFixture()
+    {
+        REQUIRE(current_hw_config().material_slot_count() == 1);
+        single_slot_id = current_hw_config().id;
+
+        const auto& items = presets().printer_configs().items();
+        for (size_t i = 0, n = items.size(); i < n && multi_slot_id.empty(); ++i) {
+            const auto& hw_config =
+                workbench.preset_bundle().printer_configs.at(items.at(i).hw_printer_config_id);
+            if (hw_config.material_slot_count() > 1
+                && !std::ranges::empty(presets().get_printer_presets(hw_config.id)))
+            {
+                multi_slot_id = hw_config.id;
+            }
+        }
+        REQUIRE_FALSE(multi_slot_id.empty());
+        presets().select_printer_config(multi_slot_id);
+        presets().add_listener<Slic3r::Biz::Preset::IPresetChangedListener>(this);
+    }
+
+    ~EnabledExtrudersFixture()
+    {
+        presets().remove_listener<Slic3r::Biz::Preset::IPresetChangedListener>(this);
+    }
+
+    void on_enabled_extruders_changed(SelectionId, SelectionId) override
+    {
+        ++change_count;
+    }
+
+    void on_extruders_disabled(SelectionId, SelectionId, const std::vector<size_t>& slots) override
+    {
+        disabled_slots = slots;
+    }
+
+    Slic3r::Biz::Preset::PresetInteractor& presets()
+    {
+        return project_interactor->preset_interactor();
+    }
+
+    const Slic3r::Domain::Preset::SelectedPreset& selected_preset()
+    {
+        return selected_config_container().selected_preset();
+    }
+
+    /// Only the second extruder enabled.
+    std::vector<bool> second_only()
+    {
+        std::vector<bool> enabled(selected_preset().materials.size());
+        enabled.at(1) = true;
+        return enabled;
+    }
+
+    /// Selects a two-tool printer with a 0.4 HF nozzle and one of @p other_diameter: 0.6 shares
+    /// some print presets with it, 0.8 none. Every print preset is printable by the 0.4 HF one.
+    void select_two_nozzle_printer(double other_diameter = 0.6, bool other_first = false)
+    {
+        const auto single_tool = [this](const std::string& tool_id)
+        {
+            const auto configs = workbench.preset_bundle().printer_configs | std::views::values;
+            const auto it      = std::ranges::find_if(
+                configs,
+                [&tool_id](const Slic3r::Domain::Preset::HwPrinterConfig& config)
+                { return config.material_slot_count() == 1 && config.tools.front().id == tool_id; }
+            );
+            REQUIRE(it != std::ranges::end(configs));
+            return *it;
+        };
+        Slic3r::Domain::Preset::HwToolConfig other = single_tool("0.6HF").tools.front();
+        other.id                                   = fmt::format("{}HF", other_diameter);
+        other.name                                 = fmt::format("{} HF", other_diameter);
+        other.features["nozzle_diameter"] = Slic3r::Domain::Preset::FeatureValue{other_diameter};
+
+        Slic3r::Domain::Preset::HwPrinterConfig hw_config = single_tool("0.4HF");
+        hw_config.id         = fmt::format("two-nozzles-{}-{}", other.id, other_first);
+        hw_config.name       = "Two nozzles " + other.name;
+        hw_config.tool_count = 2;
+        hw_config.tools
+            .insert(other_first ? hw_config.tools.begin() : hw_config.tools.end(), other);
+        REQUIRE(presets().update_changed_printer_configs({hw_config}, false));
+        presets().select_printer_config(hw_config.id);
+    }
+
+    size_t print_count()
+    {
+        return presets().print_presets().items().size();
+    }
+
+    /// Selects a print preset which the extruder of @p slot cannot print and returns its id.
+    std::string select_print_without(size_t slot)
+    {
+        for (size_t index = 0; index < print_count(); ++index) {
+            const std::string id = presets().print_presets().items().at(index).id;
+            presets().select_print_preset(id);
+            if (!selected_preset().has_tool_print_preset(slot)) {
+                return id;
+            }
+        }
+        return {};
+    }
+
+    std::string single_slot_id;
+    std::string multi_slot_id;
+    size_t change_count{0};
+    std::vector<size_t> disabled_slots;
+};
+
+} // namespace
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Only the first extruder is enabled by default",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    CHECK(selected_preset().is_extruder_enabled(0));
+    for (size_t slot = 1; slot < selected_preset().materials.size(); ++slot) {
+        CHECK_FALSE(selected_preset().is_extruder_enabled(slot));
+    }
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Setting enabled extruders notifies the listeners",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().set_enabled_extruders(second_only());
+
+    CHECK(change_count == 1);
+    CHECK_FALSE(selected_preset().is_extruder_enabled(0));
+    CHECK(selected_preset().is_extruder_enabled(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Enabled extruders survive a 3MF round trip",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    const std::vector<bool> second = second_only();
+    Slic3r::Domain::ModelObject* object =
+        project_interactor->selected_project().model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+
+    SECTION("set by the user")
+    {
+        presets().set_enabled_extruders(second);
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == second);
+    }
+
+    SECTION("project without them gets the default")
+    {
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders.empty());
+        CHECK(selected_preset().is_extruder_enabled(0));
+    }
+
+    SECTION("project without them enables the extruders it uses")
+    {
+        object->object_settings.items.opt("extruder").set(3);
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false, true, false});
+    }
+
+    SECTION("stored flags are kept when another extruder is used")
+    {
+        presets().set_enabled_extruders(second);
+        object->object_settings.items.opt("extruder").set(3);
+
+        load(store_selected_project());
+
+        CHECK(selected_preset().enabled_extruders == second);
+    }
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Printer with fewer extruders keeps one enabled",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().set_enabled_extruders(second_only());
+
+    presets().select_printer_config(single_slot_id);
+    CHECK(selected_preset().is_extruder_enabled(0));
+
+    presets().select_printer_config(multi_slot_id);
+    CHECK(selected_preset().is_extruder_enabled(0));
+    CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Print presets follow the enabled extruders of a printer with different nozzles",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const size_t first         = print_count();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    CHECK(presets().has_common_print_preset({true, true}));
+
+    presets().set_enabled_extruders({true, true});
+
+    CHECK(print_count() > 0);
+    CHECK(print_count() < first);
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Merge into an extruder which needs another print preset keeps the merged assignment",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    const auto perimeter_extruder = [this]
+    { return selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>(); };
+    REQUIRE(perimeter_extruder() == 1);
+
+    project_interactor->extruder_interactor().merge_extruders(
+        project_interactor->selected_project_id(),
+        project_interactor->selected_config_container_id(),
+        {{1, 2}},
+        {false, true}
+    );
+
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(perimeter_extruder() == 2);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Merge leaves a disabled extruder without a target as it is",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+
+    project_interactor->extruder_interactor().merge_extruders(
+        project_interactor->selected_project_id(),
+        project_interactor->selected_config_container_id(),
+        {},
+        {false, true}
+    );
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(selected_preset().print.config_box().items.opt("perimeter_extruder").get<int>() == 1);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Disabled extruder without a tool print preset survives a 3MF round trip",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders.empty());
+    CHECK(selected_preset().print.id == print_id);
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK_FALSE(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Extruders which share no print preset get disabled on a printer switch",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    presets().set_enabled_extruders({true, true});
+
+    select_two_nozzle_printer(0.8);
+
+    CHECK_FALSE(presets().has_common_print_preset({true, true}));
+    CHECK(selected_preset().is_extruder_enabled(0));
+    CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+    CHECK(disabled_slots == std::vector<size_t>{1});
+    CHECK(selected_preset().has_tool_print_preset(0));
+    CHECK_FALSE(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Extruders which share no print preset get disabled on project load",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer(0.8);
+    Slic3r::Domain::ModelObject* object =
+        project_interactor->selected_project().model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+    object->object_settings.items.opt("extruder").set(2);
+    selected_config_container().mutable_selected_preset().enabled_extruders = {true, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false});
+    CHECK(disabled_slots == std::vector<size_t>{1});
+    CHECK(
+        project_interactor->extruder_interactor()
+            .used_extruders(
+                project_interactor->selected_project_id(),
+                project_interactor->selected_config_container_id()
+            )
+            .at(1)
+    );
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Project load keeps the extruders its print preset can print",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer(0.8, true);
+    const std::string print_id = select_print_without(0);
+    REQUIRE_FALSE(print_id.empty());
+    selected_config_container().mutable_selected_preset().enabled_extruders = {true, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(disabled_slots == std::vector<size_t>{0});
+    CHECK(selected_preset().print.id == print_id);
+    const auto& prints = presets().print_presets();
+    CHECK(prints.items().at(prints.selected_index()).id == print_id);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Loaded print preset which the enabled extruders cannot print gets replaced",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer();
+    const std::string print_id = select_print_without(1);
+    REQUIRE_FALSE(print_id.empty());
+    selected_config_container().mutable_selected_preset().enabled_extruders = {false, true};
+    disabled_slots.clear();
+
+    load(store_selected_project());
+
+    CHECK(selected_preset().enabled_extruders == std::vector<bool>{false, true});
+    CHECK(disabled_slots.empty());
+    CHECK(selected_preset().print.id != print_id);
+    CHECK(selected_preset().has_tool_print_preset(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Physical printer nozzles are valid, limited or without presets",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    using Slic3r::Biz::Preset::HwConfigValidity;
+
+    select_two_nozzle_printer();
+    CHECK(presets().validate_external_hw_config(current_hw_config()) == HwConfigValidity::Valid);
+
+    select_two_nozzle_printer(0.8);
+    Slic3r::Domain::Preset::HwPrinterConfig hw_config = current_hw_config();
+    CHECK(presets().validate_external_hw_config(hw_config) == HwConfigValidity::NoCommonPrint);
+
+    hw_config.model = {.model = "unknown", .base_model = "unknown"};
+    CHECK(presets().validate_external_hw_config(hw_config) == HwConfigValidity::NoPresets);
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Any enabled extruders of the test printer share a print preset",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    CHECK(presets().has_common_print_preset(second_only()));
+    CHECK(
+        presets()
+            .has_common_print_preset(std::vector<bool>(selected_preset().materials.size(), true))
+    );
+}

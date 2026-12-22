@@ -6,7 +6,7 @@
 #include "Slic3r/App/Yoga/Tooltip.hpp"
 
 #include "Slic3r/App/ConnectServiceName.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
 #include "fmt/format.h"
@@ -101,7 +101,7 @@ void PhysicalPrinterSettingsButton::update()
 
     if (const auto* upload = std::get_if<Biz::PhysicalPrinter::ConnectUpload>(&m_state->payload)) {
         set_connect_indicator(upload->state);
-        set_visible_cog(false);
+        set_visible_cog(!Biz::PhysicalPrinter::has_unresolved_model(*m_state));
         set_visible_bin(false);
     } else {
         set_connect_indicator(std::nullopt);

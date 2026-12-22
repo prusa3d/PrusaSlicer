@@ -764,74 +764,6 @@ Biz::libpgcode::ProcessorResult GCodeGenerator::do_export(
 // free functions called by GCodeGenerator::_do_export()
 namespace DoExport {
 
-    static double extruder_autospeed_volumetric_limit(const Print &print, unsigned extruder_id)
-	{
-        using Domain::FloatOrPercentage;
-	    // get the minimum cross-section used in the print
-	    std::vector<double> mm3_per_mm;
-	    for (auto object : print.objects()) {
-	        for (size_t region_id = 0; region_id < object->num_printing_regions(); ++ region_id) {
-	            const PrintRegion &region = object->printing_region(region_id);
-	            for (auto layer : object->layers()) {
-	                const LayerRegion* layerm = layer->regions()[region_id];
-
-	                if (region.config().get<std::vector<double>>("perimeter_speed").at(extruder_id) == 0.0 ||
-	                    region.config().get<std::vector<FloatOrPercentage>>("small_perimeter_speed").at(extruder_id).is_zero() ||
-	                    region.config().get<std::vector<FloatOrPercentage>>("external_perimeter_speed").at(extruder_id).is_zero() ||
-	                    region.config().get<std::vector<double>>("bridge_speed").at(extruder_id) == 0.0)
-	                    mm3_per_mm.push_back(layerm->perimeters().min_mm3_per_mm());
-	                if (region.config().get<std::vector<double>>("infill_speed").at(extruder_id) == 0.0 ||
-	                    region.config().get<std::vector<FloatOrPercentage>>("solid_infill_speed").at(extruder_id).is_zero() ||
-	                    region.config().get<std::vector<FloatOrPercentage>>("top_solid_infill_speed").at(extruder_id).is_zero() ||
-                        region.config().get<std::vector<double>>("bridge_speed").at(extruder_id) == 0.0 ||
-                        region.config().get<std::vector<FloatOrPercentage>>("over_bridge_speed").at(extruder_id).is_zero())
-                    {
-                        // Minimal volumetric flow should not be calculated over ironing extrusions.
-                        // Use following lambda instead of the built-it method.
-                        // https://github.com/prusa3d/PrusaSlicer/issues/5082
-                        auto min_mm3_per_mm_no_ironing = [](const ExtrusionEntityCollection& eec) -> double {
-                            double min = std::numeric_limits<double>::max();
-                            for (const ExtrusionEntity* ee : eec.entities)
-                                if (ee->role() != ExtrusionRole::Ironing)
-                                    min = std::min(min, ee->min_mm3_per_mm());
-                            return min;
-                        };
-
-                        mm3_per_mm.push_back(min_mm3_per_mm_no_ironing(layerm->fills()));
-                    }
-	            }
-	        }
-	        if (object->config().get<double>("support_material_speed") == 0.0 ||
-	            object->config().get<FloatOrPercentage>("support_material_interface_speed").is_zero())
-	            for (auto layer : object->support_layers())
-	                mm3_per_mm.push_back(layer->support_fills.min_mm3_per_mm());
-	    }
-	    // filter out 0-width segments
-	    mm3_per_mm.erase(std::remove_if(mm3_per_mm.begin(), mm3_per_mm.end(), [](double v) { return v < 0.000001; }), mm3_per_mm.end());
-	    double volumetric_speed = 0.;
-	    if (! mm3_per_mm.empty()) {
-	        // In order to honor max_print_speed we need to find a target volumetric
-	        // speed that we can use throughout the print. So we define this target 
-	        // volumetric speed as the volumetric speed produced by printing the 
-	        // smallest cross-section at the maximum speed: any larger cross-section
-	        // will need slower feedrates.
-	        volumetric_speed = *std::min_element(mm3_per_mm.begin(), mm3_per_mm.end()) * print.config().get<std::vector<double>>("max_print_speed").at(extruder_id);
-	        // limit such volumetric speed with max_volumetric_speed if set
-	        if (print.config().get<std::vector<double>>("max_volumetric_speed").at(extruder_id) > 0)
-	            volumetric_speed = std::min(volumetric_speed, print.config().get<std::vector<double>>("max_volumetric_speed").at(extruder_id));
-	    }
-	    return volumetric_speed;
-	}
-
-    static std::map<unsigned, double> autospeed_volumetric_limit(const Print &print)
-    {
-        std::map<unsigned, double> result;
-        for (unsigned extruder_id : print.get_extruder_candidates()) {
-            result.insert({extruder_id, extruder_autospeed_volumetric_limit(print, extruder_id)});
-        }
-        return result;
-    }
-
     static void init_ooze_prevention(const Print &print, OozePrevention &ooze_prevention)
 	{
 	    ooze_prevention.enable = print.config().get<bool>("ooze_prevention") && ! print.config().get<bool>("single_extruder_multi_material");
@@ -1027,9 +959,6 @@ Domain::ExtraPrintStatistics GCodeGenerator::_do_export(
     print.throw_if_canceled();
 
     m_enable_cooling_markers = true;
-
-    m_volumetric_speed = DoExport::autospeed_volumetric_limit(print);
-    print.throw_if_canceled();
 
     if (print.config().get<bool>("spiral_vase"))
         m_spiral_vase = std::make_unique<SpiralVase>(print.config());
@@ -2122,6 +2051,7 @@ static std::string emit_custom_color_change_gcode_per_print_z(
         gcode += "\n";
         gcode += "M117 Change filament for Extruder " + std::to_string(color_change_extruder) + "\n";
     } else {
+        cfg.set("color_change_color", custom_gcode.color);
         gcode += gcodegen.placeholder_parser_process("color_change_gcode", config.get<std::string>("color_change_gcode"), current_extruder_id, &cfg);
         gcode += "\n";
         //FIXME Tell G-code writer that M600 filled the extruder, thus the G-code writer shall reset the extruder to unretracted state after
@@ -3461,10 +3391,6 @@ std::string GCodeGenerator::travel_to_first_position(
 double cap_speed(
     double speed, const Biz::Slicing::ExtrudeConfig &config, int extruder_id, const ExtrusionAttributes &path_attr
 ) {
-    const double general_volumetric_cap{config.max_volumetric_speed.at(extruder_id)};
-    if (general_volumetric_cap > 0) {
-        speed = std::min(speed, general_volumetric_cap / path_attr.mm3_per_mm);
-    }
     const double filament_volumetric_cap{config.filament_max_volumetric_speed.at(extruder_id)};
     if (filament_volumetric_cap > 0) {
         speed = std::min(speed, filament_volumetric_cap / path_attr.mm3_per_mm);
@@ -3605,8 +3531,6 @@ std::string GCodeGenerator::_extrude(
             throw Slic3r::InvalidArgument("Invalid speed");
         }
     }
-    if (m_volumetric_speed.at(extruder_id) != 0. && speed == 0)
-        speed = m_volumetric_speed.at(extruder_id) / path_attr.mm3_per_mm;
     if (this->on_first_layer()) {
         if (path_attr.role == ExtrusionRole::InternalInfill) {
             speed = config.first_layer_infill_speed.at(extruder_id).float_value();
@@ -3638,10 +3562,6 @@ std::string GCodeGenerator::_extrude(
             config.external_perimeter_speed
                 .at(extruder_id)
                 .get_abs_value(perimeter_speed);
-        if (external_perimeter_reference_speed == 0) {
-            external_perimeter_reference_speed = m_volumetric_speed.at(extruder_id) / path_attr.mm3_per_mm;
-        }
-
         external_perimeter_reference_speed = cap_speed(external_perimeter_reference_speed, config, m_writer.extruder()->id(), path_attr);
         dynamic_print_and_fan_speeds       = ExtrusionProcessor::calculate_overhang_speed(path_attr, config, m_writer.extruder()->id(),
                                                                                     float(external_perimeter_reference_speed), float(speed),
@@ -3666,7 +3586,6 @@ std::string GCodeGenerator::_extrude(
         }
     }
 
-    // cap speed with max_volumetric_speed anyway (even if user is not using autospeed)
     speed = cap_speed(speed, config, m_writer.extruder()->id(), path_attr);
 
     double F = speed * 60;  // convert mm/sec to mm/min

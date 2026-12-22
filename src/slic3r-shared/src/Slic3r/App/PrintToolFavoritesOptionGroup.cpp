@@ -5,7 +5,7 @@
 #include "Slic3r/Biz/PrintToolConfigBoxInteractor.hpp"
 #include "Slic3r/Biz/PrintToolConfigObservableList.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
@@ -34,7 +34,7 @@ PrintToolFavoritesOptionGroup::PrintToolFavoritesOptionGroup(
     m_text_group_name->set_flex_grow(1);
 
     m_favorites_filter->set_filter_fn(
-        [this](const Biz::PrintToolItem& item) -> bool
+        [this](const Biz::PrintToolItem& item, size_t) -> bool
         { return item.is_favorite && item.print_item->def().category == m_category; }
     );
     m_favorites_filter->set_sort_fn(

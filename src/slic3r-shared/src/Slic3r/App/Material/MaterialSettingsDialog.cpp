@@ -3,12 +3,13 @@
 #include "Slic3r/Biz/OverridableConfigBoxInteractor.hpp"
 #include "Slic3r/Biz/OverridableConfigBoxObservableList.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Config/OverridableSubcategoryListView.hpp"
 #include "Slic3r/App/Config/CategoryUtils.hpp"
 #include "Slic3r/App/Navigator.hpp"
 #include "Slic3r/App/CurrentPresetLabel.hpp"
+#include "Slic3r/App/UserPresetRemoval.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/StackLayout.hpp"
 #include "Slic3r/App/Material/MaterialSelectionDialog.hpp"
@@ -72,13 +73,26 @@ MaterialSettingsDialog::MaterialSettingsDialog(
         );
     };
 
-    add_footer_button(_u8L("Save preset"))->callbacks().action = [&]
+    m_save_button = add_footer_button(_u8L("Save preset"));
+    m_save_button->callbacks().action = [&]
     {
         m_project_interactor.preset_interactor().save_user_preset(
             Domain::Preset::PresetKind::FdmMaterial,
             current_tab_index()
         );
     };
+
+    m_remove_button = add_footer_button(_u8L("Remove preset"));
+    m_remove_button->callbacks().action = [this]
+    {
+        remove_user_preset_with_confirmation(
+            m_navigator,
+            m_project_interactor.preset_interactor(),
+            Domain::Preset::PresetKind::FdmMaterial,
+            current_tab_index()
+        );
+    };
+    m_remove_button->set_visible(false);
 
     on_reset();
 }
@@ -189,6 +203,10 @@ void MaterialSettingsDialog::update_ui_state(const Domain::ConfigItem* changed_i
         m_material_cbi_list.at(current_tab_index())
     );
     m_revert_button->set_visible(cbi.config_box_overridable_list().lock()->is_dirty());
+    m_remove_button->set_visible(m_project_interactor.preset_interactor().is_user_preset_selected(
+        Domain::Preset::PresetKind::FdmMaterial,
+        current_tab_index()
+    ));
 
     m_config_tabs.at(current_tab_index())->dirty_categorizer->invalidate();
     if (changed_item) {
@@ -213,6 +231,7 @@ void MaterialSettingsDialog::update_ui_state(const Domain::ConfigItem* changed_i
         ASSERT(category_page_transformer->size() > 1);
         category_page_transformer->on_updated({0, category_page_transformer->size() - 1});
     }
+    m_save_button->set_enabled(m_project_interactor.preset_interactor().can_save_user_preset());
 }
 
 MaterialSettingsDialog::ConfigTab::ConfigTab(
@@ -249,7 +268,7 @@ MaterialSettingsDialog::ConfigTab::ConfigTab(
     };
 
     categorizer->set_filter_fn(
-        [](const Biz::OverrideItem& item)
+        [](const Biz::OverrideItem& item, size_t)
         { return item.config_item->def().category != Domain::ConfigItemDef::Category::Hidden; }
     );
     categorizer->set_group_by_fn(group_by_fn);
@@ -259,7 +278,9 @@ MaterialSettingsDialog::ConfigTab::ConfigTab(
     );
     categorizer->set_source_model(cbi.config_box_overridable_list());
 
-    dirty_categorizer->set_filter_fn([](const Biz::OverrideItem& item) { return item.is_dirty(); });
+    dirty_categorizer->set_filter_fn(
+        [](const Biz::OverrideItem& item, size_t) { return item.is_dirty(); }
+    );
     dirty_categorizer->set_group_by_fn(group_by_fn);
     dirty_categorizer->set_category_getter_fn(
         [](const Biz::OverrideItem& data)

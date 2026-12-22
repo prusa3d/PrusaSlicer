@@ -29,9 +29,10 @@ function execute(opts)
         -- it fuses to the model. Three layers so the body falls off once the interface dissolves.
         support_material_interface_layers = math.max(config:value("support_material_interface_layers"), 3),
 
-        -- Per slot keys: a table changes only the interface extruder, the model keeps its speed
-        solid_infill_acceleration = {[interface] = config:value("solid_infill_acceleration")[interface] * 0.5},
-        solid_infill_speed = {[interface] = config:value("solid_infill_speed")[interface] * 0.5},
+        -- Model extrusions lying directly on the support (zero contact distance): only a limit,
+        -- never faster. Taken from the extruder printing the extrusion, so set for all slots.
+        over_support_interface_speed = 40,
+        over_support_interface_acceleration = 500,
         support_material_interface_speed = config:value("support_material_interface_speed") * 0.8,
         support_material_speed = config:value("support_material_speed") * 0.8,
         support_material = "everywhere",
@@ -44,7 +45,6 @@ function execute(opts)
         support_material_with_sheath = false,
         support_material_xy_spacing = config:value("support_material_xy_spacing") * 0.5,
         wipe_tower_bridging = config:value("wipe_tower_bridging") * 0.75,
-        support_material_extrusion_width = config:value("support_material_extrusion_width") * 0.875,
         support_material_interface_pattern = "rectilinear",
         -- Only the interface extruder is marked soluble, the other filaments keep their profiles
         filament_soluble = {[interface] = true}

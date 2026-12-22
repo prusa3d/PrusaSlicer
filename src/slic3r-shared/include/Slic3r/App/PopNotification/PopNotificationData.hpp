@@ -23,6 +23,7 @@ enum class PopNotificationType
     SlicingWarning,
     SlicingError,
     LoadError,
+    SaveError,
     ArrangeEvent,
     ConnectError,
     PrinterPresetMismatch,
@@ -38,7 +39,13 @@ enum class PopNotificationType
     GeometryOnlyImport,
     ArchiveFilesSkipped,
     ArchiveOpenPostponed,
-    UserAccountCredentialExpiry
+    UserAccountCredentialExpiry,
+    BackupError,
+    MeshErrors,
+    MeshErrorsAutoRepaired,
+    McpServerProblem,
+    NewAppVersionAvailable,
+    ExtrudersDisabled
 };
 
 /*

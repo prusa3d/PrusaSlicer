@@ -1,4 +1,6 @@
 #include "Relations.hpp"
+#include "Slic3r/Biz/Format/Store3mfException.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Utils.hpp"
 #include "pugixml.hpp"
 #include <Slic3r/Log.hpp>
@@ -160,7 +162,7 @@ void store(ZipArchive &archive, const Relationships &relationships, const char *
     stream << "</" << RELATIONSHIPS << ">";
     std::string out = stream.str();
     if (!archive.add_entry(filepath, out.data(), out.length()))
-        throw boost::filesystem::filesystem_error("Unable to add relationships file to archive.", {});
+        throw Store3mfException(Biz::_u8L("Unable to write the file"), archive);
 }
 
 tl::expected<LoadedRelations, Read3mfIssue> load_relations(ZipArchive &archive, const char * filepath, Read3mfIssues& collected_issues) {

@@ -7,7 +7,7 @@
 #include "Slic3r/App/Yoga/ToggleButton.hpp"
 #include "Slic3r/App/Yoga/ProgressBar.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/LegacyFormat.hpp"
 
 #include <imgui_internal.h>
@@ -56,7 +56,7 @@ SimplifyDialog::SimplifyDialog() : GizmoWindow()
     m_decimate_ratio_btn = Passthrough{std::make_unique<RadioButton>(
         _u8L("Decimate ratio"),
         _u8L(
-            "A multipart object can be simplified using only a Level of detail. "
+            "A multi-part object can be simplified using only a Level of detail. "
             "If you want to enter a Decimate ratio, do the simplification separately."
         )
     )};
@@ -156,7 +156,7 @@ void SimplifyDialog::set_enabled_by_use_count(bool use_count)
 void SimplifyDialog::set_enable_apply_button(bool enable)
 {
     m_apply_btn->set_enabled(enable);
-    m_apply_btn->set_tooltip(enable ? "" : _u8L("Can't apply when proccess preview."));
+    m_apply_btn->set_tooltip(enable ? "" : _u8L("Can't apply while processing preview."));
 }
 
 void SimplifyDialog::set_enable_close_button(bool enable)

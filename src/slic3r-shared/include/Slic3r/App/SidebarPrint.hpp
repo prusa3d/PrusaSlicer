@@ -61,6 +61,11 @@ public:
         Domain::SelectionId config_container_id
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
     void on_macro_overrides_changed() override;
 
     /// Called by m_dirty_extruder_assignments whenever its content changes.
@@ -86,7 +91,8 @@ private:
         Yoga::ViewFactory<
             SidebarToolHeadRow,
             Biz::Preset::PresetItemObservableList,
-            Biz::ProjectInteractor&>>;
+            Biz::ProjectInteractor&,
+            const SidebarToolHeadRow::EnabledToolPresets&>>;
 
     using DirtyExtruderAssignmentFilter = Biz::ObservableListSortFilter<Biz::PrintToolItem>;
 
@@ -106,6 +112,7 @@ private:
 
     /// Extruder assignment options which differ from the selected print/tool presets.
     Biz::UnsharedPointer<DirtyExtruderAssignmentFilter> m_dirty_extruder_assignments;
+    Biz::UnsharedPointer<SidebarToolHeadRow::EnabledToolPresets> m_enabled_tool_presets;
 
     Yoga::LayoutButton* m_settings_set_btn{nullptr};
     Yoga::LayoutButton* m_print_mode_btn{nullptr};

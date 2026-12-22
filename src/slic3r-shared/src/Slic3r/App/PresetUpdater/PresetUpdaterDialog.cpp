@@ -11,7 +11,7 @@
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <algorithm>
 #include <ranges>
@@ -184,8 +184,10 @@ void PresetUpdaterDialog::build_content()
     m_online_list_view->set_orientation(Orientation::Vertical);
     m_online_list_view->set_gap(8_fpx);
     m_online_list_view->set_flex_shrink(0);
-    m_online_filter->set_filter_fn([this](const PresetUpdater::SourceRowState& source)
-                                   { return source_visible(source); });
+    m_online_filter->set_filter_fn(
+        [this](const PresetUpdater::SourceRowState& source, size_t)
+        { return source_visible(source); }
+    );
     m_online_filter->set_source_model(&m_controller.online_sources());
     m_online_list_view->set_source_list(m_online_filter.get());
 
@@ -239,8 +241,10 @@ void PresetUpdaterDialog::build_content()
     m_local_list_view->set_orientation(Orientation::Vertical);
     m_local_list_view->set_gap(8_fpx);
     m_local_list_view->set_flex_shrink(0);
-    m_local_filter->set_filter_fn([this](const PresetUpdater::SourceRowState& source)
-                                  { return source_visible(source); });
+    m_local_filter->set_filter_fn(
+        [this](const PresetUpdater::SourceRowState& source, size_t)
+        { return source_visible(source); }
+    );
     m_local_filter->set_source_model(&m_controller.local_sources());
     m_local_list_view->set_source_list(m_local_filter.get());
 

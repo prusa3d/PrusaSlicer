@@ -83,8 +83,9 @@ class SkeletalTrapezoidation
     const BeadingStrategy& beading_strategy;
 
 public:
-    using Segment  = Biz::Algorithms::PolygonsSegmentIndex;
-    using NodeSet  = ankerl::unordered_dense::set<node_t*>;
+    using Segment = Biz::Algorithms::PolygonsSegmentIndex;
+    using NodeSet = ankerl::unordered_dense::set<node_t*>;
+    using EdgeSet = ankerl::unordered_dense::set<edge_t*>;
 
     /*!
      * Construct a new trapezoidation problem to solve.
@@ -299,7 +300,8 @@ protected:
      * from the \p origin_transition. If this doesn't align with the direction
      * according to the R diff on a consecutive edge we know there was a local
      * optimum.
-     * \return Whether the origin transition should be dissolved.
+     * \return The transitions to dissolve together with \p origin_transition, or
+     * an empty list if it cannot be dissolved.
      */
     std::list<TransitionMidRef> dissolveNearbyTransitions(edge_t* edge_to_start, TransitionMiddle& origin_transition, coord_t traveled_dist, coord_t max_dist, bool going_up);
 
@@ -550,6 +552,23 @@ protected:
      * Genrate small segments for local maxima where the beading would only result in a single bead
      */
     void generateLocalMaximaSingleBeads();
+
+private:
+    /**
+     * @brief Recursive subroutine for dissolveNearbyTransitions().
+     *
+     * @param visited_edges Upward half-edges already examined by the search, starting with the edge
+     * of origin_transition. Reaching one of them again means that the search went around a cycle
+     * (e.g. around a hole), so nothing can be dissolved.
+     */
+    std::list<TransitionMidRef> dissolveNearbyTransitions(
+        edge_t* edge_to_start,
+        TransitionMiddle& origin_transition,
+        coord_t traveled_dist,
+        coord_t max_dist,
+        bool going_up,
+        EdgeSet& visited_edges
+    );
 };
 
 } // namespace Slic3r::Arachne

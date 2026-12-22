@@ -12,7 +12,6 @@
 
 
 #include <boost/nowide/fstream.hpp>
-#include <GL/glew.h>
 
 
 using Slic3r::Domain::ColorRGB;
@@ -93,6 +92,17 @@ bool Shader::init_from_files(const std::string& name, const ShaderFilenames& fil
         sources[i] = filenames[i].empty() ? std::string() : load_from_file(filenames[i], defines_program);
     }
 
+#if SLIC3R_OPENGL_ES
+    if (!sources[static_cast<size_t>(ShaderType::Geometry)].empty())
+        PANIC("Geometry shaders are not supported in OpenGL ES 3.0");
+    if (!sources[static_cast<size_t>(ShaderType::TessEvaluation)].empty())
+        PANIC("Tessellation evaluation shaders are not supported in OpenGL ES 3.0");
+    if (!sources[static_cast<size_t>(ShaderType::TessControl)].empty())
+        PANIC("Tessellation control shaders are not supported in OpenGL ES 3.0");
+    if (!sources[static_cast<size_t>(ShaderType::Compute)].empty())
+        PANIC("Compute shaders are not supported in OpenGL ES 3.0");
+#endif
+
     bool valid = !sources[static_cast<size_t>(ShaderType::Vertex)].empty() && !sources[static_cast<size_t>(ShaderType::Fragment)].empty() && sources[static_cast<size_t>(ShaderType::Compute)].empty();
     valid |= !sources[static_cast<size_t>(ShaderType::Compute)].empty() && sources[static_cast<size_t>(ShaderType::Vertex)].empty() && sources[static_cast<size_t>(ShaderType::Fragment)].empty() &&
               sources[static_cast<size_t>(ShaderType::Geometry)].empty() && sources[static_cast<size_t>(ShaderType::TessEvaluation)].empty() && sources[static_cast<size_t>(ShaderType::TessControl)].empty();
@@ -121,11 +131,13 @@ bool Shader::init_from_texts(const std::string& name, const ShaderSources& sourc
         {
         case ShaderType::Vertex:         { id = glCreateShader(GL_VERTEX_SHADER); glCheck(); break; }
         case ShaderType::Fragment:       { id = glCreateShader(GL_FRAGMENT_SHADER); glCheck(); break; }
+#if !SLIC3R_OPENGL_ES
         case ShaderType::Geometry:       { id = glCreateShader(GL_GEOMETRY_SHADER); glCheck(); break; }
         case ShaderType::TessEvaluation: { id = glCreateShader(GL_TESS_EVALUATION_SHADER); glCheck(); break; }
         case ShaderType::TessControl:    { id = glCreateShader(GL_TESS_CONTROL_SHADER); glCheck(); break; }
         case ShaderType::Compute:        { id = glCreateShader(GL_COMPUTE_SHADER); glCheck(); break; }
-        default:                          { break; }
+#endif
+        default:                          { PANIC("Unknown/unsupported shader type"); break; }
         }
            
         return (id == 0) ? std::make_pair<bool, GLuint>(false, 0) : std::make_pair(true, id);

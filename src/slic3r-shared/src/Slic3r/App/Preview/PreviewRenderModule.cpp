@@ -1,5 +1,7 @@
 #include "Slic3r/App/Preview/PreviewRenderModule.hpp"
 
+#include "Slic3r/App/Plater/ThumbnailRenderer.hpp"
+
 #include "Slic3r/App/Preview/PreviewCameraGizmo.hpp"
 #include "Slic3r/App/Preview/SidebarAutoReslice.hpp"
 #include "Slic3r/App/Render/Device.hpp"
@@ -17,6 +19,7 @@
 #include "Slic3r/App/ThumbnailStoreUpdater.hpp"
 #include "Slic3r/App/Platform/AnimationManager.hpp"
 #include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Scene/CameraHelper.hpp"
 #include "Slic3r/App/RenderModuleHelper.hpp"
 #include "Slic3r/App/SidebarStackLayout.hpp"
@@ -32,6 +35,7 @@
 #include "Slic3r/App/InvalidDataDialog.hpp"
 #include "Slic3r/App/UIItemCommand.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 #include "Slic3r/App/Config/ToolToFeatureDialog.hpp"
 
 #include "Slic3r/Domain/TriangleMesh.hpp"
@@ -39,7 +43,7 @@
 #include <Slic3r/App/libvgcode/FdmViewerInputData.hpp>
 
 #include <Slic3r/Biz/libpgcode/Processor.hpp>
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <LibBGCode/core/core.hpp>
 #include <LibBGCode/convert/convert.hpp>
@@ -57,6 +61,10 @@ using namespace Slic3r::Biz::libpgcode;
 using namespace Slic3r::App::libvgcode;
 using namespace Slic3r::App::Yoga;
 
+using Slic3r::Biz::BedTrackingChanges;
+using Slic3r::Biz::Scene::TransformState;
+using Slic3r::Domain::ElementRefs;
+using Slic3r::Domain::SelectionId;
 using Slic3r::Domain::Transform3d;
 using Slic3r::Domain::Vec2d;
 using Slic3r::Domain::Vec3d;
@@ -373,8 +381,12 @@ void PreviewRenderModule::on_status_cache_status_code_changed(const Domain::Slic
     }
 
     const auto status{m_project_interactor.status_cache().get_status(id)};
-    if (status && status->code == Slicing::StatusCode::Modified) {
+    if (id == m_project_interactor.selected_bed_slicing_id()
+        && status
+        && status->code == Slicing::StatusCode::Modified)
+    {
         m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+        this->update_toolbar_visibility();
     }
 
     // request redraw
@@ -397,6 +409,68 @@ void PreviewRenderModule::on_selected_project_changed(size_t project_id)
     } else if (m_viewer == &m_sla_viewer && !bed_selection.empty()) {
         update_sla_viewer_data(m_project_interactor.selected_bed_slicing_id());
     }
+
+    // The panel reads the selected bed, which a project may not have yet.
+    if (!bed_selection.empty()) {
+        m_object_list->update_sliced_info();
+    }
+}
+
+void PreviewRenderModule::on_instance_added(SelectionId project_id, const ElementRefs& instances)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_instance_removed(SelectionId project_id, const ElementRefs& instances)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_instance_transformed(
+    SelectionId project_id,
+    const ElementRefs& elements,
+    TransformState state,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_added(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_removed(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_transformed(
+    SelectionId project_id,
+    const ElementRefs& elements,
+    TransformState state,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
+}
+
+void PreviewRenderModule::on_volume_type_changed(
+    SelectionId project_id,
+    const ElementRefs& volumes,
+    const BedTrackingChanges& bed_tracking_changes
+)
+{
+    this->update_shells_if_shown();
 }
 
 void PreviewRenderModule::on_bed_instance_updated(Domain::SelectionId project_id, const Domain::BedRefs& instances)
@@ -431,6 +505,27 @@ void PreviewRenderModule::set_camera_synch_data(const Platform::CameraSynchData&
     m_scene_presenter->set_camera_synch_data(data);
 }
 
+std::optional<Scene::ViewCamera> PreviewRenderModule::view_camera()
+{
+    if (m_scene_presenter == nullptr) {
+        return std::nullopt;
+    }
+
+    Scene::Scene& scene = m_scene_presenter->scene();
+    return Scene::ViewCamera{scene.camera(), scene.camera_trackball(), *m_animation_manager};
+}
+
+tl::expected<Domain::Image, std::string>
+PreviewRenderModule::render_view_image(const int longer_edge)
+{
+    if (m_scene_presenter == nullptr) {
+        return tl::unexpected(std::string("The view shows nothing yet."));
+    }
+
+    return Plater::ThumbnailRenderer{*m_device}
+        .generate_view_image(m_scene_presenter->scene(), *m_scene_presenter, longer_edge);
+}
+
 void PreviewRenderModule::set_modal_dialog(ModalDialog modal_dialog)
 {
     auto handle_dialog = [&](Yoga::Dialog* dialog, ModalDialog modal){
@@ -446,6 +541,7 @@ void PreviewRenderModule::set_modal_dialog(ModalDialog modal_dialog)
     handle_dialog(m_preset_updater_dialog.get(), ModalDialog::PresetUpdater);
     handle_dialog(m_invalid_data_dialog.get(), ModalDialog::InvalidData);
     handle_dialog(m_effective_values_dialog.get(), ModalDialog::EffectiveValues);
+    handle_dialog(m_about_dialog.get(), ModalDialog::About);
     if (modal_dialog == ModalDialog::MsgBox) {
         msg_box_handler()->open_modal();
     } else {
@@ -487,6 +583,7 @@ void PreviewRenderModule::on_init(
     m_project_interactor.sla_object_cache().add_listener<Biz::ISLAObjectCacheChangedListener>(this);
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(this);
     m_project_interactor.add_listener<Biz::ISelectedProjectChangedListener>(this);
+    m_project_interactor.scene_interactor().add_listener<Biz::Scene::ISceneChangedListener>(this);
     m_project_interactor.scene_interactor().add_listener<ISceneBedInstanceChangedListener>(this);
 
     m_project_interactor.status_cache().add_listener<Biz::IStatusCacheChangedListener>(
@@ -522,6 +619,10 @@ void PreviewRenderModule::on_init(
     init_dialog_navigation();
 
     m_scene_presenter->scene().set_lights(Slic3r::App::global_lighting());
+
+    // The module listens to the result caches only from now on, so a bed that was sliced
+    // before is loaded here.
+    on_selected_project_changed(m_project_interactor.selected_project_id());
 }
 
 void PreviewRenderModule::on_activated()
@@ -559,8 +660,6 @@ void PreviewRenderModule::on_deactivated()
         m_scene_presenter->scene().camera_trackball().update_synch_data(data);
         m_scene_presenter->set_camera_synch_data(data);
     }
-
-    m_layout->save_column_sizes();
 }
 
 void PreviewRenderModule::on_screen_resized()
@@ -681,26 +780,30 @@ void PreviewRenderModule::register_commands()
     };
     for (const auto& [cmd_name, option_type] : tools) {
         m_command_registry.register_command(
-            std::make_unique<Platform::FuncCommand>(
+            std::make_unique<UIItemCommand>(
                 cmd_name,
                 [this, option_type]()
                 {
-                    m_fdm_viewer.toggle_option_visibility(option_type);
-                    AppServices::instance().app_config().set(
+                    toggle_gcode_option(option_type);
+                    AppServices::instance().app_config_interactor().set(
                         option_visibility_app_config_key(option_type),
                         m_fdm_viewer.is_option_visible(option_type)
                     );
-                    if (option_type == OptionType::ToolMarker) {
-                        update_scene_aabb();
-                    }
+                },
+                UIItemCommandExtraOpts{
+                    .checked = [this, option_type]()
+                    { return m_fdm_viewer.is_option_visible(option_type); }
                 }
             )
         );
     }
     m_command_registry.register_command(
-        std::make_unique<Platform::FuncCommand>(
+        std::make_unique<UIItemCommand>(
             CommandName::ShowShell,
-            [this]() { m_scene_presenter->toggle_shells_visibility(); }
+            [this]() { m_scene_presenter->toggle_shells_visibility(); },
+            UIItemCommandExtraOpts{
+                .checked = [this]() { return m_scene_presenter->are_shells_visible(); }
+            }
         )
     );
 
@@ -767,7 +870,7 @@ void PreviewRenderModule::init_gizmos()
 
 void PreviewRenderModule::init_viewers(Render::Device& device)
 {
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
     // Initialize the SLA ViewerWrapper
 
@@ -886,6 +989,8 @@ void PreviewRenderModule::init_scene_layout()
         *m_render_module_navigator
     );
 
+    m_about_dialog = std::make_unique<AboutDialog>(*m_render_module_navigator);
+
     // >> This code is same for Plater/PreviewRenderModule
     m_top_bar = std::make_unique<TopBar>(
         &m_project_interactor,
@@ -931,7 +1036,8 @@ void PreviewRenderModule::init_scene_layout()
         m_invalid_data_dialog.release(),
         m_effective_values_dialog.release(),
         m_crashed_projects_dialog.release(),
-        m_preset_updater_dialog.release()
+        m_preset_updater_dialog.release(),
+        m_about_dialog.release()
     ));
     m_layout->init();
 
@@ -1132,6 +1238,11 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
 
     if (!fdm_result) {
         m_fdm_viewer.reset();
+
+        this->update_toolbar_visibility();
+        m_scene_presenter->update_shells_visibility();
+        this->request_render();
+
         return;
     }
 
@@ -1143,6 +1254,13 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
     }
 
     m_fdm_viewer.load_from_result(*fdm_result, bed_instance->transformation.get_matrix());
+
+    // Loading always shows the G-code as up to date. If the bed changed after its slicing,
+    // show the G-code as outdated again.
+    const std::optional<Slicing::Status> status{m_project_interactor.status_cache().get_status(id)};
+    if (status.has_value() && status->code == Slicing::StatusCode::Modified) {
+        m_fdm_viewer.set_mode(FdmViewerWrapperMode::EditorPreGCode);
+    }
 
     update_toolbar_visibility();
 
@@ -1369,7 +1487,7 @@ void PreviewRenderModule::on_slider_layers_app_config_changed(const std::string&
         }
     }
 
-    AppConfig& app_config = AppServices::instance().app_config();
+    AppConfigInteractor& app_config = AppServices::instance().app_config_interactor();
 
     app_config.set(key, val);
 
@@ -1409,6 +1527,17 @@ void PreviewRenderModule::update_shells()
     m_scene_presenter->remove_all_shells();
     m_scene_presenter->add_shells();
     m_scene_presenter->update_shells_visibility();
+}
+
+void PreviewRenderModule::update_shells_if_shown()
+{
+    if (!m_active) {
+        return;
+    }
+
+    // The old shells can point to meshes of removed volumes that the plater has already freed.
+    this->update_shells();
+    this->request_render();
 }
 
 void PreviewRenderModule::update_bed_instances()
@@ -1491,6 +1620,224 @@ void PreviewRenderModule::update_scene_aabb()
             node->set_local_transform(xtrafo);
         }
     }
+}
+
+GCodeViewStatus PreviewRenderModule::gcode_view_status() const
+{
+    if (!is_initialized() || m_viewer == nullptr) {
+        return GCodeViewStatus::NotInitialized;
+    }
+
+    if (m_viewer != &m_fdm_viewer) {
+        return GCodeViewStatus::NotFdm;
+    }
+
+    if (!m_fdm_viewer.has_data()) {
+        return GCodeViewStatus::Empty;
+    }
+
+    if (m_fdm_viewer.mode() == FdmViewerWrapperMode::EditorPreGCode) {
+        return GCodeViewStatus::Outdated;
+    }
+
+    if (m_slider_gcode->gcode_lines().empty()) {
+        return GCodeViewStatus::Empty;
+    }
+
+    return GCodeViewStatus::Ready;
+}
+
+bool PreviewRenderModule::is_gcode_option_available(const OptionType option) const
+{
+    // The toolbar offers these two markers for every G-code.
+    if (option == OptionType::CenterOfGravity || option == OptionType::ToolMarker) {
+        return true;
+    }
+
+    return std::ranges::find(m_fdm_viewer.options(), option) != m_fdm_viewer.options().end();
+}
+
+void PreviewRenderModule::toggle_gcode_option(const OptionType option)
+{
+    m_fdm_viewer.toggle_option_visibility(option);
+    if (option == OptionType::ToolMarker) {
+        update_scene_aabb();
+    }
+}
+
+GCodeViewState PreviewRenderModule::gcode_view_state() const
+{
+    GCodeViewState state;
+    state.status = gcode_view_status();
+    if (state.status != GCodeViewStatus::Ready) {
+        return state;
+    }
+
+    state.view_type = m_fdm_viewer.view_type();
+    for (std::size_t type_index = 0; type_index < VIEW_TYPES_COUNT; ++type_index) {
+        const ViewType view_type = static_cast<ViewType>(type_index);
+        if (m_fdm_viewer.is_view_type_available(view_type)) {
+            state.available_view_types.push_back(view_type);
+        }
+    }
+
+    const Interval& layers_range   = m_fdm_viewer.layers_range();
+    state.layers.layer_zs          = m_fdm_viewer.viewer().layers_zs();
+    state.layers.first_shown_layer = layers_range[0];
+    state.layers.last_shown_layer  = layers_range[1];
+    state.layers.is_one_layer_mode = m_slider_layers->is_one_layer_mode();
+
+    const Interval& reachable_moves = m_fdm_viewer.view_enabled_range();
+    const Interval& shown_moves     = m_fdm_viewer.view_visible_range();
+
+    state.moves.step_count            = m_slider_gcode->gcode_lines().size();
+    state.moves.first_shown_step      = static_cast<std::size_t>(m_slider_gcode->lower_pos());
+    state.moves.last_shown_step       = static_cast<std::size_t>(m_slider_gcode->higher_pos());
+    state.moves.first_reachable_move  = reachable_moves[0];
+    state.moves.last_reachable_move   = reachable_moves[1];
+    state.moves.last_shown_move       = shown_moves[1];
+    state.moves.covers_only_top_layer = m_fdm_viewer.is_top_layer_only_view_range();
+
+    for (std::size_t option_index = 0; option_index < OPTION_TYPES_COUNT; ++option_index) {
+        const OptionType option = static_cast<OptionType>(option_index);
+        if (is_gcode_option_available(option)) {
+            state.available_options.push_back(option);
+            if (m_fdm_viewer.is_option_visible(option)) {
+                state.shown_options.push_back(option);
+            }
+        }
+    }
+
+    for (const Domain::GCodeExtrusionRole role : m_fdm_viewer.extrusion_roles()) {
+        state.available_roles.push_back(role);
+        if (m_fdm_viewer.is_extrusion_role_visible(role)) {
+            state.shown_roles.push_back(role);
+        }
+    }
+
+    state.are_shells_shown = m_scene_presenter->are_shells_visible();
+    return state;
+}
+
+bool PreviewRenderModule::show_gcode_layers(
+    const std::size_t first_layer,
+    const std::size_t last_layer
+)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready || first_layer > last_layer
+        || last_layer >= m_fdm_viewer.viewer().layers_count())
+    {
+        return false;
+    }
+
+    // The slider tells the viewer, the horizontal slider, the tool marker and the lock button.
+    m_slider_layers->set_selection_span(
+        static_cast<int>(first_layer),
+        static_cast<int>(last_layer)
+    );
+    return true;
+}
+
+bool PreviewRenderModule::show_gcode_move_steps(
+    const std::size_t first_step,
+    const std::size_t last_step
+)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready || first_step > last_step
+        || last_step >= m_slider_gcode->gcode_lines().size()
+        || (first_step != 0 && m_fdm_viewer.is_top_layer_only_view_range()))
+    {
+        return false;
+    }
+
+    // The slider tells the viewer and the tool marker.
+    m_slider_gcode->set_selection_span(static_cast<int>(first_step), static_cast<int>(last_step));
+    return true;
+}
+
+std::optional<std::size_t>
+PreviewRenderModule::find_gcode_move_step(const std::uint32_t gcode_line) const
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready) {
+        return std::nullopt;
+    }
+
+    const std::vector<unsigned int>& gcode_lines = m_slider_gcode->gcode_lines();
+    const std::vector<unsigned int>::const_iterator line_after =
+        std::ranges::upper_bound(gcode_lines, gcode_line);
+    if (line_after == gcode_lines.begin()) {
+        return std::nullopt;
+    }
+
+    return static_cast<std::size_t>(std::distance(gcode_lines.begin(), line_after)) - 1;
+}
+
+bool PreviewRenderModule::set_gcode_view_type(const ViewType view_type)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready || view_type == ViewType::COUNT
+        || !m_fdm_viewer.is_view_type_available(view_type))
+    {
+        return false;
+    }
+
+    m_fdm_viewer.set_view_type(view_type);
+    on_gcode_view_type_changed();
+    request_render();
+    return true;
+}
+
+bool PreviewRenderModule::set_gcode_option_shown(const OptionType option, const bool is_shown)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready || !is_gcode_option_available(option)) {
+        return false;
+    }
+
+    if (m_fdm_viewer.is_option_visible(option) != is_shown) {
+        toggle_gcode_option(option);
+        m_command_binding_manager.update_ui_items();
+        request_render();
+    }
+
+    return true;
+}
+
+bool PreviewRenderModule::set_gcode_role_shown(
+    const Domain::GCodeExtrusionRole role,
+    const bool is_shown
+)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready) {
+        return false;
+    }
+
+    const GCodeExtrusionRoles roles = m_fdm_viewer.extrusion_roles();
+    if (std::ranges::find(roles, role) == roles.end()) {
+        return false;
+    }
+
+    if (m_fdm_viewer.is_extrusion_role_visible(role) != is_shown) {
+        m_fdm_viewer.toggle_extrusion_role_visibility(role);
+        request_render();
+    }
+
+    return true;
+}
+
+bool PreviewRenderModule::set_shells_shown(const bool are_shown)
+{
+    if (gcode_view_status() != GCodeViewStatus::Ready
+        || m_project_interactor.scene_interactor().bed_selection().empty())
+    {
+        return false;
+    }
+
+    if (m_scene_presenter->are_shells_visible() != are_shown) {
+        m_scene_presenter->toggle_shells_visibility();
+        m_command_binding_manager.update_ui_items();
+        request_render();
+    }
+
+    return true;
 }
 
 } // namespace Slic3r::App::Preview

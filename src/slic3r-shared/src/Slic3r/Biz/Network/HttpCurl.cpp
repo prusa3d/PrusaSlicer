@@ -1,6 +1,6 @@
 #include "Slic3r/Biz/Network/HttpCurl.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Assert.hpp"
 #include "Slic3r/Exception.hpp"
 #include "Slic3r/Log.hpp"
@@ -23,7 +23,6 @@ namespace Slic3r::Biz::Network {
 
 struct CurlGlobalInit
 {
-    static std::unique_ptr<CurlGlobalInit> instance;
     std::string message;
 
     CurlGlobalInit()
@@ -94,8 +93,6 @@ struct CurlGlobalInit
         ::curl_global_cleanup();
     }
 };
-
-std::unique_ptr<CurlGlobalInit> CurlGlobalInit::instance;
 
 constexpr int DEFAULT_TIMEOUT_CONNECT = 10;
 constexpr int DEFAULT_TIMEOUT_MAX     = 0;
@@ -368,6 +365,7 @@ void HttpCurl::perform_sync(const HttpRetryOpt& retry_opts)
     );
 
     ::curl_easy_setopt(m_curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
+    ::curl_easy_setopt(m_curl.get(), CURLOPT_UNRESTRICTED_AUTH, 0L);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_WRITEFUNCTION, writecb);
     ::curl_easy_setopt(m_curl.get(), CURLOPT_WRITEDATA, static_cast<void*>(this));
@@ -996,10 +994,8 @@ bool HttpCurl::ca_file_supported()
 
 std::string HttpCurl::tls_global_init()
 {
-    if (!CurlGlobalInit::instance)
-        CurlGlobalInit::instance = std::make_unique<CurlGlobalInit>();
-
-    return CurlGlobalInit::instance->message;
+    static const CurlGlobalInit instance;
+    return instance.message;
 }
 
 std::string HttpCurl::tls_system_cert_store()

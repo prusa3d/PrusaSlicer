@@ -1,8 +1,8 @@
-#version 100
+#version 300 es
 
 uniform mat4 projection_view_model_matrix;
 
-attribute vec3 v_position;
+in vec3 v_position;
 
 void main()
 {

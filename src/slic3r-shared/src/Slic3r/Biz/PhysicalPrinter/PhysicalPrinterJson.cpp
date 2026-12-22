@@ -2,7 +2,6 @@
 
 #include "Slic3r/Biz/Config/HwConfigJson.hpp"
 #include "Slic3r/Domain/ConfigPhysical.hpp"
-#include "Slic3r/Assert.hpp"
 
 #include <nlohmann/json.hpp>
 #include <variant>
@@ -112,10 +111,6 @@ bool get_bool(const nlohmann::ordered_json& j, const char* key, bool def)
 
 nlohmann::ordered_json printer_to_json(const PhysicalPrinterConfig& printer)
 {
-    if (is_connect_printer(printer)) {
-        PANIC("Cannot save connect printer");
-    }
-
     nlohmann::ordered_json j;
     j["physical_printer_user_given_name"] = printer.name;
     j["physical_printer_host"]            = printer.host;
@@ -135,6 +130,9 @@ nlohmann::ordered_json printer_to_json(const PhysicalPrinterConfig& printer)
     if (file_system_export) {
         j["type"]                              = "FileSystemExport";
         j["physical_printer_prefer_removable"] = file_system_export->prefer_removable;
+    }
+    if (is_connect_printer(printer)) {
+        j["type"] = "ConnectUpload";
     }
     j["physical_printer_uuid"] = printer.uuid;
     // Kept for compatibility with the legacy schema (unused).
@@ -178,6 +176,8 @@ tl::expected<PhysicalPrinterConfig, std::string> printer_from_json(
         file_system_export.prefer_removable =
             get_bool(json, "physical_printer_prefer_removable", false);
         printer.payload = std::move(file_system_export);
+    } else if (type == "ConnectUpload") {
+        printer.payload = ConnectUpload{};
     }
 
     printer.host      = get_str(json, "physical_printer_host");

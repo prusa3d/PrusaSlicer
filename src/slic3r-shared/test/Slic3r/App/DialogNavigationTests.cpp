@@ -5,7 +5,7 @@
 #include <Slic3r/App/Yoga/Dialog.hpp>
 #include <Slic3r/App/Yoga/RootItem.hpp>
 
-#include "Yoga/ImGuiFixture.hpp"
+#include <Slic3r/App/Yoga/TestUtils/ImGuiFixture.hpp>
 
 using namespace Slic3r;
 using namespace Slic3r::App;

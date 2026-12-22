@@ -1,11 +1,15 @@
 ﻿#include "Slic3r/Biz/PresetUpdater/PresetUpdaterTestFixture.hpp"
 
 #include "Slic3r/Biz/PresetUpdater/PresetUpdaterProcessStatus.hpp"
+#include "Slic3r/Biz/PresetUpdater/PresetUpdaterStaging.hpp"
+#include "Slic3r/Biz/PresetUpdater/PresetUpdaterUtils.hpp"
 #include "Slic3r/Biz/Algorithms/ZipArchive.hpp"
+#include "Slic3r/Exception.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <ctime>
+#include <functional>
 #include <mutex>
 #include <stdexcept>
 #include <vector>
@@ -971,11 +975,10 @@ TEST_CASE("PresetUpdater leaves no staged download behind when an install is can
     listener.reset();
     const PresetUpdater::JobId canceled =
         fx.interactor().perform_reconfigurations(reconfigurations, true);
-    std::this_thread::sleep_for(100ms);
+    REQUIRE(fx.pump([&manifest_seen]() { return manifest_seen.load(); }));
     fx.interactor().on_notification_cancel();
 
     REQUIRE(fx.wait_for_job(listener, canceled));
-    CHECK(manifest_seen.load());
     CHECK(listener.state_of(canceled) == PresetUpdater::JobState::Canceled);
     CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / k_vendor_name / "vendor.yaml"));
     CHECK(fs::is_empty(Slic3r::updater_staging_dir()));
@@ -1199,4 +1202,541 @@ TEST_CASE("PresetUpdater keeps acknowledged vendors across a source list sync", 
     REQUIRE(listener.reconfigurations().has_value());
     REQUIRE(listener.reconfigurations()->new_vendors().size() == 1);
     CHECK(listener.reconfigurations()->new_vendors().front().acknowledged);
+}
+
+namespace {
+
+using ZipEntries = std::vector<std::pair<std::string, std::string>>;
+
+fs::path make_sentinel_dir(const Fixture& fx)
+{
+    const fs::path sentinel = fx.temp_dir_path / "sentinel";
+    fs::create_directories(sentinel);
+    boost::nowide::ofstream file(sentinel / "keep.txt", std::ios::out | std::ios::binary);
+    file << "must survive";
+    return sentinel;
+}
+
+fs::path write_local_repo_zip(
+    const Fixture& fx,
+    const std::string& zip_name,
+    const nlohmann::json& manifest,
+    const ZipEntries& extra_entries = {}
+)
+{
+    const fs::path indices_zip = fx.temp_dir_path / (zip_name + ".vendor_indices.zip");
+    {
+        Algorithms::ZipArchive indices = Algorithms::ZipArchive::open(
+            indices_zip.string(), Algorithms::ZipArchive::Mode::Write
+        );
+        REQUIRE(indices.is_open());
+        const fs::path index_file =
+            fx.resources_profile_path / "resource100" / k_repo_name / (k_vendor_name + ".idx");
+        REQUIRE(indices.add_entry_file(k_vendor_name + ".idx", index_file.string()));
+        REQUIRE(indices.close());
+    }
+
+    const fs::path zip_path         = fx.temp_dir_path / zip_name;
+    const std::string manifest_text = manifest.dump();
+    Algorithms::ZipArchive archive  = Algorithms::ZipArchive::open(
+        zip_path.string(), Algorithms::ZipArchive::Mode::Write
+    );
+    REQUIRE(archive.is_open());
+    REQUIRE(archive.add_entry("manifest.json", manifest_text.data(), manifest_text.size()));
+    REQUIRE(archive.add_entry_file("vendor_indices.zip", indices_zip.string()));
+    for (const auto& [name, content] : extra_entries) {
+        REQUIRE(archive.add_entry(name, content.data(), content.size()));
+    }
+    REQUIRE(archive.close());
+    return zip_path;
+}
+
+nlohmann::json local_repo_manifest(const std::string& id)
+{
+    return nlohmann::json{
+        {"name", "Hostile Repo"},
+        {"id", id},
+        {"url", k_server_addr + "hostile_repo/"},
+        {"index_url", k_server_addr + "hostile_repo/vendor_indices.zip"}
+    };
+}
+
+void rewrite_stored_sources(
+    const fs::path& manifest_path, const std::function<void(nlohmann::json&)>& change
+)
+{
+    nlohmann::json manifest = nlohmann::json::parse(read_file(manifest_path));
+    for (nlohmann::json& entry : manifest) {
+        change(entry);
+    }
+    boost::nowide::ofstream file(manifest_path, std::ios::out | std::ios::binary | std::ios::trunc);
+    file << manifest.dump();
+}
+
+void replace_in_file(const fs::path& path, const std::string& from, const std::string& to)
+{
+    std::string content = read_file(path);
+    const size_t at     = content.find(from);
+    REQUIRE(at != std::string::npos);
+    content.replace(at, from.size(), to);
+    boost::nowide::ofstream file(path, std::ios::out | std::ios::binary | std::ios::trunc);
+    file << content;
+}
+
+bool local_repositories_dir_is_empty(const Fixture& fx)
+{
+    const fs::path dir = fx.data_dir / "local_repositories";
+    return !fs::exists(dir) || fs::is_empty(dir);
+}
+
+bool has_warning_with_reason(
+    const CaptureListener& listener, PresetUpdater::PresetUpdaterReason reason
+)
+{
+    return std::any_of(
+        listener.warnings().begin(),
+        listener.warnings().end(),
+        [reason](const PresetUpdater::PresetUpdaterWarning& warning)
+        { return warning.reason == reason; }
+    );
+}
+
+} // namespace
+
+TEST_CASE("PresetUpdater keeps storage paths out of a local repository manifest", "[preset_updater]")
+{
+    Fixture fx;
+    CaptureListener listener(fx.interactor());
+
+    const fs::path sentinel        = make_sentinel_dir(fx);
+    nlohmann::json manifest        = local_repo_manifest("hostile_repo");
+    manifest["uuid"]               = "chosen-by-the-archive";
+    manifest["unzipped_data_path"] = sentinel.string();
+    manifest["zip_path"]           = "";
+
+    SECTION("the source lands in its own directory and stays a local one")
+    {
+        const fs::path zip = write_local_repo_zip(fx, "hostile.zip", manifest);
+
+        fx.interactor().add_local_repository(zip);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+
+        const auto is_hostile = [](const PresetUpdater::SharedPresetUpdaterRepositoryInfo& repo)
+        { return repo.descriptor.id == "hostile_repo"; };
+        auto added = std::find_if(listener.repos().begin(), listener.repos().end(), is_hostile);
+        REQUIRE(added != listener.repos().end());
+
+        const std::string uuid = added->descriptor.uuid;
+        CHECK(uuid != "chosen-by-the-archive");
+        CHECK(added->descriptor.zip_path == zip);
+        CHECK(added->descriptor.unzipped_data_path == fx.data_dir / "local_repositories" / uuid);
+        CHECK(fs::exists(fx.data_dir / "local_repositories" / uuid / "manifest.json"));
+        CHECK(fs::exists(sentinel / "keep.txt"));
+
+        listener.reset();
+        fx.interactor().list_repositories(false);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        added = std::find_if(listener.repos().begin(), listener.repos().end(), is_hostile);
+        REQUIRE(added != listener.repos().end());
+        CHECK(added->descriptor.uuid == uuid);
+        CHECK(added->descriptor.zip_path == zip);
+        CHECK(added->descriptor.unzipped_data_path == fx.data_dir / "local_repositories" / uuid);
+
+        listener.reset();
+        fx.interactor().remove_local_repository(uuid);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        CHECK_FALSE(fs::exists(fx.data_dir / "local_repositories" / uuid));
+        CHECK(fs::exists(sentinel / "keep.txt"));
+    }
+
+    SECTION("a refused source removes nothing but its own directory")
+    {
+        manifest["id"] = "";
+
+        fx.interactor().add_local_repository(write_local_repo_zip(fx, "hostile.zip", manifest));
+        REQUIRE(fx.wait(listener));
+        CHECK(listener.got_error());
+        CHECK(local_repositories_dir_is_empty(fx));
+        CHECK(fs::exists(sentinel / "keep.txt"));
+    }
+}
+
+TEST_CASE("PresetUpdater refuses a local repository whose id is not a plain name", "[preset_updater]")
+{
+    Fixture fx;
+    CaptureListener listener(fx.interactor());
+
+    const std::vector<std::string> unsafe_ids{"../..", "..", ".", "a/b", "a\\b", "C:", "trailing."};
+    for (size_t i = 0; i < unsafe_ids.size(); ++i) {
+        const std::string& id = unsafe_ids[i];
+        CAPTURE(id);
+        listener.reset();
+        fx.interactor().add_local_repository(
+            write_local_repo_zip(
+                fx, "unsafe_id_" + std::to_string(i) + ".zip", local_repo_manifest(id)
+            )
+        );
+        REQUIRE(fx.wait(listener));
+        CHECK(listener.got_error());
+        CHECK(local_repositories_dir_is_empty(fx));
+    }
+
+    listener.reset();
+    fx.interactor().list_repositories(false);
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    CHECK(listener.repos().size() == 1);
+}
+
+TEST_CASE("PresetUpdater keeps an online source online whatever the server list claims", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_server("100");
+
+    const fs::path sentinel = make_sentinel_dir(fx);
+    std::atomic<bool> list_changed{false};
+    fx.set_mutator([sentinel, &list_changed](const std::string& url, std::string& body, unsigned&) {
+        if (!url.ends_with("/repos")) {
+            return;
+        }
+        nlohmann::json sources = nlohmann::json::parse(body);
+        for (nlohmann::json& source : sources) {
+            source["unzipped_data_path"] = sentinel.string();
+            source["zip_path"]           = (sentinel / "claimed.zip").string();
+        }
+        body         = sources.dump();
+        list_changed = true;
+    });
+
+    CaptureListener listener(fx.interactor());
+
+    fx.interactor().list_repositories(true, true);
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    REQUIRE(list_changed.load());
+    REQUIRE(listener.repos().size() == 1);
+    CHECK(listener.repos().front().descriptor.unzipped_data_path.empty());
+    CHECK(listener.repos().front().descriptor.zip_path.empty());
+    const std::string uuid = listener.repos().front().descriptor.uuid;
+
+    listener.reset();
+    fx.interactor().remove_local_repository(uuid);
+    REQUIRE(fx.wait(listener));
+    CHECK(listener.got_error());
+    CHECK(fs::exists(sentinel / "keep.txt"));
+
+    listener.reset();
+    fx.interactor().list_repositories(false);
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    REQUIRE(listener.repos().size() == 1);
+    CHECK(listener.repos().front().descriptor.unzipped_data_path.empty());
+}
+
+TEST_CASE("PresetUpdater finds a stored local source by its uuid alone", "[preset_updater]")
+{
+    Fixture fx;
+    CaptureListener listener(fx.interactor());
+
+    const fs::path sentinel       = make_sentinel_dir(fx);
+    const fs::path stored_sources = fx.shared_runtime_path / "RepositoryManifest.json";
+
+    fx.interactor().add_local_repository(fx.resources_profile_path / "local_repo.zip");
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+
+    const auto is_local = [](const PresetUpdater::SharedPresetUpdaterRepositoryInfo& repo)
+    { return !repo.descriptor.unzipped_data_path.empty(); };
+    auto local = std::find_if(listener.repos().begin(), listener.repos().end(), is_local);
+    REQUIRE(local != listener.repos().end());
+    const std::string uuid = local->descriptor.uuid;
+
+    SECTION("a stored directory path is not followed")
+    {
+        rewrite_stored_sources(stored_sources, [&](nlohmann::json& entry) {
+            if (entry.value("uuid", "") == uuid) {
+                entry["unzipped_data_path"] = sentinel.string();
+            }
+        });
+
+        listener.reset();
+        fx.interactor().list_repositories(false);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        local = std::find_if(listener.repos().begin(), listener.repos().end(), is_local);
+        REQUIRE(local != listener.repos().end());
+        CHECK(local->descriptor.unzipped_data_path == fx.data_dir / "local_repositories" / uuid);
+
+        listener.reset();
+        fx.interactor().remove_local_repository(uuid);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        CHECK_FALSE(fs::exists(fx.data_dir / "local_repositories" / uuid));
+        CHECK(fs::exists(sentinel / "keep.txt"));
+    }
+
+    SECTION("a stored uuid that is not a plain name drops the source")
+    {
+        rewrite_stored_sources(stored_sources, [&](nlohmann::json& entry) {
+            if (entry.value("uuid", "") == uuid) {
+                entry["uuid"]               = "../sentinel";
+                entry["unzipped_data_path"] = sentinel.string();
+            }
+        });
+
+        listener.reset();
+        fx.interactor().list_repositories(false);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        CHECK(std::none_of(listener.repos().begin(), listener.repos().end(), is_local));
+        CHECK(fs::exists(sentinel / "keep.txt"));
+    }
+
+    SECTION("an unreadable archive path drops that source and keeps the others")
+    {
+        rewrite_stored_sources(stored_sources, [&](nlohmann::json& entry) {
+            if (entry.value("uuid", "") == uuid) {
+                entry["zip_path"] = 5;
+            }
+        });
+
+        listener.reset();
+        fx.interactor().list_repositories(false);
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        CHECK(std::none_of(listener.repos().begin(), listener.repos().end(), is_local));
+        CHECK(
+            std::any_of(
+                listener.repos().begin(),
+                listener.repos().end(),
+                [](const PresetUpdater::SharedPresetUpdaterRepositoryInfo& repo)
+                { return repo.descriptor.id == k_repo_name; }
+            )
+        );
+        CHECK(fs::exists(stored_sources));
+    }
+}
+
+TEST_CASE("PresetUpdater skips an installed vendor whose data names another vendor", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_installed("100");
+    fx.put_server("101");
+    replace_in_file(
+        fx.installed_path / k_repo_name / k_vendor_name / "vendor.yaml",
+        "id: " + k_vendor_name,
+        "id: ../../.."
+    );
+
+    CaptureListener listener(fx.interactor());
+
+    SECTION("a check with sources offers nothing for it")
+    {
+        fx.interactor().sync_indices_and_reconfiguration_check(
+            true, PresetUpdater::VerboseStyle::NoProgress
+        );
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        REQUIRE(listener.reconfigurations().has_value());
+        CHECK(listener.reconfigurations()->empty());
+        CHECK(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::DataInconsistent));
+    }
+
+    SECTION("a forced check offers nothing for it")
+    {
+        fx.interactor().check_forced_reconfigurations();
+        REQUIRE(fx.wait(listener));
+        REQUIRE_FALSE(listener.got_error());
+        REQUIRE(listener.reconfigurations().has_value());
+        CHECK(listener.reconfigurations()->empty());
+        CHECK(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::DataInconsistent));
+    }
+}
+
+TEST_CASE("PresetUpdater skips an index that is not named after a vendor", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_installed("100");
+    fs::copy_file(
+        fx.installed_path / k_repo_name / (k_vendor_name + ".idx"),
+        fx.installed_path / k_repo_name / "...idx"
+    );
+
+    CaptureListener listener(fx.interactor());
+
+    fx.interactor().check_forced_reconfigurations();
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    REQUIRE(listener.reconfigurations().has_value());
+    CHECK(listener.reconfigurations()->empty());
+    CHECK_FALSE(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::DataUnreadable));
+}
+
+TEST_CASE("PresetUpdater refuses a version manifest naming a file outside the vendor", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_server("100");
+    fx.set_mutator([](const std::string& url, std::string& body, unsigned&) {
+        if (!url.ends_with("manifest.json")) {
+            return;
+        }
+        nlohmann::json files = nlohmann::json::parse(body);
+        files.push_back(nlohmann::json{{"filename", "../escaped.yaml"}, {"filehash", "00"}});
+        body = files.dump();
+    });
+
+    CaptureListener listener(fx.interactor());
+
+    fx.interactor().sync_indices_and_reconfiguration_check(
+        true, PresetUpdater::VerboseStyle::NoProgress
+    );
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    REQUIRE(listener.reconfigurations().has_value());
+    REQUIRE(listener.reconfigurations()->new_vendors().size() == 1);
+
+    const auto reconfigurations = *listener.reconfigurations();
+
+    listener.reset();
+    fx.interactor().perform_reconfigurations(
+        reconfigurations, true, PresetUpdater::ReconfigurationType::All, true
+    );
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+
+    CHECK(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::DataCorrupted));
+    CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / k_vendor_name / "vendor.yaml"));
+    CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / "escaped.yaml"));
+    CHECK(fs::is_empty(Slic3r::updater_staging_dir()));
+}
+
+TEST_CASE("PresetUpdater refuses a version that cannot name a directory", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_server("100");
+
+    CaptureListener listener(fx.interactor());
+
+    fx.interactor().sync_indices_and_reconfiguration_check(
+        true, PresetUpdater::VerboseStyle::NoProgress
+    );
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+    REQUIRE(listener.reconfigurations().has_value());
+    REQUIRE(listener.reconfigurations()->new_vendors().size() == 1);
+
+    const Slic3r::Semver trailing_dot_version("1.0.0+b.");
+    REQUIRE(trailing_dot_version.to_string() == "1.0.0+b.");
+
+    const PresetUpdater::PresetUpdaterReconfigurationList unusable_version(
+        {},
+        {},
+        {},
+        {},
+        {PresetUpdater::VendorReconfiguration{
+            PresetUpdater::VendorReconfigurationState::NewVendor,
+            k_vendor_name,
+            k_repo_name,
+            Slic3r::Semver{},
+            trailing_dot_version,
+            std::string{}
+        }}
+    );
+
+    listener.reset();
+    fx.interactor().perform_reconfigurations(
+        unusable_version, true, PresetUpdater::ReconfigurationType::All, true
+    );
+    REQUIRE(fx.wait(listener));
+    REQUIRE_FALSE(listener.got_error());
+
+    CHECK(has_warning_with_reason(listener, PresetUpdater::PresetUpdaterReason::IndexUnreadable));
+    CHECK_FALSE(fs::exists(fx.installed_path / k_repo_name / k_vendor_name));
+    CHECK(fs::is_empty(Slic3r::updater_staging_dir()));
+}
+
+TEST_CASE("PresetUpdater builds no path from a name that is not a plain one", "[preset_updater]")
+{
+    Fixture fx;
+
+    const std::vector<std::string> unsafe_names{
+        "", ".", "..", "../..", "a/b", "a\b", "C:", "trailing.", "with space", ".hidden"
+    };
+    for (const std::string& unsafe : unsafe_names) {
+        CAPTURE(unsafe);
+        CHECK_THROWS_AS(PresetUpdater::local_repository_dir(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(PresetUpdater::update_sync_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(
+            PresetUpdater::update_sync_index_path(unsafe, k_vendor_name), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            PresetUpdater::update_sync_index_path(k_repo_name, unsafe), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(PresetUpdater::resources_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(PresetUpdater::local_repo_path(unsafe), Slic3r::InvalidArgument);
+        CHECK_THROWS_AS(
+            PresetUpdater::local_vendor_path(unsafe, k_vendor_name), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            PresetUpdater::local_vendor_path(k_repo_name, unsafe), Slic3r::InvalidArgument
+        );
+
+        const PresetUpdater::StagingArea staging;
+        CHECK_THROWS_AS(
+            staging.vendor_path(unsafe, k_vendor_name, "1.0.0"), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            staging.vendor_path(k_repo_name, unsafe, "1.0.0"), Slic3r::InvalidArgument
+        );
+        CHECK_THROWS_AS(
+            staging.vendor_path(k_repo_name, k_vendor_name, unsafe), Slic3r::InvalidArgument
+        );
+    }
+
+    CHECK_NOTHROW(PresetUpdater::local_vendor_path(k_repo_name, k_vendor_name, ".idx"));
+    const PresetUpdater::StagingArea staging;
+    CHECK_NOTHROW(staging.vendor_path(k_repo_name, k_vendor_name, "1.0.0-beta.1+build.7"));
+}
+
+TEST_CASE("PresetUpdater fails the job when a removal names something outside its source", "[preset_updater]")
+{
+    Fixture fx;
+    fx.put_server("100");
+
+    const fs::path other_repo_dir = fx.installed_path / "other_repo";
+    fs::create_directories(fx.installed_path / k_repo_name);
+    fs::create_directories(other_repo_dir);
+
+    CaptureListener listener(fx.interactor());
+
+    const PresetUpdater::PresetUpdaterReconfigurationList escaping_removal(
+        {},
+        {},
+        {},
+        {},
+        {},
+        {PresetUpdater::VendorReconfiguration{
+            PresetUpdater::VendorReconfigurationState::RemoveVendor,
+            "..",
+            k_repo_name,
+            Slic3r::Semver{},
+            Slic3r::Semver{},
+            std::string{}
+        }}
+    );
+
+    fx.interactor().perform_reconfigurations(
+        escaping_removal, true, PresetUpdater::ReconfigurationType::All, true
+    );
+    REQUIRE(fx.wait(listener));
+
+    CHECK(listener.got_error());
+    CHECK_FALSE(listener.performed());
+    CHECK(listener.error_body().find("cannot be used as a directory or file name")
+          != std::string::npos);
+    CHECK(fs::is_directory(fx.installed_path / k_repo_name));
+    CHECK(fs::is_directory(other_repo_dir));
 }

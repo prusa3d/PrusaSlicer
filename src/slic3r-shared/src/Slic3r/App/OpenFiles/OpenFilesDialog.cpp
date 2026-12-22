@@ -1,7 +1,6 @@
 #include "Slic3r/App/OpenFiles/OpenFilesDialog.hpp"
 
 #include "Slic3r/App/Navigator.hpp"
-#include "Slic3r/App/Theme.hpp"
 #include "Slic3r/App/Yoga/ButtonGroup.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Rectangle.hpp"
@@ -9,7 +8,7 @@
 #include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/ToggleButton.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/filesystem/path.hpp>
@@ -42,7 +41,7 @@ enum class SectionType
 
 using Changed = std::function<void()>;
 
-ImColor dim_text_color(const Theme* theme)
+ImColor dim_text_color(const Platform::AbstractTheme* theme)
 {
     return theme->color_imgui(Platform::Color::Text, Platform::ColorGroup::Disabled);
 }

@@ -9,6 +9,8 @@
 #include "Slic3r/App/InvalidDataDialog.hpp"
 #include "Slic3r/App/EffectiveValuesDialog.hpp"
 #include "Slic3r/App/RenderModuleBase.hpp"
+#include "Slic3r/App/Scene/IViewControl.hpp"
+#include "Slic3r/App/Preview/IGCodeViewControl.hpp"
 #include "Slic3r/App/Preview/PreviewScenePresenter.hpp"
 #include "Slic3r/App/Scene/GizmoManager.hpp"
 #include "Slic3r/App/Preview/PreviewRenderLayout.hpp"
@@ -69,7 +71,10 @@ class PreviewRenderModule final :
     public Biz::ISLAResultCacheChangedListener,
     public Biz::ISLAObjectCacheChangedListener,
     public Biz::IStatusCacheChangedListener,
-    public Biz::Scene::ISceneBedInstanceChangedListener
+    public Biz::Scene::ISceneChangedListener,
+    public Biz::Scene::ISceneBedInstanceChangedListener,
+    public Scene::IViewControl,
+    public IGCodeViewControl
 {
 public:
     PreviewRenderModule(
@@ -134,6 +139,47 @@ public:
     /**@}*/
 
     /**
+     * @name Implementation of Biz::Scene::ISceneChangedListener public interface
+     * @{
+     */
+    void on_instance_added(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& instances
+    ) override;
+    void on_instance_removed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& instances
+    ) override;
+    void on_instance_transformed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& elements,
+        Biz::Scene::TransformState state,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_added(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_removed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_transformed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& elements,
+        Biz::Scene::TransformState state,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    void on_volume_type_changed(
+        Domain::SelectionId project_id,
+        const Domain::ElementRefs& volumes,
+        const Biz::BedTrackingChanges& bed_tracking_changes
+    ) override;
+    /**@}*/
+
+    /**
      * @name Partial implementation of Biz::Scene::ISceneBedInstanceChangedListener public interface
      * @{
      */
@@ -150,6 +196,28 @@ public:
     MsgBoxHandler* msg_box_handler() override;
 
     Yoga::RootItem& root_item() override;
+
+    /**
+     * @name Implementation of Scene::IViewControl public interface
+     * @{
+     */
+    std::optional<Scene::ViewCamera> view_camera() override;
+    tl::expected<Domain::Image, std::string> render_view_image(int longer_edge) override;
+    /**@}*/
+
+    /**
+     * @name Implementation of IGCodeViewControl public interface
+     * @{
+     */
+    GCodeViewState gcode_view_state() const override;
+    bool show_gcode_layers(std::size_t first_layer, std::size_t last_layer) override;
+    bool show_gcode_move_steps(std::size_t first_step, std::size_t last_step) override;
+    std::optional<std::size_t> find_gcode_move_step(std::uint32_t gcode_line) const override;
+    bool set_gcode_view_type(libvgcode::ViewType view_type) override;
+    bool set_gcode_option_shown(Biz::libpgcode::OptionType option, bool is_shown) override;
+    bool set_gcode_role_shown(Domain::GCodeExtrusionRole role, bool is_shown) override;
+    bool set_shells_shown(bool are_shown) override;
+    /**@}*/
 
 protected:
     /**
@@ -202,6 +270,7 @@ private:
     Yoga::Passthrough<PreferencesDialog> m_preferences_dialog;
     Yoga::Passthrough<CrashedProjectsDialog> m_crashed_projects_dialog;
     Yoga::Passthrough<PresetUpdaterDialog> m_preset_updater_dialog;
+    Yoga::Passthrough<AboutDialog> m_about_dialog;
     // temporary variable to allow to switch yoga layout on/off
 
     ToolBarButton* m_button_travels           = nullptr;
@@ -257,9 +326,20 @@ private:
     void on_slider_gcode_on_thumb_move();
 
     void update_shells();
+    /**
+     * @brief Rebuilds the shells now if the preview is shown, otherwise on its activation.
+     */
+    void update_shells_if_shown();
     void update_bed_instances();
     void update_viewer();
     void update_scene_aabb();
+
+    GCodeViewStatus gcode_view_status() const;
+    bool is_gcode_option_available(Biz::libpgcode::OptionType option) const;
+    /**
+     * @brief Shows or hides an option in the viewer and moves the tool marker with it.
+     */
+    void toggle_gcode_option(Biz::libpgcode::OptionType option);
 };
 
 } // namespace Slic3r::App::Preview

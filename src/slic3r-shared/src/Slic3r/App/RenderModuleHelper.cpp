@@ -9,7 +9,7 @@
 #if ENABLED_SHORTCUTS_LIST
 #include "Slic3r/App/Platform/CommandRegistry.hpp"
 #include <imgui/imgui.h>
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #endif // ENABLED_DEBUG_OUTLINE
 
 namespace Slic3r::App {

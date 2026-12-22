@@ -177,13 +177,11 @@ struct ConfigItemDef
 
         Object_Extruders = 400,
 
-        Volume_WipeOptions = 500,
+        AppConfig_General  = 500,
+        AppConfig_Services = 501,
+        AppConfig_Mouse3D  = 502,
 
-        AppConfig_General  = 600,
-        AppConfig_Services = 601,
-        AppConfig_Mouse3D  = 602,
-
-        PhysicalPrinter_General = 700,
+        PhysicalPrinter_General = 600,
     };
 
     enum class OptionGroup : uint16_t
@@ -227,7 +225,6 @@ struct ConfigItemDef
         Print_Speed_Travels              = 602,
         Print_Speed_SupportAndBridges    = 603,
         Print_Speed_DynamicOverhangSpeed = 604,
-        Print_Speed_VolumetricSpeed      = 605,
         Print_Speed_PressureEqualizer    = 606,
 
         Print_MotionDynamics_VerticalLift              = 700,
@@ -248,6 +245,7 @@ struct ConfigItemDef
         Print_MultiMaterial_WipeTower           = 902,
         Print_MultiMaterial_BondingInterlocking = 903,
         Print_MultiMaterial_ToolChanges         = 904,
+        Print_MultiMaterial_WipeOptions         = 905,
 
         Print_PrecisionSlicing_SlicingStrategy           = 1000,
         Print_PrecisionSlicing_DimensionalAccuracy       = 1001,
@@ -337,6 +335,7 @@ struct ConfigItemDef
 
         AppConfig_Services_General       = 15100,
         AppConfig_Services_ServicesSetup = 15101,
+        AppConfig_Services_McpServer     = 15102,
 
         AppConfig_Mouse3D_Speed    = 15200,
         AppConfig_Mouse3D_Deadzone = 15201,
@@ -366,6 +365,9 @@ struct ConfigItemDef
     std::optional<double> max; // If not set, the <min, max> is set to <INT_MIN, INT_MAX>
 
     bool require_tool_parity = false; // Requires number of elements to be same as number of tools
+    bool gui_only            = false; ///< Shown in the settings only, no ConfigBox contains it.
+
+    bool is_revertable = true; ///< When false, the item is never dirty and cannot be reverted.
 
     // The backend expects a single option, but it can be specified multiple times on the frontend.
     // Hence a compatibility rule needs to be specified to obtain a single value from multiple.
@@ -408,6 +410,7 @@ struct ConfigItemDef
         extruder_selection,
         language_selection,
         unit_or_percentage,
+        labels, ///< Read-only captions of the columns of vector items, std::vector<std::string> value.
     };
     GUIType gui_type = GUIType::undefined;
 };

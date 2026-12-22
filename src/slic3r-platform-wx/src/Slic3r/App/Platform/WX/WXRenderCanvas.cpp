@@ -25,11 +25,20 @@
 #include <Slic3r/App/Theme.hpp>
 #include <Slic3r/App/AppServices.hpp>
 #include <Slic3r/App/AppConfig.hpp>
+#include <Slic3r/App/AppConfigInteractor.hpp>
 
 #include <Slic3r/Log.hpp>
 
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyOpenGL.hpp>
+
+#if defined(__WXGTK3__) && !defined(wxHAS_EGL)
+#error "wxWidgets was built without EGL; the 3D canvas would fail under Wayland. Install the EGL development package and rebuild the deps."
+#endif
+
+#ifdef __APPLE__
+#include "MacScrollUtils.hpp"
+#endif // __APPLE__
 
 namespace Slic3r::App::Platform::WX {
 
@@ -381,11 +390,9 @@ WXRenderCanvas::WXRenderCanvas(wxWindow* parent, int id) :
 
 #if defined(__APPLE__)
     // GL 3.2 Core + GLSL 150
-    // m_glsl_version = "#version 150";
     attrs.MajorVersion(3).MinorVersion(2);
 #else
     // GL 3.1 + GLSL 140
-    // m_glsl_version = "#version 140";
     attrs.MajorVersion(3).MinorVersion(1);
 #endif
     attrs.EndList();
@@ -448,7 +455,7 @@ WXRenderCanvas::~WXRenderCanvas()
 
 void WXRenderCanvas::init()
 {
-    const auto err = glewInit();
+    const auto err = glewContextInit();
     if (err != GLEW_NO_ERROR) {
         throw PlatformError(std::string("GLEW init failed with code ") + std::to_string(err));
     }
@@ -812,7 +819,12 @@ void WXRenderCanvas::on_keyboard(wxKeyEvent& evt)
         //}
 
         if (key != 0) {
+#ifdef _WIN32
+            // A character outside the BMP comes as two events, one per UTF-16 surrogate.
+            io.AddInputCharacterUTF16(static_cast<ImWchar16>(key));
+#else
             io.AddInputCharacter(key);
+#endif
         }
     } else if (type == wxEVT_KEY_DOWN || type == wxEVT_KEY_UP) {
         // Key up/down event
@@ -1012,8 +1024,22 @@ void WXRenderCanvas::on_mouse(wxMouseEvent& evt)
         break;
     }
 
-    MouseEvent
-        platform_event{platform_event_type, button, mouse_x, mouse_y, wheel_x, wheel_y, modifiers(evt)};
+    float wheel_scale = 1.0f;
+#ifdef __APPLE__
+    if (mac_current_scroll_event_is_precise()) {
+        wheel_scale = 0.1f;
+    }
+#endif // __APPLE__
+
+    MouseEvent platform_event{
+        platform_event_type,
+        button,
+        mouse_x,
+        mouse_y,
+        wheel_x * wheel_scale,
+        wheel_y * wheel_scale,
+        modifiers(evt)
+    };
     enqueue_mouse(platform_event);
 
     ImGuiIO& io = ImGui::GetIO();
@@ -1033,6 +1059,15 @@ void WXRenderCanvas::on_mouse(wxMouseEvent& evt)
         // two ImGui::NewFrame() calls, and NewFrame() only zeroes MouseWheel(H) once
         // per frame, so overwriting drops earlier events in the same frame window.
         float wheel_ticks = static_cast<float>(evt.GetWheelRotation()) / wheel_delta;
+#ifdef __APPLE__
+        // wxOSX reports pixel-precise deltas (trackpad, Magic Mouse) as a rotation in pixels,
+        // so its wheel delta does not describe a wheel tick for such events. Convert the pixels
+        // to ImGui wheel ticks with the ratio used by ImGui's own macOS backend
+        // (imgui_impl_osx.mm scales precise scrolling deltas by 0.01).
+        static constexpr float IMGUI_PIXELS_PER_WHEEL_TICK = 100.0f;
+        if (mac_current_scroll_event_is_precise())
+            wheel_ticks = static_cast<float>(evt.GetWheelRotation()) / IMGUI_PIXELS_PER_WHEEL_TICK;
+#endif // __APPLE__
         if (evt.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL) {
             io.MouseWheelH += wheel_ticks;
         } else {
@@ -1125,7 +1160,7 @@ bool WXRenderCanvas::begin_frame_platform()
     // SPDLOG_DEBUG("Setting screen resolution {} {} @ scale {} (phys {} {})", w, h, scale_factor,
     // display_w, display_h);
 
-    const float font_size_pt = AppServices::instance().app_config().get<int>("font_size");
+    const float font_size_pt = AppServices::instance().app_config_interactor().get<int>("font_size");
     const float font_size_px = font_size_pt * 1.3333f;
 
     ImGuiStyle& style   = ImGui::GetStyle();
@@ -1185,7 +1220,7 @@ void WXRenderCanvas::end_frame_platform()
 
         ZoneScopedN("swap_buffers");
         if (!wxGLCanvas::SwapBuffers()) {
-            SPDLOG_ERROR("Swapping buffers failed!");
+            SPDLOG_DEBUG("Swapping buffers failed!");
         }
         m_frame_fence[m_current_frame_idx] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         //assert_no_gl_error();

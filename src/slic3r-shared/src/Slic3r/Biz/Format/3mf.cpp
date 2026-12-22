@@ -23,8 +23,7 @@
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/Algorithms/ImageUtils.hpp"
 #include "Slic3r/Biz/Format/ProjectFileConstants.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/MiniZErrorTranslation.hpp"
 #include "Slic3r/Domain/Image.hpp"
 #include "Slic3r/Utils.hpp" // ScopeGuard
@@ -91,7 +90,7 @@ void store_content_type(ZipArchive& archive, const ContentTypes& ct)
     std::string out = stream.str();
 
     if (!archive.add_entry(CONTENT_TYPES_FILE, out.data(), out.length()))
-        throw boost::filesystem::filesystem_error("Unable to add content types to archive.", {});
+        throw Store3mfException(_u8L("Unable to write the file"), archive);
 }
 
 ///////////////////////////////////////////////
@@ -696,6 +695,25 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
 
     PrusaFilesResult prusa_files_result = load_prusa_files(archive, model_map, collected_issues);
 
+    // Volumes of a PrusaSlicer project keep the source stored in the project.
+    // Volumes of a 3MF that is not a PrusaSlicer project get this 3MF as their source,
+    // so they can be reloaded from it.
+    const bool is_prusaslicer_project = !prusa_files_result.config_containers_data.empty();
+    if (!is_prusaslicer_project) {
+        for (ModelObject* const& model_object : model.objects) {
+            const size_t object_idx = &model_object - &model.objects.front();
+
+            for (ModelVolume* const& model_volume : model_object->volumes) {
+                const size_t volume_idx = &model_volume - &model_object->volumes.front();
+
+                ModelVolume::Source& volume_source = model_volume->source;
+                volume_source.input_file           = filepath_3mf;
+                volume_source.object_idx           = static_cast<int>(object_idx);
+                volume_source.volume_idx           = static_cast<int>(volume_idx);
+            }
+        }
+    }
+
     std::vector<bool>& used_files = prusa_files_result.used_file_indices;
     assert(used_files.size() == archive.get_num_files());
     assert(used_files.size() == loaded_model.used_files.size());
@@ -782,7 +800,7 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     // check input
     assert(!filepath.empty());
     if (filepath.empty())
-        throw boost::filesystem::filesystem_error("Empty filepath", {});
+        throw Store3mfException(_u8L("Unable to open the file for writing"));
 
     // All export should use "C" locales for number formatting.
     CNumericLocalesSetter locales_setter;
@@ -790,7 +808,7 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     // open zip archive
     ZipArchive archive = ZipArchive::open(filepath, ZipArchive::Mode::Write);
     if (!archive.is_open())
-        throw boost::filesystem::filesystem_error("Unable to open Zip writer to the file.", {});
+        throw Store3mfException(_u8L("Unable to open the file for writing"), archive);
 
     // First of all should be in archive stored relations,
     // when you read it you need to know where is root model
@@ -833,9 +851,19 @@ void store_3mf(const std::string& filepath, const Domain::Project& project, cons
     );
 
     if (!archive.close()) {
-        throw boost::filesystem::filesystem_error("Unable to close zip writer.", {});
+        throw Store3mfException(_u8L("Unable to finish writing the file"), archive);
     }
 }
+
+Store3mfException::Store3mfException(const std::string& message) : std::runtime_error(message) {}
+
+Store3mfException::Store3mfException(const std::string& message, const ZipArchive& archive) :
+    std::runtime_error(
+        archive.os_error()                       ? message + ": " + archive.os_error().message() :
+        archive.last_error() != MZ_ZIP_NO_ERROR ? message + ": " + Biz::translate_miniz_error(archive.last_error()) :
+                                                  message
+    )
+{}
 
 static Domain::Image resize_and_crop(
     const std::vector<unsigned char>& data,

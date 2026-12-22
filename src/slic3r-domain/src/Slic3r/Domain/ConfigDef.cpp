@@ -75,13 +75,11 @@ std::string ConfigItemDef::translate_category(Category category, const PrinterTe
     case ConfigItemDef::Category::Printer_MultipleExtruders:
         return L("Multiple extruders");
     case ConfigItemDef::Category::Printer_SingleExtruderMMSetup:
-        return L("Single extruder MM setup");
+        return L("Single-extruder MM setup");
     case ConfigItemDef::Category::Printer_Notes:
         return L("Printer notes");
     case ConfigItemDef::Category::Object_Extruders:
         return L("Extruders");
-    case ConfigItemDef::Category::Volume_WipeOptions:
-        return L("Wipe options");
     case ConfigItemDef::Category::AppConfig_General:
         return L("General");
     case ConfigItemDef::Category::AppConfig_Services:
@@ -162,8 +160,6 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Support and bridges");
     case ConfigItemDef::OptionGroup::Print_Speed_DynamicOverhangSpeed:
         return L("Dynamic overhang speed");
-    case ConfigItemDef::OptionGroup::Print_Speed_VolumetricSpeed:
-        return L("Volumetric speed");
     case ConfigItemDef::OptionGroup::Print_Speed_PressureEqualizer:
         return L("Pressure equalizer");
     case ConfigItemDef::OptionGroup::Print_MotionDynamics_VerticalLift:
@@ -198,6 +194,8 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Bonding & interlocking");
     case ConfigItemDef::OptionGroup::Print_MultiMaterial_ToolChanges:
         return L("Tool changes");
+    case ConfigItemDef::OptionGroup::Print_MultiMaterial_WipeOptions:
+        return L("Wipe options");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_SlicingStrategy:
         return L("Slicing strategy");
     case ConfigItemDef::OptionGroup::Print_PrecisionSlicing_DimensionalAccuracy:
@@ -249,7 +247,7 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
     case ConfigItemDef::OptionGroup::Filament_Cooling_DynamicFanSpeed:
         return L("Dynamic fan speed");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_MultitoolRamming:
-        return L("Multitool ramming");
+        return L("Multi-tool ramming");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_TipShapingCooling:
         return L("Tip shaping & cooling");
     case ConfigItemDef::OptionGroup::Filament_MultiMaterial_MovementTiming:
@@ -306,7 +304,7 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("Position");
     case ConfigItemDef::OptionGroup::
         Printer_SingleExtruderMMSetup_SingleExtruderMultimaterialParameters:
-        return L("Single extruder multimaterial parameters");
+        return L("Single-extruder multi-material parameters");
     case ConfigItemDef::OptionGroup::Printer_CustomGCode:
         return L("Custom G-code");
     case ConfigItemDef::OptionGroup::Printer_Notes_Notes:
@@ -319,6 +317,8 @@ std::string ConfigItemDef::translate_option_group(OptionGroup option_group)
         return L("General");
     case ConfigItemDef::OptionGroup::AppConfig_Services_ServicesSetup:
         return L("Services setup");
+    case ConfigItemDef::OptionGroup::AppConfig_Services_McpServer:
+        return L("MCP server");
     case ConfigItemDef::OptionGroup::AppConfig_Mouse3D_Speed:
         return L("Speed");
     case ConfigItemDef::OptionGroup::AppConfig_Mouse3D_Deadzone:
@@ -506,7 +506,9 @@ void ConfigDefinitions::check_valid() const
             PANIC("All config items must have a category (failed for item: " + def.name + ").");
         }
         if (def.category != ConfigItemDef::Category::Hidden) {
-            if (def.label.empty() || def.gui_type == ConfigItemDef::GUIType::undefined) {
+            if ((def.label.empty() && !def.gui_only)
+                || def.gui_type == ConfigItemDef::GUIType::undefined)
+            {
                 PANIC(
                     "All non-hidden config items must have label and gui_type. (failed for item: "
                     + def.name

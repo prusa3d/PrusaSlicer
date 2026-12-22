@@ -3,7 +3,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/IListObserver.hpp"
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 
 #include <Slic3r/Biz/Platform/ListenerScope.hpp>
 
@@ -38,6 +38,11 @@ public:
         Biz::Preset::PresetItemType type
     ) override;
 
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
     void on_virtual_extruders_changed(
         Domain::SelectionId project_id,
         Domain::SelectionId config_container_id
@@ -68,7 +73,7 @@ private:
 
     Biz::ListenerScope<
         Biz::IVirtualExtrudersChangedListener,
-        Biz::VirtualExtruderInteractor,
+        Biz::ExtruderInteractor,
         ConfigItemExtruderSelection>
         m_virtual_extruders_changed_scope;
 };

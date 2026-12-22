@@ -184,7 +184,7 @@ private:
      * @brief A freshly paired credential whose account is not loaded yet: the dialog waits for it.
      */
     bool m_awaiting_first_login{false};
-    bool m_account_unavailable_reported{false};
+    std::optional<PairingFailure> m_reported_first_login_failure;
     bool m_expiration_warned{false};
     bool m_verification_in_flight{false};
     std::chrono::steady_clock::time_point m_last_requested_verification{};

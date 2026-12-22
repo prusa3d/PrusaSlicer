@@ -6,7 +6,7 @@
 
 #include "Slic3r/App/Yoga/ComboBoxListViewSelection.hpp"
 #include "Slic3r/App/PrinterNozzleRow.hpp"
-#include "Slic3r/App/ThemeTypes.hpp"
+#include "Slic3r/App/Yoga/ThemeTypes.hpp"
 #include "Slic3r/App/Yoga/Dialog.hpp"
 #include "Slic3r/App/Yoga/ListView.hpp"
 
@@ -58,7 +58,8 @@ private:
     void test_edits();
     void commit_edits();
     Biz::PhysicalPrinter::PhysicalPrinterConfig edited_config(bool update_hw_config = false) const;
-    bool validate_hw_config_and_update_ui();
+    void validate_hw_config();
+    void update_reported_nozzles();
     void update_field_visibility();
     void update_test_button_state();
     void update_save_button_state();
@@ -89,14 +90,19 @@ private:
     Biz::UnsharedPointer<Biz::Preset::SheetConfigItemObservableList> m_sheet_observable_list;
     Biz::UnsharedPointer<Biz::Preset::ToolConfigItemCompoundObservableList> m_tool_observable_list;
 
+    /// The printer as given, a Connect printer with the nozzles it reports.
+    Biz::PhysicalPrinter::PhysicalPrinterConfig m_printer;
     Biz::PhysicalPrinter::PhysicalPrinterConfig m_config;
     Callbacks m_callbacks;
 
     Yoga::InputTextField* m_name{nullptr};
 
+    Yoga::Text* m_sheet_label{nullptr};
     Yoga::ComboBoxListViewSelection<Domain::Preset::HwSheetConfigDef>* m_combo_sheets;
+    Yoga::Text* m_nozzles_label{nullptr};
     NozzleListView* m_nozzle_list_view{nullptr};
     WarningPanel* m_warning;
+    bool m_hw_config_usable{false};
 
     Yoga::InputTextField* m_host{nullptr};
     Yoga::ComboBox* m_host_type{nullptr};

@@ -18,7 +18,7 @@ PrintToolFavoritesItem::PrintToolFavoritesItem(Biz::ProjectInteractor& project_i
     set_flex_shrink(0);
 
     m_favorites_categorizer->set_filter_fn(
-        [](const Biz::PrintToolItem& item) -> bool { return item.is_favorite; }
+        [](const Biz::PrintToolItem& item, size_t) -> bool { return item.is_favorite; }
     );
     m_favorites_categorizer->set_group_by_fn(
         [](const Biz::PrintToolItem& item,

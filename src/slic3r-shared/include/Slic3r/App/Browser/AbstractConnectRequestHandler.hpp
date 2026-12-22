@@ -91,6 +91,7 @@ protected:
     virtual std::vector<BrowserLogicCommand> on_connect_action_request_config(const std::string& message_data);
     virtual std::vector<BrowserLogicCommand> on_connect_action_request_open_in_browser(const std::string& message_data);
     virtual std::vector<BrowserLogicCommand> on_connect_action_open_connect_in_browser(const std::string& message_data);
+    virtual std::vector<BrowserLogicCommand> on_connect_action_request_file_download(const std::string& message_data);
     virtual std::vector<BrowserLogicCommand> on_connect_action_select_printer(const std::string& message_data) = 0;
     virtual std::vector<BrowserLogicCommand> on_connect_action_print(const std::string& message_data) = 0;
     virtual std::vector<BrowserLogicCommand> on_connect_action_webapp_ready(const std::string& message_data) = 0;

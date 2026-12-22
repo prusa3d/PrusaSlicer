@@ -8,9 +8,9 @@
 
 namespace Slic3r::Biz::PhysicalPrinter {
 
-// Serialization of a persisted physical printer. Only host-upload printers
-// (PrinterUpload payload) are ever stored on disk; the synthetic filesystem /
-// connect entries are recreated at runtime.
+// Serialization of a persisted physical printer. A Connect printer is stored
+// only for what Connect does not report (the sheet in its hw config); the rest
+// of it is recreated at runtime.
 //
 // The on-disk key names match the legacy ConfigBox schema
 // (physical_printer_*), so files written by the previous implementation load

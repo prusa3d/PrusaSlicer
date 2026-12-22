@@ -18,6 +18,7 @@ struct PaletteEntry
 {
     Domain::ColorRGBA color;
     unsigned int state = 0;
+    bool enabled       = true;
 };
 
 using PaintingPalette = std::vector<PaletteEntry>;

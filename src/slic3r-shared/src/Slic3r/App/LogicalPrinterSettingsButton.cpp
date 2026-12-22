@@ -1,12 +1,13 @@
 #include "Slic3r/App/LogicalPrinterSettingsButton.hpp"
 
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 using namespace Slic3r::App::Yoga;
 
@@ -37,7 +38,7 @@ LogicalPrinterSettingsButton::LogicalPrinterSettingsButton(
     m_favorite_button->set_visible(true);
     m_favorite_button->callbacks().action = [this]()
     {
-        AppServices::instance().app_config().app_settings_advanced().toggle_printer_favorite_preset(
+        AppServices::instance().app_config_interactor().app_settings_advanced().toggle_printer_favorite_preset(
             m_state->id,
             m_state->hw_printer_config_id
         );
@@ -101,7 +102,7 @@ void LogicalPrinterSettingsButton::update_favorite_state()
 bool LogicalPrinterSettingsButton::is_favorited() const
 {
     return AppServices::instance()
-        .app_config()
+        .app_config_interactor()
         .app_settings_advanced()
         .contains_printer_favorite_preset(m_state->id, m_state->hw_printer_config_id);
 }

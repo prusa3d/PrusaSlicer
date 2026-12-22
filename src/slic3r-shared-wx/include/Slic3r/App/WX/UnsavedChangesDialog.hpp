@@ -22,6 +22,7 @@ public:
     using PresetDiffOperation = Biz::Preset::PresetDiffOperation;
     using PresetsSwitchStates = Biz::Preset::IPresetDialogManager::PresetsSwitchStates;
     using PresetSwitchKindId  = Biz::Preset::PresetSwitchKindId;
+    using Mode                = Biz::Preset::UnsavedChangesDialogMode;
 
     UnsavedChangesDialog(
         const std::string& dialog_name,
@@ -31,7 +32,8 @@ public:
         const Biz::Preset::PresetSelectionNames& preset_names,
         const Biz::Preset::PresetSelectionNames& preset_names_new,
         const Biz::Preset::PresetInteractor& preset_interactor,
-        bool new_printer_has_multiple_extruders = false
+        bool new_printer_has_multiple_extruders,
+        Mode mode
     );
     ~UnsavedChangesDialog() = default;
 
@@ -45,6 +47,8 @@ private:
     void add_buttons(wxBoxSizer* sizer);
     void compare();
     void show_current_diffs();
+    /** @brief Returns kind of the presets which diffs are currently shown. */
+    PresetSwitchKindId current_kind_id() const;
     void update_transfer_button(PresetSwitchKindId kind_id);
     void update_tree(PresetSwitchKindId kind_id, const std::vector<std::string>& diff_keys);
     void append_diff_keys(
@@ -59,6 +63,20 @@ private:
     void show_info_line(PresetDiffOperation operation, std::string preset_name = "");
 
     void process_button_click(PresetDiffOperation operation);
+    /**
+     * @brief Moves @p options overridable in tools of the new printer into
+     * m_print_overrides_for_tools, with values from @p print_items.
+     * @return Options remaining to be transferred into the print.
+     */
+    std::vector<std::string> collect_print_overrides_for_tools(
+        const std::vector<std::string>& options,
+        const Domain::ConfigItems& print_items
+    );
+    /**
+     * @brief Adds m_print_overrides_for_tools as transferred overrides of each tool
+     * of the new printer.
+     */
+    void apply_print_overrides_to_tools();
 
 private:
     wxStaticText* m_top_info_line{nullptr};
@@ -85,9 +103,17 @@ private:
     PresetsSwitchStates m_exit_states;
     const Biz::Preset::PresetInteractor& m_preset_interactor;
     // Indicates a count of preset checkes in queue before close the dialog
-    int m_exit_queue{0};
+    size_t m_exit_queue{0};
     bool m_is_enabled_transfer{false};
     bool m_new_printer_has_multiple_extruders{false};
+    Mode m_mode{Mode::Full};
+    /**
+     * @brief Switching from a printer without tools into a printer with tools, so transferred
+     * print values overridable in tools go to tools.
+     */
+    bool m_transfer_print_overrides_to_tools{false};
+    /** @brief Transferred print values to be set as overrides of each tool of the new printer. */
+    std::map<std::string, std::optional<Domain::ConfigValue>> m_print_overrides_for_tools;
 
     std::vector<std::string> m_reserved_material_preset_names;
     std::vector<std::string> m_reserved_tool_preset_names;

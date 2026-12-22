@@ -1,7 +1,6 @@
 #include "Slic3r/App/Preview/PreviewCameraGizmo.hpp"
 
 #include <catch2/catch_test_macros.hpp>
-#include <range/v3/range/conversion.hpp>
 #include "Slic3r/Biz/Preset/ProjectPresetView.hpp"
 
 using namespace Slic3r::Biz::Preset;
@@ -23,19 +22,19 @@ struct IsStdPairWithSecondBool<std::pair<T,bool>> : std::true_type {};
 template<typename R>
 std::vector<std::string> range_to_ids(R&& range)
 {
-    return ranges::to_vector(
-        range
-        | ranges::views::transform(
-            []<typename T>(const T& item) -> const std::string&
-            {
-                if constexpr (IsStdPairWithSecondBool<T>::value) {
-                    return item.first.get().id;
-                } else {
-                    return item.id;
-                }
-            }
-        )
-    );
+    const auto id = []<typename T>(const T& item) -> const std::string&
+    {
+        if constexpr (IsStdPairWithSecondBool<T>::value) {
+            return item.first.get().id;
+        } else {
+            return item.id;
+        }
+    };
+    std::vector<std::string> ids;
+    for (const auto& item : range) {
+        ids.push_back(id(item));
+    }
+    return ids;
 }
 
 }
@@ -94,7 +93,7 @@ TEST_CASE("PrinterPresetProjectView", "[preset]")
             RuntimePresets runtime;
             add_hw_config(preset_in_bundle ? bundle.printer_configs : runtime.printer_configs, "id1");
             PrinterPresetProjectView view{bundle, runtime, "id1"};
-            REQUIRE(ranges::empty(view.items()) == true);
+            REQUIRE(std::ranges::empty(view.items()) == true);
         }
     }
 
@@ -141,7 +140,7 @@ TEST_CASE("PrintPresetProjectView", "[preset]")
 
 
         PrintPresetProjectView view{bundle, runtime, "id1", "printer1"};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
@@ -192,7 +191,7 @@ TEST_CASE("ToolPrintPresetProjectView", "[preset]")
         add_hw_config(bundle.printer_configs, "id1");
 
         ToolPrintPresetProjectView view{bundle, runtime, "id1", "printer1", "print1", 0};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
@@ -249,7 +248,7 @@ TEST_CASE("MaterialPresetProjectView", "[preset]")
         add_hw_config(bundle.printer_configs, "id1");
 
         MaterialPresetProjectView view{bundle, runtime, "id1", "printer1", "print1", 0};
-        REQUIRE(ranges::empty(view.items()) == true);
+        REQUIRE(std::ranges::empty(view.items()) == true);
     }
 
     SECTION("Single item view")
@@ -295,5 +294,72 @@ TEST_CASE("MaterialPresetProjectView", "[preset]")
 
         MaterialPresetProjectView view{bundle, runtime, "id1", "printer1", "print1", 0};
         REQUIRE(range_to_ids(view.items()) == std::vector<std::string>{"material1", "material2"});
+    }
+}
+
+TEST_CASE("PrintCoverageProjectView", "[preset]")
+{
+    using Domain::Preset::EvaluatedPrintPreset;
+    using Domain::Preset::EvaluatedToolPrintPreset;
+
+    Domain::Preset::Bundle bundle;
+    RuntimePresets runtime;
+    Domain::Preset::HwPrinterConfig& hw_config = add_hw_config(bundle.printer_configs, "id1");
+    hw_config.tool_count                       = 2;
+    hw_config.tools                            = {{}, {}};
+
+    const auto print = [](const std::string& id, bool first_tool, bool second_tool)
+    {
+        EvaluatedPrintPreset result{{.id = id}, {{}, {}}, {}};
+        if (first_tool) {
+            result.tools[0].emplace_back(EvaluatedToolPrintPreset::Preset{.id = id + "-tool1"});
+        }
+        if (second_tool) {
+            result.tools[1].emplace_back(EvaluatedToolPrintPreset::Preset{.id = id + "-tool2"});
+        }
+        return result;
+    };
+    auto& prints =
+        bundle.evaluated_presets["id1"]
+            .emplace_back(
+                Domain::Preset::
+                    EvaluatedPrinterPreset{.hw_config = hw_config, .preset = {.id = "printer1"}}
+            )
+            .prints;
+    prints = {print("first", true, false), print("second", false, true)};
+    const PrintCoverageProjectView view{bundle.evaluated_presets, runtime, hw_config, "printer1"};
+
+    SECTION("A print preset covers the slots whose tool has a tool print preset")
+    {
+        CHECK(view.covers("first", {true, false}));
+        CHECK(view.covers("first", {}));
+        CHECK_FALSE(view.covers("first", {true, true}));
+        CHECK_FALSE(view.covers("second", {}));
+        CHECK(range_to_ids(view.items({false, true})) == std::vector<std::string>{"second"});
+    }
+
+    SECTION("Slots without a common print preset are not combinable")
+    {
+        CHECK_FALSE(view.has_common_print({true, true}));
+        CHECK(view.combinable({true, true}, {}) == std::vector<bool>{true, false});
+        CHECK(view.combinable({true, true}, "second") == std::vector<bool>{false, true});
+        CHECK(view.combinable({true, true}, "unknown") == std::vector<bool>{true, false});
+    }
+
+    SECTION("Slots with a common print preset stay enabled")
+    {
+        prints.push_back(print("both", true, true));
+
+        CHECK(view.has_common_print({true, true}));
+        CHECK(range_to_ids(view.items({true, true})) == std::vector<std::string>{"both"});
+        CHECK(view.combinable({true, true}, {}) == std::vector<bool>{true, true});
+        CHECK(view.combinable({true, true}, "first") == std::vector<bool>{true, false});
+    }
+
+    SECTION("A slot with a print preset is picked when no enabled one has any")
+    {
+        prints = {print("second", false, true)};
+
+        CHECK(view.combinable({true, false}, {}) == std::vector<bool>{false, true});
     }
 }

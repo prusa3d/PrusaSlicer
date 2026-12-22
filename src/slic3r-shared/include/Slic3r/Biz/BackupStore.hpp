@@ -32,6 +32,7 @@ public:
     virtual ~BackupStore();
 
     void start_crash_detection();
+    void scan_for_crashes();
 
     bool is_project_unsaved(Domain::SelectionId project_id) const;
     bool is_any_project_unsaved() const;
@@ -51,7 +52,6 @@ public:
 private:
     void clear_backups();
     void write_backups();
-    void scan_for_crashes();
 
     static boost::filesystem::path backup_directory();
 

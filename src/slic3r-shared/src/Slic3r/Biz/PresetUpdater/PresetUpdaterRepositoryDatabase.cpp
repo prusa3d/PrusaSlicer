@@ -5,6 +5,7 @@
 #include "Slic3r/Biz/Network/IHttp.hpp"
 #include "Slic3r/Biz/Network/ServiceConfig.hpp"
 #include "Slic3r/Biz/Utils/CopyFile.hpp"
+#include "Slic3r/Biz/Utils/PathComponent.hpp"
 #include "Slic3r/Directories.hpp"
 
 #include "Slic3r/Exception.hpp"
@@ -26,9 +27,35 @@ namespace {
 
 std::set<std::string> read_acknowledged_vendors(const nlohmann::json& repo_json)
 {
-    const std::vector<std::string> listed =
-        repo_json.value("acknowledged_vendors", std::vector<std::string>{});
-    return std::set<std::string>(listed.begin(), listed.end());
+    std::set<std::string> acknowledged;
+    const auto listed = repo_json.find("acknowledged_vendors");
+    if (listed == repo_json.end() || !listed->is_array()) {
+        return acknowledged;
+    }
+    for (const nlohmann::json& vendor : *listed) {
+        if (vendor.is_string()) {
+            acknowledged.insert(vendor.get<std::string>());
+        }
+    }
+    return acknowledged;
+}
+
+std::string read_stored_string(const nlohmann::json& repo_json, const char* key)
+{
+    const auto it = repo_json.find(key);
+    return it != repo_json.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
+bool read_stored_selected(const nlohmann::json& repo_json)
+{
+    const auto it = repo_json.find("selected");
+    return it != repo_json.end() && it->is_boolean() ? it->get<bool>() : true;
+}
+
+bool has_unusable_zip_path(const nlohmann::json& repo_json)
+{
+    const auto it = repo_json.find("zip_path");
+    return it != repo_json.end() && !it->is_null() && !it->is_string();
 }
 
 } // namespace
@@ -46,21 +73,25 @@ void PresetUpdaterRepositoryDatabase::add_local_repository(
 )
 {
     PresetUpdaterRepositoryDescriptor header_data;
-    const std::string uuid         = get_next_uuid();
-    header_data.zip_path           = zip_path;
-    header_data.unzipped_data_path = fs::path(data_dir()) / "local_repositories" / uuid;
+    const std::string uuid        = get_next_uuid();
+    const fs::path extraction_dir = local_repository_dir(uuid);
     boost::system::error_code ec;
 
     std::string err_msg;
-    if (!LocalPresetUpdaterRepository::extract_local_archive_repository(header_data, err_msg)) {
+    if (!LocalPresetUpdaterRepository::extract_local_archive_repository(
+            zip_path, extraction_dir, header_data, err_msg
+        ))
+    {
         process_status->set_error(err_msg, PresetUpdaterReason::ArchiveInvalid);
         return;
     }
-    if (!LocalPresetUpdaterRepository::data_structure_check(header_data.unzipped_data_path, err_msg)) {
-        fs::remove_all(header_data.unzipped_data_path, ec);
+    if (!LocalPresetUpdaterRepository::data_structure_check(extraction_dir, err_msg)) {
+        fs::remove_all(extraction_dir, ec);
         process_status->set_error(err_msg, PresetUpdaterReason::ArchiveInvalid);
         return;
     }
+    header_data.zip_path           = zip_path;
+    header_data.unzipped_data_path = extraction_dir;
     for (auto& repo : m_all_repositories) {
         if (repo.get()->descriptor().id == header_data.id) {
             repo.get()->set_selected(false);
@@ -91,7 +122,7 @@ void PresetUpdaterRepositoryDatabase::remove_local_repository(
         , PresetUpdaterReason::SourceNotFound);
         return;
     }
-    if (archives_it->get()->descriptor().unzipped_data_path.empty()) {
+    if (archives_it->get()->is_online()) {
         process_status->set_error(
             fmt::format(
                 "Failed to remove repository. The repository with UUID \"{}\" is an online one.",
@@ -101,13 +132,14 @@ void PresetUpdaterRepositoryDatabase::remove_local_repository(
         return;
     }
 
+    const fs::path repository_dir = local_repository_dir(archives_it->get()->uuid());
     boost::system::error_code ec;
-    fs::remove_all(archives_it->get()->descriptor().unzipped_data_path, ec);
+    fs::remove_all(repository_dir, ec);
     if (ec) {
         process_status->set_warning(
             fmt::format(
                 "Failed to remove directory {}: {}.",
-                archives_it->get()->descriptor().unzipped_data_path.string(),
+                repository_dir.string(),
                 ec.what()
             )
         , PresetUpdaterReason::LocalStorageFailed);
@@ -134,9 +166,7 @@ void PresetUpdaterRepositoryDatabase::select_online_repository_with_id(const std
         if ((*it)->is_selected()) {
             return;
         }
-        if ((*it)->descriptor().unzipped_data_path.empty()
-            && online_it == m_all_repositories.end())
-        {
+        if ((*it)->is_online() && online_it == m_all_repositories.end()) {
             online_it = it;
         }
     }
@@ -198,7 +228,13 @@ void PresetUpdaterRepositoryDatabase::load_app_manifest_json(PresetUpdaterProces
 
         for (const auto& repo_json : j) {
             // if "zip_path in repo_json is not empty, it's a local repo, else it's an online repo
-            if (repo_json.contains("zip_path") && !repo_json["zip_path"].is_null() && !repo_json["zip_path"].get<std::string>().empty()) {
+            if (has_unusable_zip_path(repo_json)) {
+                process_status->set_warning(
+                    "A stored source has an unreadable archive path. Skipping."
+                , PresetUpdaterReason::ManifestUnusable);
+                continue;
+            }
+            if (!read_stored_string(repo_json, "zip_path").empty()) {
                 PresetUpdaterRepositoryDescriptor descriptor;
                 std::string warning_msg;
                 if (!AbstractPresetUpdaterRepository::extract_repository_header(
@@ -209,6 +245,16 @@ void PresetUpdaterRepositoryDatabase::load_app_manifest_json(PresetUpdaterProces
                 {
                     process_status->set_warning(warning_msg, PresetUpdaterReason::ManifestUnusable);
                     continue;
+                }
+                descriptor.zip_path = read_stored_string(repo_json, "zip_path");
+                descriptor.uuid     = read_stored_string(repo_json, "uuid");
+                if (descriptor.uuid.empty()) {
+                    descriptor.uuid = fs::path(read_stored_string(repo_json, "unzipped_data_path"))
+                                          .filename()
+                                          .string();
+                }
+                if (Utils::is_safe_path_component(descriptor.uuid)) {
+                    descriptor.unzipped_data_path = local_repository_dir(descriptor.uuid);
                 }
                 if (descriptor.unzipped_data_path.empty()
                     || !fs::exists(descriptor.unzipped_data_path, ec)
@@ -227,11 +273,8 @@ void PresetUpdaterRepositoryDatabase::load_app_manifest_json(PresetUpdaterProces
                     continue;
                 }
 
-                if (descriptor.uuid.empty()) {
-                    descriptor.uuid = descriptor.unzipped_data_path.filename().string();
-                }
                 std::string uuid = descriptor.uuid;
-                bool selected    = repo_json.value("selected", true);
+                bool selected    = read_stored_selected(repo_json);
                 m_all_repositories.emplace_back(
                     std::make_unique<LocalPresetUpdaterRepository>(
                         uuid,
@@ -255,11 +298,12 @@ void PresetUpdaterRepositoryDatabase::load_app_manifest_json(PresetUpdaterProces
                     process_status->set_warning(warning_msg, PresetUpdaterReason::ManifestUnusable);
                     continue;
                 }
+                descriptor.uuid = read_stored_string(repo_json, "uuid");
                 if (descriptor.uuid.empty()) {
                     descriptor.uuid = get_next_uuid();
                 }
                 std::string uuid = descriptor.uuid;
-                bool selected = repo_json.value("selected", true);
+                bool selected = read_stored_selected(repo_json);
                 m_all_repositories.emplace_back(
                     std::make_unique<OnlinePresetUpdaterRepository>(
                         uuid,
@@ -331,7 +375,7 @@ void PresetUpdaterRepositoryDatabase::save_app_manifest_json(PresetUpdaterProces
     nlohmann::json json = nlohmann::json::array();
     for (const auto& repo : m_all_repositories) {
         const PresetUpdaterRepositoryDescriptor& descriptor = repo.get()->descriptor();
-        if (!repo->descriptor().unzipped_data_path.empty()) {
+        if (!repo->is_online()) {
             nlohmann::json sub = {
                 {"uuid", descriptor.uuid},
                 {"name", descriptor.name},
@@ -390,7 +434,7 @@ void PresetUpdaterRepositoryDatabase::clear_online_repos()
     auto it = m_all_repositories.begin();
     while (it != m_all_repositories.end()) {
         // Do not clean repos with local path (local repo).
-        if ((*it)->descriptor().unzipped_data_path.empty()) {
+        if ((*it)->is_online()) {
             it = m_all_repositories.erase(it);
         } else {
             ++it;
@@ -428,7 +472,7 @@ void PresetUpdaterRepositoryDatabase::read_server_manifest(
     // Solution: Create id - uuid translate table for online repos.
     std::map<std::string, std::string> id_to_uuid;
     for (const auto& repo_ptr : m_all_repositories) {
-        if (repo_ptr->descriptor().zip_path.empty()) {
+        if (repo_ptr->is_online()) {
             id_to_uuid[repo_ptr->descriptor().id] = repo_ptr->uuid();
         }
     }
@@ -445,9 +489,7 @@ void PresetUpdaterRepositoryDatabase::read_server_manifest(
     // If some of these will be missing afer reading the json tree, it needs to be added back to main population.
     PrivateRepositoryVector secret_online_used_repos_cache;
     for (const auto& repo_ptr : m_all_repositories) {
-        if (repo_ptr->descriptor().visibility.empty()
-            || !repo_ptr->descriptor().unzipped_data_path.empty())
-        {
+        if (repo_ptr->descriptor().visibility.empty() || !repo_ptr->is_online()) {
             // public and local repo are skipped
             continue;
         }
@@ -616,7 +658,7 @@ void PresetUpdaterRepositoryDatabase::apply_selection(
         m_all_repositories,
         [&repos](const std::unique_ptr<AbstractPresetUpdaterRepository>& it)
         {
-            if (it->descriptor().unzipped_data_path.empty()) {
+            if (it->is_online()) {
                 return false;
             }
             
@@ -659,7 +701,7 @@ void PresetUpdaterRepositoryDatabase::acknowledge_vendors(
 void PresetUpdaterRepositoryDatabase::consolidate_offline_repo_unzipped_folders(PresetUpdaterProcessStatus* process_status) const
 {
     boost::system::error_code ec;
-    const fs::path local_repos_dir = fs::path(data_dir()) / "local_repositories";
+    const fs::path local_repos_dir = local_repositories_root();
 
     if (!fs::exists(local_repos_dir, ec) || ec) {
         return;
@@ -678,7 +720,7 @@ void PresetUpdaterRepositoryDatabase::consolidate_offline_repo_unzipped_folders(
                 m_all_repositories.begin(),
                 m_all_repositories.end(),
                 [&dir_name](const std::unique_ptr<AbstractPresetUpdaterRepository>& repo) {
-                    return !repo->descriptor().unzipped_data_path.empty() && repo->uuid() == dir_name;
+                    return !repo->is_online() && repo->uuid() == dir_name;
                 }
             );
 

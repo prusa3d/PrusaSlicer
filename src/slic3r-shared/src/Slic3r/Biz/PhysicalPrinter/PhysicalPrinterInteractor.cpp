@@ -10,7 +10,7 @@
 #include "Slic3r/Biz/PrintHost/PrintHostFactory.hpp"
 #include "Slic3r/Biz/PrintHost/PrintHostJobData.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Domain/Preset/HwConfig.hpp"
 #include "Slic3r/Domain/Workbench.hpp"
 
@@ -93,7 +93,9 @@ void PhysicalPrinterInteractor::read_storage()
     printers.reserve(m_storage.all_printers().size());
 
     for (const auto& [uuid, printer] : m_storage.all_printers()) {
-        printers.push_back(printer);
+        if (!is_connect_printer(printer)) {
+            printers.push_back(printer);
+        }
     }
 
     m_observable_list.reset(std::move(printers));
@@ -144,22 +146,25 @@ bool PhysicalPrinterInteractor::can_be_selected_at(size_t index) const
     return true;
 }
 
-bool PhysicalPrinterInteractor::apply_selection(const std::string& uuid, bool apply_hw_config)
+bool PhysicalPrinterInteractor::apply_selection(
+    const PhysicalPrinterConfig& physical_printer,
+    bool apply_hw_config,
+    const Preset::PreferredMaterialTypes& material_types
+)
 {
-    const PhysicalPrinterConfig physical_printer = printer_config_at(index_of(uuid));
-
     // Hw config can be missing for Connect printers with incomplete data
     if (apply_hw_config && physical_printer.hw_config.has_value()) {
-        const Preset::PreferredMaterialTypes material_types =
-            connect_material_types(physical_printer);
         if (physical_printer.is_runtime) {
+            // the printer config is applied only when the user picks the printer
             m_preset_interactor.select_printer_config(
                 physical_printer.hw_config->id,
-                material_types
+                material_types,
+                true
             );
         } else if (auto result = m_preset_interactor.select_external_printer_config(
                        physical_printer.hw_config.value(),
-                       material_types
+                       material_types,
+                       true
                    );
                    !result.has_value())
         {
@@ -176,7 +181,7 @@ bool PhysicalPrinterInteractor::apply_selection(const std::string& uuid, bool ap
         m_printer_preset_selector.warn_material_mismatches(material_types);
     }
 
-    m_selected_uuid = uuid;
+    m_selected_uuid = physical_printer.uuid;
     if (Domain::ConfigContainer* config_container = current_config_container()) {
         config_container->physical_printer_selection() = {
             physical_printer.uuid,
@@ -224,13 +229,15 @@ void PhysicalPrinterInteractor::clear_selection()
     );
 }
 
-bool PhysicalPrinterInteractor::can_apply_hw_config(const PhysicalPrinterConfig& printer)
+bool PhysicalPrinterInteractor::can_apply_hw_config(
+    const PhysicalPrinterConfig& printer,
+    const Preset::PreferredMaterialTypes& material_types
+)
 {
     // the same branches as in apply_selection()
     if (!printer.hw_config.has_value()) {
         return true;
     }
-    const Preset::PreferredMaterialTypes material_types = connect_material_types(printer);
     if (printer.is_runtime) {
         return Preset::PresetSelectionCheck::can_select_printer_config(
             m_preset_interactor,
@@ -247,15 +254,17 @@ bool PhysicalPrinterInteractor::can_apply_hw_config(const PhysicalPrinterConfig&
 
 bool PhysicalPrinterInteractor::select_uuid(const std::string& uuid)
 {
-    if (!can_apply_hw_config(printer_config_at(index_of(uuid)))) {
-        return false;
-    }
-    return select_uuid_internal(uuid);
+    const PhysicalPrinterConfig printer                 = printer_config_at(index_of(uuid));
+    const Preset::PreferredMaterialTypes material_types = connect_material_types(printer);
+    return can_apply_hw_config(printer, material_types) && pick_printer(printer, material_types);
 }
 
-bool PhysicalPrinterInteractor::select_uuid_internal(const std::string& uuid)
+bool PhysicalPrinterInteractor::pick_printer(
+    const PhysicalPrinterConfig& printer,
+    const Preset::PreferredMaterialTypes& material_types
+)
 {
-    if (!apply_selection(uuid, true)) {
+    if (!apply_selection(printer, true, material_types)) {
         return false;
     }
     m_explicit_selection = true;
@@ -282,12 +291,12 @@ void PhysicalPrinterInteractor::select_default()
         config_container->selected_preset().hw_config;
     const std::string uuid = config_container->physical_printer_selection().uuid;
     if (std::optional<size_t> index = find_index(uuid);
-        index && can_be_selected_at(*index) && is_printer_compatible(*index, hw_config))
+        index && can_be_selected_at(*index) && is_printer_compatible(*index, hw_config, true))
     {
-        apply_selection(uuid, false);
+        apply_selection(printer_config_at(*index), false);
     } else if (std::optional<size_t> index = find_compatible_index(m_current_project_id, hw_config))
     {
-        apply_selection(m_observable_list.at(*index).uuid, false);
+        apply_selection(printer_config_at(*index), false);
     } else {
         clear_selection();
     }
@@ -328,13 +337,36 @@ bool PhysicalPrinterInteractor::create_or_save_physical_printer(
     const PhysicalPrinterConfig& printer
 )
 {
+    const Preset::PreferredMaterialTypes material_types = printer.uuid == m_selected_uuid ?
+        Preset::PreferredMaterialTypes{} :
+        connect_material_types(printer);
     // checked before the printer is stored, so the stored printer and the selected
     // printer config are kept in sync on cancel
-    if (!can_apply_hw_config(printer)) {
+    if ((is_connect_printer(printer) && !find_index(printer.uuid))
+        || !can_apply_hw_config(printer, material_types))
+    {
         return false;
     }
-    select_uuid_internal(save_physical_printer(printer));
+    pick_printer(m_storage.all_printers().at(save_physical_printer(printer)), material_types);
     return true;
+}
+
+PhysicalPrinterConfig
+PhysicalPrinterInteractor::with_selected_nozzles(const PhysicalPrinterConfig& printer)
+{
+    PhysicalPrinterConfig result                    = printer;
+    const Domain::ConfigContainer* config_container = current_config_container();
+    if (is_connect_printer(printer)
+        && printer.uuid == m_selected_uuid
+        && printer.hw_config.has_value()
+        && config_container != nullptr)
+    {
+        const auto& tools = config_container->selected_preset().hw_config.tools;
+        if (tools.size() == printer.hw_config->tools.size()) {
+            result.hw_config->tools = tools;
+        }
+    }
+    return result;
 }
 
 std::string PhysicalPrinterInteractor::save_physical_printer(const PhysicalPrinterConfig& printer)
@@ -343,7 +375,7 @@ std::string PhysicalPrinterInteractor::save_physical_printer(const PhysicalPrint
 
     std::optional<size_t> index = find_index(processed_printer.uuid);
     if (index.has_value()) {
-        m_observable_list.set(processed_printer, index.value());
+        m_observable_list.set(printer_config_at(index.value()), index.value());
     } else {
         m_observable_list.append(processed_printer);
     }
@@ -477,7 +509,7 @@ void PhysicalPrinterInteractor::load_physical_printers_from_3mf(Domain::Selectio
 
         if (std::optional<size_t> index = find_index(selection.uuid); index
             && !m_observable_list.at(*index).is_runtime
-            && is_printer_compatible(*index, hw_config))
+            && is_printer_compatible(*index, hw_config, true))
         {
             continue;
         }
@@ -513,6 +545,12 @@ PhysicalPrinterConfig PhysicalPrinterInteractor::create_connect_printer_config(
     if (!config.hw_config.has_value()) {
         return config;
     }
+    if (const auto it = m_storage.all_printers().find(printer.uuid);
+        it != m_storage.all_printers().end()
+        && it->second.hw_config->model == config.hw_config->model)
+    {
+        config.hw_config->sheet.id = it->second.hw_config->sheet.id;
+    }
 
     // External hw config from Connect has no names and visual data, take them from the bundle.
     auto full_hw_config = m_preset_interactor.evaluate_external_printer_config(*config.hw_config);
@@ -528,6 +566,7 @@ PhysicalPrinterConfig PhysicalPrinterInteractor::create_connect_printer_config(
     hw_config.printer_id = full_hw_config->printer_id;
     hw_config.repo_id    = full_hw_config->repo_id;
     hw_config.vendor_id  = full_hw_config->vendor_id;
+    hw_config.features                         = full_hw_config->features;
     hw_config.visual     = full_hw_config->visual;
     hw_config.sheet      = full_hw_config->sheet;
     hw_config.tool_count = full_hw_config->tool_count;
@@ -539,6 +578,9 @@ PhysicalPrinterConfig PhysicalPrinterInteractor::create_connect_printer_config(
         hw_config.feeders[addr].id = feeder.id;
         hw_config.feeders[addr].slot_count = feeder.slot_count;
     }
+
+    std::get<ConnectUpload>(config.payload).loaded_materials =
+        loaded_materials_from_connect_json(printer.json, hw_config.material_slot_count());
 
     auto vendor_it = m_workbench.preset_bundle().vendor_bundles.find(full_hw_config->vendor_id);
     if (vendor_it != m_workbench.preset_bundle().vendor_bundles.end()) {
@@ -571,7 +613,7 @@ PhysicalPrinterInteractor::on_inserted(const ConnectPrinter::ConnectPrinter& pri
             config_container->selected_preset().hw_config
         ))
     {
-        apply_selection(printer.uuid, false);
+        apply_selection(cfg, false);
     }
 }
 
@@ -590,12 +632,15 @@ void PhysicalPrinterInteractor::on_updated(const IndexRange& index_range)
         PhysicalPrinterConfig config =
             create_connect_printer_config(m_connect_printer_service.at(i));
         const PhysicalPrinterConfig& current = m_observable_list.at(CONNECT_PRINTERS_OFFSET + i);
+        const ConnectUpload& upload          = std::get<ConnectUpload>(config.payload);
+        const ConnectUpload& current_upload  = std::get<ConnectUpload>(current.payload);
         if (config.name != current.name
-            || std::get<ConnectUpload>(config.payload).state
-                != std::get<ConnectUpload>(current.payload).state
+            || upload.state != current_upload.state
+            || upload.loaded_materials != current_upload.loaded_materials
             || config.hw_config.has_value() != current.hw_config.has_value()
             || (config.hw_config.has_value()
-                && config.hw_config->printer_id != current.hw_config->printer_id))
+                && (config.hw_config->printer_id != current.hw_config->printer_id
+                    || config.hw_config->tools != current.hw_config->tools)))
         {
             const bool is_selected = config.uuid == m_selected_uuid;
             m_observable_list.set(std::move(config), CONNECT_PRINTERS_OFFSET + i);
@@ -641,7 +686,8 @@ const PhysicalPrinterConfig* PhysicalPrinterInteractor::selected_physical_printe
 
 bool PhysicalPrinterInteractor::is_printer_compatible(
     size_t index,
-    const Domain::Preset::HwPrinterConfig& config
+    const Domain::Preset::HwPrinterConfig& config,
+    bool remembered
 ) const
 {
     const PhysicalPrinterConfig& printer = m_observable_list.at(index);
@@ -649,7 +695,11 @@ bool PhysicalPrinterInteractor::is_printer_compatible(
     if (is_connect_printer(printer) && !printer.hw_config.has_value()) {
         return true;
     }
-    return is_physical_printer_compatible(printer, config);
+    return is_physical_printer_compatible(
+        printer,
+        config,
+        !(remembered && is_connect_printer(printer))
+    );
 }
 
 void PhysicalPrinterInteractor::on_selected_config_container_changed(

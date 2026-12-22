@@ -16,6 +16,7 @@
 #include "Slic3r/App/PresetUpdater/PresetUpdaterDialog.hpp"
 #include "Slic3r/App/IAppConfigChangedListener.hpp"
 #include "Slic3r/App/CrashedProjectsDialog.hpp"
+#include "Slic3r/App/AboutDialog.hpp"
 #include "Slic3r/App/MsgBoxHandler.hpp"
 
 namespace Slic3r::App {
@@ -56,7 +57,8 @@ public:
         // Does not exist in preview.
         std::unique_ptr<SidebarObject> sidebar_object,
         std::unique_ptr<CrashedProjectsDialog> crashed_projects_dialog,
-        std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog
+        std::unique_ptr<PresetUpdaterDialog> preset_updater_dialog,
+        std::unique_ptr<AboutDialog> about_dialog
     );
     virtual ~AbstractRenderLayout();
     AbstractRenderLayout(const AbstractRenderLayout& other)            = delete;
@@ -154,6 +156,7 @@ protected:
     Yoga::Passthrough<PreferencesDialog> m_preferences_dialog;
     Yoga::Passthrough<CrashedProjectsDialog> m_crashed_projects_dialog;
     Yoga::Passthrough<PresetUpdaterDialog> m_preset_updater_dialog;
+    Yoga::Passthrough<AboutDialog> m_about_dialog;
 };
 
 } // namespace Slic3r::App

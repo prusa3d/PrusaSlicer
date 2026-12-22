@@ -1,25 +1,41 @@
 #include "Slic3r/Biz/Connect/ConnectMessageHandler.hpp"
 
+#include "Slic3r/Biz/Connect/ConnectFileDownloadRequest.hpp"
+#include "Slic3r/Biz/FileDownloader/FileDownloaderInteractor.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterInteractor.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/ConnectPrinter/ConnectPrinterService.hpp"
+#include "Slic3r/Biz/UserAccount/UserAccountInteractor.hpp"
 
 #include "Slic3r/Log.hpp"
 #include "nlohmann/json.hpp"
 #include "jthread/JThread.hpp"
 
+#include <chrono>
+#include <optional>
+#include <utility>
+
 namespace Slic3r::Biz::Connect {
+
+namespace {
+constexpr std::chrono::seconds FILE_DOWNLOAD_TOKEN_WAIT{10};
+} // namespace
 
 ConnectMessageHandler::ConnectMessageHandler(
         Platform::IMainThreadDispatcher& dispatcher,
         Preset::PresetInteractor& preset_interactor,
         ConnectPrinter::ConnectPrinterService& connect_printer_service,
-    PhysicalPrinter::PhysicalPrinterInteractor& physical_printer_interactor
+    PhysicalPrinter::PhysicalPrinterInteractor& physical_printer_interactor,
+    UserAccount::UserAccountInteractor& user_account_interactor,
+    FileDownloader::FileDownloaderInteractor& file_downloader_interactor
     ) :
     m_dispatcher(dispatcher),
     m_preset_interactor(preset_interactor),
     m_connect_printer_service(connect_printer_service),
-    m_physical_printer_interactor(physical_printer_interactor)
+    m_physical_printer_interactor(physical_printer_interactor),
+    m_user_account_interactor(user_account_interactor),
+    m_file_downloader_interactor(file_downloader_interactor)
 {}
 
 void ConnectMessageHandler::dispatch_error(std::string msg)
@@ -79,6 +95,53 @@ void ConnectMessageHandler::do_select_printer_from_connect(const std::string& uu
         return;
     }
     m_last_printer_json = printer->json;
+}
+
+std::optional<ConnectFileDownload> ConnectMessageHandler::handle_file_download_message(
+    const std::string& message_json,
+    const std::string& server_url
+)
+{
+    std::optional<ConnectFileDownloadRequest> request =
+        parse_connect_file_download_request(message_json, server_url);
+    if (!request) {
+        dispatch_error(_u8L("The file could not be downloaded: the page sent an invalid request."));
+        return std::nullopt;
+    }
+
+    FileDownloader::FileDownloaderJobInput input;
+    input.file_name     = request->name;
+    input.file_url      = std::move(request->url);
+    input.authorization = FileDownloader::FileDownloaderAuthorization{
+        .server_url = server_url,
+        .current_access_token =
+            [this](JThread::StopToken stop_token)
+        {
+            return m_user_account_interactor.wait_for_access_token(
+                FILE_DOWNLOAD_TOKEN_WAIT,
+                stop_token
+            );
+        },
+        .on_unauthorized =
+            [this](const std::string& access_token)
+        {
+            m_dispatcher.dispatch_on_main_thread(
+                [this, access_token]()
+                {
+                    if (!m_user_account_interactor.is_connect_local_account()) {
+                        m_user_account_interactor.on_unauthorized(access_token);
+                    }
+                }
+            );
+        },
+    };
+
+    FileDownloader::FileDownloaderMultiTicket ticket;
+    ticket.jobs.push_back(std::move(input));
+    return ConnectFileDownload{
+        .job_name  = m_file_downloader_interactor.init_multi_job(std::move(ticket)),
+        .file_name = std::move(request->name),
+    };
 }
 
 std::string ConnectMessageHandler::uuid_for_upload()

@@ -1,9 +1,11 @@
 #include "Slic3r/Biz/Network/Url.hpp"
 
 #include <boost/algorithm/string/case_conv.hpp>
+#include <boost/algorithm/string/replace.hpp>
 #include <curl/curl.h>
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <charconv>
 #include <locale>
 #include <memory>
@@ -43,6 +45,22 @@ int to_port(const std::string& value)
     int port                = 0;
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), port);
     return error == std::errc() && end == value.data() + value.size() ? port : 0;
+}
+
+bool has_dot_segment(std::string_view path)
+{
+    std::string decoded(path);
+    boost::algorithm::ireplace_all(decoded, "%2e", ".");
+    size_t begin = 0;
+    while (begin <= decoded.size()) {
+        const size_t end = std::min(decoded.find('/', begin), decoded.size());
+        const std::string_view segment(decoded.data() + begin, end - begin);
+        if (segment == "." || segment == "..") {
+            return true;
+        }
+        begin = end + 1;
+    }
+    return false;
 }
 
 } // namespace
@@ -103,7 +121,8 @@ bool url_belongs_to_server(std::string_view url, std::string_view server_url)
         || parts->scheme != server->scheme
         || parts->host != server->host
         || parts->zone_id != server->zone_id
-        || parts->port != server->port)
+        || parts->port != server->port
+        || has_dot_segment(parts->path))
     {
         return false;
     }
@@ -137,6 +156,11 @@ std::string resolve_url(std::string_view reference, std::string_view base_url)
         return {};
     }
     return get_part(handle.get(), CURLUPART_URL).value_or(std::string());
+}
+
+std::string url_without_query(std::string_view url)
+{
+    return std::string(url.substr(0, url.find_first_of("?#")));
 }
 
 } // namespace Slic3r::Biz::Network

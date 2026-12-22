@@ -21,7 +21,7 @@
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
-#include "Slic3r/Biz/Algorithms/SVG.hpp"
+#include "libslic3r/SVG.hpp"
 
 #include <z3++.h>
 
@@ -41,7 +41,9 @@ using namespace Sequential;
 /*----------------------------------------------------------------*/
 
 const coord_t SEQ_PRUSA_MK3S_X_SIZE = 250000000;
-const coord_t SEQ_PRUSA_MK3S_Y_SIZE = 210000000;    
+const coord_t SEQ_PRUSA_MK3S_Y_SIZE = 210000000;
+
+//#define SEQ_GENERATE_SVG
 
 
 /*----------------------------------------------------------------*/

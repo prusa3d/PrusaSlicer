@@ -1,14 +1,45 @@
 #include "Slic3r/App/Config/ConfigSubcategoryItem.hpp"
 
 #include "Slic3r/Biz/ConfigBoxInteractor.hpp"
-#include "Slic3r/Biz/I18N/I18N.hpp"
+#include "Slic3r/Biz/I18N.hpp"
 
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Imgui/ImguiExtension.hpp"
+#include "Slic3r/App/AppServices.hpp"
+#include "Slic3r/App/Mcp/McpServerFooter.hpp"
 
 using namespace Slic3r::App::Yoga;
 
 namespace Slic3r::App {
+
+namespace {
+
+/**
+ * @brief Adds the footer of the option group to the container.
+ *
+ * @return Null when the option group has no footer.
+ */
+Yoga::Item* config_subcategory_footer_factory(
+    Yoga::Item* container,
+    Domain::ConfigItemDef::OptionGroup option_group
+)
+{
+    Yoga::Item* footer = nullptr;
+
+    switch (option_group) {
+    case Domain::ConfigItemDef::OptionGroup::AppConfig_Services_McpServer:
+        footer = container->emplace_back<Mcp::McpServerFooter>(
+            AppServices::instance().mcp_server_status_model()
+        );
+        break;
+    default:
+        break;
+    }
+
+    return footer;
+}
+
+} // namespace
 
 ConfigSubcategoryItem::ConfigSubcategoryItem(
     size_t index,
@@ -29,7 +60,7 @@ ConfigSubcategoryItem::ConfigSubcategoryItem(
     set_flags(ImDrawFlags_None);
     set_rounding(0);
     set_gap(0);
-    set_padding(Paddings(20.f, 20.f, 20.f, 0.f));
+    set_padding(Paddings(20.f, 20.f, 20.f, 20.f));
 
     m_label = emplace_back<Text>(
         Biz::_u8(
@@ -39,7 +70,7 @@ ConfigSubcategoryItem::ConfigSubcategoryItem(
     );
 
     m_rows_filter_list->set_filter_fn(
-        [this](const Biz::ConfigItemContext& item) -> bool
+        [this](const Biz::ConfigItemContext& item, size_t) -> bool
         {
             return item.config_item->def().option_group == m_option_group
                 && item.config_item->def().category == m_category;
@@ -75,7 +106,7 @@ ConfigSubcategoryItem::ConfigSubcategoryItem(
     m_rows_list_view->set_source_list(m_rows_filter_list.get());
     m_rows_list_view->set_orientation(Orientation::Vertical);
     m_rows_list_view->set_gap(5);
-    m_rows_list_view->set_padding(20);
+    m_rows_list_view->set_padding(Paddings(20.f, 20.f, 20.f, 0.f));
 
     on_index_update();
     on_data_update();
@@ -116,6 +147,7 @@ void ConfigSubcategoryItem::on_data_update()
         m_option_group = option_group;
         m_category     = category;
         m_rows_filter_list->invalidate();
+        replace_footer();
     }
 }
 
@@ -123,6 +155,20 @@ void ConfigSubcategoryItem::on_index_update()
 {
     ImColor color = m_theme->color_imgui(Platform::Color::WindowBg);
     set_fill(m_index % 2 == 0 ? color : Imgui::adjust_brightness(color, 0.9f));
+}
+
+void ConfigSubcategoryItem::replace_footer()
+{
+    if (m_footer) {
+        // Data updates can come while the tree is rendered.
+        remove_later(m_footer);
+    }
+
+    m_footer = config_subcategory_footer_factory(this, m_option_group);
+    if (m_footer) {
+        // Lines up with the rows above and keeps the gap between rows.
+        m_footer->set_padding(Paddings(20.f, 5.f, 20.f, 0.f));
+    }
 }
 
 } // namespace Slic3r::App

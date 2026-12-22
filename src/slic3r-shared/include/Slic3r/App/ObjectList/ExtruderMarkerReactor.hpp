@@ -5,7 +5,7 @@
 #include "Slic3r/Biz/IVirtualExtrudersChangedListener.hpp"
 #include "Slic3r/Biz/Preset/IPresetChangedListener.hpp"
 #include "Slic3r/Biz/ProjectSettingsInteractor.hpp"
-#include "Slic3r/Biz/VirtualExtruderInteractor.hpp"
+#include "Slic3r/Biz/ExtruderInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 
 #include <imgui/imgui.h>
@@ -79,6 +79,10 @@ public:
         Domain::SelectionId config_container_id,
         const Domain::ConfigItem& item
     ) override;
+    void on_enabled_extruders_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
 
     void on_volume_facets_annotations_changed(
         Domain::SelectionId project_id,
@@ -109,7 +113,7 @@ private:
         m_preset_listener_scope;
     std::optional<Biz::ListenerScope<
         Biz::IVirtualExtrudersChangedListener,
-        Biz::VirtualExtruderInteractor,
+        Biz::ExtruderInteractor,
         ExtruderMarkerReactor>>
         m_virtual_extruders_listener_scope;
     std::optional<Biz::ListenerScope<

@@ -21,7 +21,7 @@ struct SortFilterFixture
     void set_filter_fn()
     {
         sort_filter_model->set_filter_fn(
-            [](const std::string& str) -> bool { return !str.starts_with('_'); }
+            [](const std::string& str, size_t) -> bool { return !str.starts_with('_'); }
         );
     }
 
@@ -342,4 +342,84 @@ TEST_CASE_METHOD(
     source_model->set("cd", 1);
 
     sort_filter_matches({"aa", "bb", "cd", "dg", "eb"});
+}
+
+TEST_CASE_METHOD(SortFilterFixture, "[ObservableListSortFilter] filter by source index")
+{
+    sort_filter_model->set_filter_fn(
+        [](const std::string&, size_t source_index) { return source_index % 2 == 0; }
+    );
+
+    source_model->reset({"a", "b", "c", "d", "e"});
+
+    sort_filter_matches({"a", "c", "e"});
+}
+
+TEST_CASE_METHOD(SortFilterFixture, "[ObservableListSortFilter] maps indexes to and from source")
+{
+    set_filter_fn();
+    set_sort_fn();
+
+    source_model->reset({"c", "_x", "a", "b"});
+
+    sort_filter_matches({"a", "b", "c"});
+    CHECK(sort_filter_model->map_to_source(0) == 2);
+    CHECK(sort_filter_model->map_to_source(1) == 3);
+    CHECK(sort_filter_model->map_to_source(2) == 0);
+    CHECK(sort_filter_model->map_from_source(0) == 2);
+    CHECK(sort_filter_model->map_from_source(1) == std::nullopt);
+    CHECK(sort_filter_model->map_from_source(2) == 0);
+    CHECK(sort_filter_model->map_from_source(3) == 1);
+}
+
+namespace {
+
+struct ResetRecorder : IListObserver<std::string>
+{
+    explicit ResetRecorder(const IObservableList<std::string>& source) : source(source) {}
+
+    void on_will_be_reset(std::optional<size_t>) override
+    {
+        events.emplace_back("will_be_reset", source.size());
+    }
+
+    void on_reset() override
+    {
+        events.emplace_back("reset", source.size());
+    }
+
+    const IObservableList<std::string>& source;
+    std::vector<std::pair<std::string, size_t>> events;
+};
+
+} // namespace
+
+TEST_CASE_METHOD(SortFilterFixture, "[ObservableListSortFilter] source reset is forwarded")
+{
+    source_model->reset({"a", "b"});
+
+    ResetRecorder recorder{*source_model.get().lock()};
+    sort_filter_model->add_listener<IListObserver<std::string>>(&recorder);
+
+    SECTION("before the source changes")
+    {
+        source_model->reset({"c", "d", "e"});
+
+        CHECK(
+            recorder.events
+            == std::vector<std::pair<std::string, size_t>>{{"will_be_reset", 2}, {"reset", 3}}
+        );
+    }
+
+    SECTION("even when the mapping stays the same")
+    {
+        source_model->reset({"a", "b"});
+
+        CHECK(
+            recorder.events
+            == std::vector<std::pair<std::string, size_t>>{{"will_be_reset", 2}, {"reset", 2}}
+        );
+    }
+
+    sort_filter_model->remove_listener<IListObserver<std::string>>(&recorder);
 }

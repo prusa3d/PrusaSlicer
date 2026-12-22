@@ -15,7 +15,10 @@ namespace Slic3r::App::Browser {
 class BrowserLogicConnectPage final : public AbstractConnectPageLogic
 {
 public:
-    explicit BrowserLogicConnectPage(Biz::ProjectInteractor& project_interactor);
+    BrowserLogicConnectPage(
+        Biz::ProjectInteractor& project_interactor,
+        WebNotificationStyleProvider notification_style_provider
+    );
 
 protected:
     void emplace_load_connect_page_commands(

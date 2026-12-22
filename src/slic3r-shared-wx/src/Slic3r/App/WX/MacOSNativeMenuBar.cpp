@@ -11,6 +11,7 @@
 #include "Slic3r/App/Platform/KeyboardShortcut.hpp"
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/AppConfig.hpp"
+#include "Slic3r/App/AppConfigInteractor.hpp"
 
 #include "Slic3r/App/WX/StringConversions.hpp"
 #include "Slic3r/App/WX/BitmapGetters.hpp"
@@ -334,7 +335,7 @@ void MacOSNativeMenuBar::update_recent_projects()
     }
 
     const AppSettingsAdvanced::RecentProjects& recent_projects =
-        AppServices::instance().app_config().app_settings_advanced().recent_projects;
+        AppServices::instance().app_config_interactor().app_settings_advanced().recent_projects;
 
     for (const std::string& filepath : recent_projects) {
         const int id = wxWindow::NewControlId();

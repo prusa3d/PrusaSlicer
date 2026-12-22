@@ -1,0 +1,14 @@
+#pragma once
+
+#include <string_view>
+
+namespace Slic3r::App {
+
+/**
+ * @brief Content of AUTHORS.md from the root of the repository, filled in by CMake
+ * @note MSVC limits a single string literal to 16 kB
+ */
+inline constexpr std::string_view AUTHORS_MARKDOWN =
+    R"authors(@SLIC3R_AUTHORS_MARKDOWN@)authors";
+
+} // namespace Slic3r::App

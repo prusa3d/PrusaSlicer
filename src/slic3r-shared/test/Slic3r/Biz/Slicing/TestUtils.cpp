@@ -79,6 +79,8 @@ ModelOnBed::ModelOnBed(Domain::Model&& model, ConfigPack&& input_config)
         auto config_fdm{std::get<Domain::ConfigPackFDM>(this->config)};
         preset_metadata.hw_config =
             create_dummy_hw_config(config_fdm.tool.size(), 0.4, Domain::PrinterTechnology::FFF);
+        preset_metadata.enabled_extruders
+            .assign(preset_metadata.hw_config.material_slot_count(), true);
     } else if (std::holds_alternative<Domain::ConfigPackSLA>(this->config)) {
         preset_metadata.hw_config =create_dummy_hw_config(0, 0.0, Domain::PrinterTechnology::SLA);
     } else {
@@ -111,13 +113,25 @@ bool operator==(const StatusEvent& a, const StatusEvent& b)
 
 using StatusEvents = std::vector<StatusEvent>;
 
+#if !defined(__has_feature)
+#define __has_feature(x) 0
+#endif
+
+// We are scaling waiting time for slow ASAN runs.
+#if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__)
+constexpr int timeout_scale{10};
+#else
+constexpr int timeout_scale{1};
+#endif
+
 [[nodiscard]] bool wait_for_status(
     Biz::Platform::IMainThreadDispatcher& dispatcher,
     const StatusListener& status_listener,
-    const std::chrono::seconds timeout,
+    std::chrono::seconds timeout,
     const std::function<bool(StatusEvents)>& condition
 )
 {
+    timeout *= timeout_scale;
     using namespace std::chrono_literals;
     using std::chrono::high_resolution_clock;
     using Biz::Platform::PlatformServices;

@@ -137,3 +137,26 @@ TEST_CASE("Load Connect HW Config from the slicer API printer list", "[preset]")
         CHECK(hw_config->technology == Domain::PrinterTechnology::FFF);
     }
 }
+
+TEST_CASE("Connect loaded materials are read per slot", "[preset]")
+{
+    using Biz::PhysicalPrinter::LoadedMaterial;
+
+    const std::vector<LoadedMaterial> materials =
+        Biz::PhysicalPrinter::loaded_materials_from_connect_json(read_json("printer_4.json"), 6);
+
+    REQUIRE(materials.size() == 6);
+    CHECK(materials[0] == LoadedMaterial{});
+    CHECK(materials[1] == LoadedMaterial{"PLA", "f7bf0baf-0419-51ee-89ec-f6fc6020f7b6"});
+    CHECK(materials[3] == LoadedMaterial{"PETG", "421e0d10-0ec7-50c9-927c-7a585e8a15c2"});
+    CHECK(materials[5] == LoadedMaterial{});
+
+    const std::vector<LoadedMaterial> type_only =
+        Biz::PhysicalPrinter::loaded_materials_from_connect_json(read_json("printer_1.json"), 1);
+    CHECK(type_only == std::vector<LoadedMaterial>{{"PLA", ""}});
+
+    CHECK(
+        Biz::PhysicalPrinter::loaded_materials_from_connect_json("not a json", 2)
+        == std::vector<LoadedMaterial>(2)
+    );
+}

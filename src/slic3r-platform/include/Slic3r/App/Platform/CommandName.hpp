@@ -123,6 +123,9 @@ struct CommandName
     static constexpr const char* FixWithRepairAlgorithm = "fix-with-repair-algorithm";
     static constexpr const char* SetAsPrintable         = "set-as-printable";
     static constexpr const char* SplitToVolumes         = "split-to-volumes";
+    static constexpr const char* MirrorX                = "mirror-x";
+    static constexpr const char* MirrorY                = "mirror-y";
+    static constexpr const char* MirrorZ                = "mirror-z";
 
     static constexpr const char* PluginExecutePrefix = "plugin-execute-";
     static constexpr const char* PluginRescan = "plugin-rescan";
