@@ -32,6 +32,51 @@ TEST_CASE("AppSettingsAdvanced: JSON without pinned dialogs still loads")
     REQUIRE(loaded.pinned_dialogs.empty());
 }
 
+TEST_CASE("AppSettingsAdvanced: per-printer material selections and colors round trip")
+{
+    AppSettingsAdvanced settings;
+    settings.printer_material_selections["printer-id"] = {"pla-id", "petg-id"};
+    settings.printer_material_colors["printer-id"] = {"#FF0000", "#00FF00"};
+
+    const nlohmann::ordered_json json_value = settings;
+    const AppSettingsAdvanced loaded        = json_value.get<AppSettingsAdvanced>();
+
+    REQUIRE(loaded.printer_material_selections.at("printer-id")
+        == std::vector<std::string>{"pla-id", "petg-id"});
+    REQUIRE(loaded.printer_material_colors.at("printer-id")
+        == std::vector<std::string>{"#FF0000", "#00FF00"});
+}
+
+TEST_CASE("AppSettingsAdvanced: legacy per-printer material selections migrate")
+{
+    AppSettingsAdvanced settings;
+    nlohmann::ordered_json json_value = settings;
+    json_value["printer_material_selections"] = {
+        {"old-hw-config", {{"legacy-printer", {"pla", "petg"}},
+                           {"current-printer", {"old-material"}}}},
+        {"current-printer", {"new-material"}}
+    };
+
+    const auto loaded = json_value.get<AppSettingsAdvanced>();
+    REQUIRE(loaded.printer_material_selections.at("legacy-printer")
+        == std::vector<std::string>{"pla", "petg"});
+    REQUIRE(loaded.printer_material_selections.at("current-printer")
+        == std::vector<std::string>{"new-material"});
+}
+
+TEST_CASE("AppSettingsAdvanced: older JSON without printer material state still loads")
+{
+    const nlohmann::ordered_json json_value = {
+        {"printer_favorite_presets", nlohmann::ordered_json::array()},
+        {"material_favorite_presets", nlohmann::ordered_json::array()},
+        {"recent_projects", nlohmann::ordered_json::array()}
+    };
+
+    const AppSettingsAdvanced loaded = json_value.get<AppSettingsAdvanced>();
+    REQUIRE(loaded.printer_material_selections.empty());
+    REQUIRE(loaded.printer_material_colors.empty());
+}
+
 TEST_CASE("AppSettingsAdvanced: invalid pinned dialogs are dropped")
 {
     const nlohmann::ordered_json json_value = {

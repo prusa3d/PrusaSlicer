@@ -1,4 +1,6 @@
+#include <map>
 #include <optional>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <boost/filesystem/path.hpp>
@@ -1765,4 +1767,48 @@ TEST_CASE("New project gets the last selected printer configuration", "[PresetIn
             fixture.workbench.preset_bundle().printer_configs.contains("stored-printer-config")
         );
     }
+}
+
+TEST_CASE_METHOD(
+    LoadedProjectInteractorFixture,
+    "Preset Interactor restores per-printer material selections",
+    "[PresetInteractor][preset]"
+)
+{
+    project_interactor.new_project();
+    auto& interactor = project_interactor.preset_interactor();
+    std::map<std::string, std::vector<std::string>> saved_materials;
+    interactor.set_material_selection_persistence(
+        [&saved_materials](const std::string& printer_id)
+            -> std::optional<std::vector<std::string>>
+        {
+            const auto it = saved_materials.find(printer_id);
+            return it == saved_materials.end()
+                ? std::nullopt
+                : std::optional<std::vector<std::string>>(it->second);
+        },
+        [&saved_materials](const std::string& printer_id, const std::vector<std::string>& ids)
+        { saved_materials[printer_id] = ids; }
+    );
+
+    const auto first_config = find_printer_config_id("c1-default");
+    const auto second_config = find_printer_config_id("c1-hf0.6");
+    select_printer_config(first_config);
+    const auto* petg = find_by_name(interactor.material_presets().at(0).items(), "Prusament PETG");
+    REQUIRE(petg != nullptr);
+    const std::string first_material = petg->id;
+    const std::string first_printer = interactor.selected_printer_preset().printer.id;
+    interactor.select_material_preset(0, first_material, true);
+    REQUIRE(saved_materials.contains(first_printer));
+
+    select_printer_config(second_config);
+    const auto* pla = find_by_name(interactor.material_presets().at(0).items(), "Prusament PLA");
+    REQUIRE(pla != nullptr);
+    const std::string second_material = pla->id;
+    interactor.select_material_preset(0, second_material, true);
+
+    select_printer_config(first_config);
+    CHECK(interactor.selected_printer_preset().materials.at(0).id == first_material);
+    select_printer_config(second_config);
+    CHECK(interactor.selected_printer_preset().materials.at(0).id == second_material);
 }

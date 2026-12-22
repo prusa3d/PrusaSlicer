@@ -363,6 +363,49 @@ bool DesktopApp::OnInit()
         *m_thumbnail_image_generator
     );
 
+    auto& app_config = app_services.app_config_interactor();
+    auto& printer_material_selections =
+        app_config.app_settings_advanced().printer_material_selections;
+    m_project_interactor->preset_interactor().set_material_selection_persistence(
+        [&printer_material_selections](const std::string& printer_id)
+            -> std::optional<std::vector<std::string>>
+        {
+            const auto it = printer_material_selections.find(printer_id);
+            return it == printer_material_selections.end()
+                ? std::nullopt
+                : std::optional<std::vector<std::string>>(it->second);
+        },
+        [&app_config, &printer_material_selections](
+            const std::string& printer_id,
+            const std::vector<std::string>& materials
+        )
+        {
+            printer_material_selections[printer_id] = materials;
+            if (!app_config.save())
+                SPDLOG_ERROR("Failed to save printer material selections to application settings");
+        }
+    );
+    auto& printer_material_colors = app_config.app_settings_advanced().printer_material_colors;
+    m_project_interactor->project_settings_interactor().set_color_persistence(
+        [&printer_material_colors](const std::string& printer_id)
+            -> std::optional<std::vector<std::string>>
+        {
+            const auto it = printer_material_colors.find(printer_id);
+            return it == printer_material_colors.end()
+                ? std::nullopt
+                : std::optional<std::vector<std::string>>(it->second);
+        },
+        [&app_config, &printer_material_colors](
+            const std::string& printer_id,
+            const std::vector<std::string>& colors
+        )
+        {
+            printer_material_colors[printer_id] = colors;
+            if (!app_config.save())
+                SPDLOG_ERROR("Failed to save printer material colors to application settings");
+        }
+    );
+
     m_account_service_switcher = std::make_unique<AccountServiceSwitcher>(
         app_services.app_config_interactor(),
         make_account_service_backend(m_project_interactor->user_account_interactor())

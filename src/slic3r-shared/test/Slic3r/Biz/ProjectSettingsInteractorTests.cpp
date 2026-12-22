@@ -20,6 +20,8 @@
 #include <boost/filesystem.hpp>
 #include <boost/nowide/filesystem.hpp>
 
+#include <algorithm>
+
 namespace Slic3r::Biz::Mock {
 
 struct ColorsChangedListener : public IColorsChangedListener
@@ -562,6 +564,54 @@ TEST_CASE_METHOD(
     select_printer_with_technology(Domain::PrinterTechnology::SLA);
     CHECK(stored_resin_color() == "#123456");
     CHECK(psi.get_colors(project_id, cc_id) == std::vector<Domain::ColorRGB>{decoded("#123456")});
+}
+
+TEST_CASE_METHOD(
+    ProjectSettingsInteractorFixture,
+    "Per-printer FFF color persistence leaves SLA colors alone",
+    "[ProjectSettingsInteractor][project_settings]"
+)
+{
+    auto& psi = project_interactor.project_settings_interactor();
+    std::map<std::string, std::vector<std::string>> saved_colors;
+    std::vector<std::string> loaded_printers;
+    psi.set_color_persistence(
+        [&](const std::string& printer_id) -> std::optional<std::vector<std::string>> {
+            loaded_printers.push_back(printer_id);
+            auto it = saved_colors.find(printer_id);
+            return it == saved_colors.end() ? std::nullopt : std::make_optional(it->second);
+        },
+        [&](const std::string& printer_id, const std::vector<std::string>& colors) {
+            saved_colors[printer_id] = colors;
+        }
+    );
+
+    const Domain::SelectionId project_id = project_interactor.new_project();
+    const Domain::SelectionId cc_id = project_interactor.selected_config_container_id();
+    select_printer([](const Domain::Preset::HwPrinterConfig& hw_config) {
+        return hw_config.template_id == "c1-default";
+    });
+    const std::string fff_printer =
+        project_interactor.selected_config_container().selected_preset().printer.id;
+    psi.set_color_from_user(project_id, cc_id, 0, "#ABCDEF");
+    REQUIRE(saved_colors.at(fff_printer) == std::vector<std::string>{"#ABCDEF"});
+
+    select_printer_with_technology(Domain::PrinterTechnology::SLA);
+    const std::string sla_printer =
+        project_interactor.selected_config_container().selected_preset().printer.id;
+    REQUIRE(sla_printer != fff_printer);
+    CHECK(std::find(loaded_printers.begin(), loaded_printers.end(), sla_printer) == loaded_printers.end());
+    psi.set_color_from_user(project_id, cc_id, 0, "#123456");
+    REQUIRE(saved_colors.size() == 1);
+    CHECK(stored_colors() == std::vector<std::string>{"#ABCDEF"});
+
+    select_printer([](const Domain::Preset::HwPrinterConfig& hw_config) {
+        return hw_config.template_id == "c1-default";
+    });
+    CHECK(stored_colors() == std::vector<std::string>{"#ABCDEF"});
+    select_printer_with_technology(Domain::PrinterTechnology::SLA);
+    CHECK(stored_resin_color() == "#123456");
+
 }
 
 TEST_CASE_METHOD(
