@@ -56,8 +56,8 @@ MaterialSettingsButton::MaterialSettingsButton(
     m_enabled_toggle->set_object_name("ExtruderEnabledToggle");
     m_enabled_toggle->set_self_align(YGAlignCenter);
     m_enabled_toggle->set_visible(false);
-    m_enabled_toggle->callbacks().checked_changed = [this](bool checked)
-    { m_on_enabled_changed(m_index, checked); };
+    m_enabled_toggle->callbacks().action = [this]
+    { m_on_enabled_changed(m_index, m_enabled_toggle->checked()); };
 
     Text* text_index = emplace_back<Text>(std::to_string(index + 1));
     text_index->set_self_align(YGAlignCenter);

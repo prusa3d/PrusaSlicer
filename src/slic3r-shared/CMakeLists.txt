@@ -1721,6 +1721,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/AppConfigInteractorTests.cpp
             test/Slic3r/App/AccountServiceSwitcherTests.cpp
             test/Slic3r/App/DialogNavigationTests.cpp
+            test/Slic3r/App/ExtruderListFormTests.cpp
             test/Slic3r/App/LoadingProgressDialogTests.cpp
             test/Slic3r/App/StatusIndicatorTests.cpp
             test/Slic3r/App/AppSettingsAdvancedTests.cpp

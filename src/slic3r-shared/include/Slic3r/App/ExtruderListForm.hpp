@@ -46,13 +46,14 @@ public:
         std::function<void(size_t index)> material_settings_requested{[](size_t) {}};
         std::function<void(size_t index)> nozzle_requested{[](size_t) {}};
         std::function<void()> color_mix_requested{[] {}};
-        /// The edit mode ended: cancelled, confirmed or dropped by a printer change.
+        /// The edit mode ended: closed, confirmed or dropped by a printer change.
         std::function<void()> finished{[] {}};
     };
 
     /**
      * @param in_dialog The form only edits: there is no "Edit extruders", no virtual extruders,
-     * and the rows do not open the material and nozzle settings.
+     * and the rows do not open the material and nozzle settings. The toggles wait for "Confirm"
+     * instead of applying at once.
      */
     ExtruderListForm(
         Biz::ProjectInteractor& project_interactor,
@@ -99,9 +100,9 @@ public:
 
 private:
     void update_virtual_extruders();
-    void update_validity();
+    bool update_validity();
     void confirm();
-    void apply(const Biz::ExtruderTargets& targets);
+    void apply(const Biz::ExtruderTargets& targets, const std::vector<bool>& enabled);
 
 private:
     using MaterialListViewFactory = Yoga::ViewFactory<
