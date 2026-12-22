@@ -40,7 +40,7 @@ PrinterSettingsDialog::PrinterSettingsDialog(
     PrinterAddDialog* printer_add_dialog,
     Navigator& navigator
 ) :
-    Dialog({"Printers"}, "PrinterSettingsDialog"),
+    Dialog({Biz::_u8L("Printers")}, "PrinterSettingsDialog"),
     m_selected_project_changed_listener_scope(project_interactor, *this),
     m_project_interactor(project_interactor),
     m_navigator(navigator),

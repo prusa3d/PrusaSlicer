@@ -68,10 +68,10 @@ PrintToolFavoritesOptionGroup::PrintToolFavoritesOptionGroup(
 void PrintToolFavoritesOptionGroup::on_data_update()
 {
     m_text_group_name->set_text(
-        Domain::ConfigItemDef::translate_category(
+        Biz::_u8(Domain::ConfigItemDef::translate_category(
             m_state->print_item->def().category,
             m_project_interactor.selected_config_container().print_technology()
-        )
+        ))
     );
 
     const Domain::ConfigItemDef::Category category = m_state->print_item->def().category;
