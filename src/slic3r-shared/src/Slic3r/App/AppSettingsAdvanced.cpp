@@ -149,7 +149,9 @@ void to_json(
         {"printer_favorite_presets", app_settings_advanced.printer_favorite_presets},
         {"material_favorite_presets", app_settings_advanced.material_favorite_presets},
         {"recent_projects", app_settings_advanced.recent_projects},
-        {"pinned_dialogs", pinned_dialogs_to_json(app_settings_advanced.pinned_dialogs)}
+        {"pinned_dialogs", pinned_dialogs_to_json(app_settings_advanced.pinned_dialogs)},
+        {"printer_material_selections", app_settings_advanced.printer_material_selections},
+        {"printer_material_colors", app_settings_advanced.printer_material_colors}
     };
 }
 
@@ -169,6 +171,46 @@ void from_json(
                 pinned_dialogs_from_json(json_value.at("pinned_dialogs"));
         } catch (const nlohmann::json::exception& e) {
             SPDLOG_WARN("Dropping invalid pinned_dialogs: {}", e.what());
+        }
+    }
+    if (json_value.contains("printer_material_selections")) {
+        const auto& selections = json_value.at("printer_material_selections");
+        if (selections.is_object()) {
+            auto& target = app_settings_advanced.printer_material_selections;
+            // Older versions grouped printer IDs under transient hardware-config IDs.
+            // Read the current format first so it takes precedence over legacy entries.
+            for (const auto& [key, value] : selections.items()) {
+                if (!value.is_array())
+                    continue;
+                try {
+                    target[key] = value.get<std::vector<std::string>>();
+                } catch (const nlohmann::json::exception& e) {
+                    SPDLOG_WARN("Dropping invalid printer material selection: {}", e.what());
+                }
+            }
+            for (const auto& [key, value] : selections.items()) {
+                if (!value.is_object())
+                    continue;
+                for (const auto& [printer_id, materials] : value.items()) {
+                    if (target.contains(printer_id))
+                        continue;
+                    try {
+                        target[printer_id] = materials.get<std::vector<std::string>>();
+                    } catch (const nlohmann::json::exception& e) {
+                        SPDLOG_WARN("Dropping invalid legacy printer material selection: {}", e.what());
+                    }
+                }
+            }
+        } else {
+            SPDLOG_WARN("Dropping invalid printer_material_selections: expected an object");
+        }
+    }
+    if (json_value.contains("printer_material_colors")) {
+        try {
+            json_value.at("printer_material_colors")
+                .get_to(app_settings_advanced.printer_material_colors);
+        } catch (const nlohmann::json::exception& e) {
+            SPDLOG_WARN("Dropping invalid printer_material_colors: {}", e.what());
         }
     }
 

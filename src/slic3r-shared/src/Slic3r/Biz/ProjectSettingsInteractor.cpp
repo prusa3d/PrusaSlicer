@@ -115,6 +115,15 @@ ProjectSettingsInteractor::ProjectSettingsInteractor(
     m_mdb(mdb)
 {}
 
+void ProjectSettingsInteractor::set_color_persistence(
+    ColorLoadCallback load_callback,
+    ColorSaveCallback save_callback
+)
+{
+    m_color_load_callback = std::move(load_callback);
+    m_color_save_callback = std::move(save_callback);
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -189,6 +198,7 @@ void ProjectSettingsInteractor::set_color_from_user(
     ASSERT(!color.empty());
     colors[slot] = std::move(color);
     store_and_notify(project_id, config_container_id, std::move(colors));
+    persist_colors(project_id, config_container_id);
 }
 
 void ProjectSettingsInteractor::reset_color_to_auto(
@@ -230,6 +240,7 @@ void ProjectSettingsInteractor::set_colors_from_connect(
     }
 
     store_and_notify(project_id, config_container_id, std::move(colors));
+    persist_colors(project_id, config_container_id);
 }
 
 WipingVolumesData ProjectSettingsInteractor::get_wiping_volumes_data(
@@ -361,7 +372,8 @@ void ProjectSettingsInteractor::on_preset_selection_changed(
     Preset::PresetItemType type
 )
 {
-    if (type != Preset::PresetItemType::MaterialPreset)
+    if (type != Preset::PresetItemType::MaterialPreset
+        && type != Preset::PresetItemType::PrinterPreset)
         return;
     if (project_id == Domain::INVALID_ID || config_container_id == Domain::INVALID_ID)
         return;
@@ -464,6 +476,27 @@ void ProjectSettingsInteractor::
     }
 
     std::vector<std::string> colors = stored_colors(*cc);
+    if (is_fff(*cc) && m_color_load_callback) {
+        const std::string& printer_id = cc->selected_preset().printer.id;
+        const auto key = std::make_pair(project_id, config_container_id);
+        const auto previous_printer = m_printer_ids_by_container.find(key);
+        const bool printer_changed = previous_printer != m_printer_ids_by_container.end()
+            && previous_printer->second != printer_id;
+        const bool has_stored_color = std::any_of(
+            colors.begin(), colors.end(), [](const std::string& color) { return !color.empty(); }
+        );
+        const auto persisted_colors = m_color_load_callback(printer_id);
+        if (printer_changed)
+            colors.assign(material_slot_count(*cc), {});
+        if (persisted_colors && (printer_changed || !has_stored_color)) {
+            const size_t count = std::min(colors.size(), persisted_colors->size());
+            for (size_t slot = 0; slot < count; ++slot) {
+                if (!(*persisted_colors)[slot].empty())
+                    colors[slot] = (*persisted_colors)[slot];
+            }
+        }
+        m_printer_ids_by_container[key] = printer_id;
+    }
 
     colors.resize(material_slot_count(*cc));
     // Only fill empty slots. This runs on every container switch and material preset change,
@@ -485,6 +518,19 @@ void ProjectSettingsInteractor::
     // UI listeners rely on this notification as their sole source of color
     // updates (e.g. after preset switches or 3MF loading).
     store_and_notify(project_id, config_container_id, std::move(colors));
+}
+
+void ProjectSettingsInteractor::persist_colors(
+    Domain::SelectionId project_id,
+    Domain::SelectionId config_container_id
+)
+{
+    if (!m_color_save_callback)
+        return;
+    const Domain::ConfigContainer* cc = find_config_container(project_id, config_container_id);
+    if (!cc || cc->print_technology() != Domain::PrinterTechnology::FFF)
+        return;
+    m_color_save_callback(cc->selected_preset().printer.id, stored_colors(*cc));
 }
 
 void ProjectSettingsInteractor::store_and_notify(

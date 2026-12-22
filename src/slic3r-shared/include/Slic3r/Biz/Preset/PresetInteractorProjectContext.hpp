@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <tuple>
 #include "Slic3r/Domain/SelectionId.hpp"
 #include "Slic3r/Domain/Preset/EvaluatedPreset.hpp"
@@ -85,6 +86,8 @@ struct PresetInteractorProjectContext
 
     Domain::SelectionId project_id;
     Domain::SelectionId selected_config_container_id{Domain::INVALID_ID};
+    // Loaded containers awaiting the user's choice; not serialized or included in undo.
+    std::set<Domain::SelectionId> pending_material_restores;
     // TODO: Selected Object / Volume with ModelConfigObject
     RuntimePresets runtime_presets;
 

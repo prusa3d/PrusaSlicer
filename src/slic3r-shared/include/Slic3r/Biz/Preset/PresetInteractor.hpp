@@ -1,6 +1,10 @@
 #pragma once
 
+#include <functional>
+#include <map>
+#include <tuple>
 #include <unordered_map>
+#include <vector>
 
 #include <tl/expected.hpp>
 
@@ -184,6 +188,19 @@ public:
      * print, tool and material presets are used, each one when the preset bundle has it.
      */
     void load_preset_bundle(const IO::BundlePaths& paths);
+    using MaterialSelectionLoadCallback =
+        std::function<std::optional<std::vector<std::string>>(const std::string&)>;
+    using MaterialSelectionSaveCallback =
+        std::function<void(const std::string&, const std::vector<std::string>&)>;
+    /** @brief Sets callbacks to load and save material preset IDs by printer preset ID. */
+    void set_material_selection_persistence(
+        MaterialSelectionLoadCallback load_callback,
+        MaterialSelectionSaveCallback save_callback
+    );
+    /** @brief Whether saved material selections exist for a printer preset. */
+    bool has_persisted_material_selection(const std::string& printer_preset_id) const;
+    /** @brief Restore saved printer materials once per container in a newly loaded project. */
+    void restore_persisted_materials_for_loaded_project(Domain::SelectionId project_id);
     bool can_save_user_preset() const;
 
     void save_user_preset(
@@ -1276,7 +1293,8 @@ private:
         const std::string printer_preset_id,
         bool no_data_update,
         ListenerInvokeLaterBag& bag,
-        const PreferredMaterialTypes& material_types = {}
+        const PreferredMaterialTypes& material_types = {},
+        bool cache_outgoing_selection = true
     );
     void select_print_preset_internal(
         const std::string id,
@@ -1307,7 +1325,11 @@ private:
      * @return true if the selection was changed and propagated.
      */
     bool fill_printer_configs(bool no_data_update, ListenerInvokeLaterBag& bag);
-    void fill_printer_presets(bool no_data_update, ListenerInvokeLaterBag& bag);
+    void fill_printer_presets(
+        bool no_data_update,
+        ListenerInvokeLaterBag& bag,
+        bool cache_outgoing_selection = true
+    );
     void fill_print_presets(
         const Domain::Preset::SelectedPreset& selected_preset,
         bool no_data_update,
@@ -1323,6 +1345,14 @@ private:
         bool no_data_update,
         ListenerInvokeLaterBag& bag,
         const PreferredMaterialTypes& material_types = {}
+    );
+    void cache_selected_materials(
+        const Domain::Preset::SelectedPreset& selected_preset,
+        bool persist = false
+    );
+    void restore_cached_materials(
+        Domain::Preset::SelectedPreset& selected_preset,
+        ListenerInvokeLaterBag& bag
     );
     /** @brief Drops the MatDB links of the slots whose selected material they don't match. */
     void drop_unmatched_matdb_links(Domain::Preset::SelectedPreset& selected_preset);
@@ -1438,6 +1468,11 @@ private:
 
     ProjectContexts m_project_contexts;
     std::optional<IO::PresetSelectionState> m_last_selection;
+    using MaterialSelectionCacheKey =
+        std::tuple<Domain::SelectionId, Domain::SelectionId, std::string, std::string>;
+    std::map<MaterialSelectionCacheKey, std::vector<std::string>> m_material_selection_cache;
+    MaterialSelectionLoadCallback m_material_selection_load_callback;
+    MaterialSelectionSaveCallback m_material_selection_save_callback;
 
     ConfigBoxInteractor::SetAccessor m_printer_cbi_accessor;
     ConfigBoxInteractor m_printer_cbi;

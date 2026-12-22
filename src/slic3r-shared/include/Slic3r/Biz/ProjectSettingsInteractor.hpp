@@ -1,7 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "Slic3r/Biz/IColorsChangedListener.hpp"
@@ -45,6 +49,13 @@ class ProjectSettingsInteractor :
 {
 public:
     ProjectSettingsInteractor(Domain::Workbench& workbench, const IMdb& mdb);
+
+    using ColorLoadCallback =
+        std::function<std::optional<std::vector<std::string>>(const std::string&)>;
+    using ColorSaveCallback =
+        std::function<void(const std::string&, const std::vector<std::string>&)>;
+    /** @brief Sets callbacks to load and save FFF slot colors by printer preset ID. */
+    void set_color_persistence(ColorLoadCallback load_callback, ColorSaveCallback save_callback);
 
     /**
      * @brief Returns current colors for the given container (for initial UI population).
@@ -244,9 +255,14 @@ private:
         Domain::SelectionId config_container_id,
         std::vector<std::string> colors
     );
+    void persist_colors(Domain::SelectionId project_id, Domain::SelectionId config_container_id);
 
     Domain::Workbench& m_workbench;
     const IMdb& m_mdb;
+    ColorLoadCallback m_color_load_callback;
+    ColorSaveCallback m_color_save_callback;
+    std::map<std::pair<Domain::SelectionId, Domain::SelectionId>, std::string>
+        m_printer_ids_by_container;
 };
 
 } // namespace Slic3r::Biz

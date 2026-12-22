@@ -5,6 +5,7 @@
 #include "Slic3r/Biz/Algorithms/ModelObject.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleMesh.hpp"
 #include "Slic3r/Biz/IProjectsChangedListener.hpp"
+#include "Slic3r/Biz/IMessageDialogProvider.hpp"
 #include "Slic3r/Biz/Platform/JobManager/JobManager.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
@@ -422,7 +423,235 @@ struct PhysicalPrinterFromProjectFixture : public ProjectInteractorFixture
     std::vector<std::string> stored_uuids;
 };
 
+struct MaterialChoiceDialog : Slic3r::Biz::IMessageDialogProvider
+{
+    bool keep_3mf{true};
+    int questions{0};
+
+    void show_yesno_dialog(const std::string&, const std::string&, const YesNoCallback& callback) override
+    {
+        ++questions;
+        callback(keep_3mf);
+    }
+    void show_rich_yesno_dialog(
+        const std::string&, const std::string&, const std::string&, const YesNoCallback&,
+        const CheckBoxCheckedCallback&
+    ) override {}
+    void show_yesnocancel_dialog(
+        const std::string&, const std::string&, const Button&, const Button&, const Button&
+    ) override {}
+    void show_info_dialog(const std::string&, const std::string&, bool) override {}
+    void show_warning_dialog(const std::string&, const std::string&) override {}
+    void show_error_dialog(const std::string&, const std::string&) override {}
+    std::optional<Slic3r::Biz::StepLoadDialogResult>
+    show_load_step_dialog(const std::string&, double, double, bool) override { return std::nullopt; }
+};
+
 } // namespace
+
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "Opening a 3MF chooses between embedded and saved printer materials",
+    "[ProjectInteractor][project][preset]"
+)
+{
+    auto& preset = project_interactor->preset_interactor();
+    const auto& materials = preset.material_presets().at(0).items();
+    REQUIRE(materials.size() >= 2);
+    const std::string embedded_id = materials.at(0).id;
+    const std::string saved_id = materials.at(1).id;
+    REQUIRE(embedded_id != saved_id);
+    preset.select_material_preset(0, embedded_id, true);
+    const std::string printer_id = preset.selected_printer_preset().printer.id;
+    const fs::path path = store_selected_project();
+
+    bool saved_available = true;
+    std::string stored_id = saved_id;
+    preset.set_material_selection_persistence(
+        [&](const std::string& id) -> std::optional<std::vector<std::string>> {
+            if (saved_available && id == printer_id)
+                return std::vector<std::string>{stored_id};
+            return std::nullopt;
+        },
+        [](const std::string&, const std::vector<std::string>&) {}
+    );
+    MaterialChoiceDialog dialog;
+    project_interactor->set_dialog_provider(&dialog);
+
+    bool dialog_available = true;
+    SECTION("Keep 3MF filaments") { dialog.keep_3mf = true; }
+    SECTION("Use saved printer filaments") { dialog.keep_3mf = false; }
+    SECTION("No saved printer filaments") { saved_available = false; }
+    SECTION("Empty saved printer filaments") { stored_id.clear(); }
+    SECTION("Unavailable saved filament") {
+        dialog.keep_3mf = false;
+        stored_id = "missing-material-preset";
+    }
+    SECTION("No dialog provider") {
+        dialog_available = false;
+        project_interactor->set_dialog_provider(nullptr);
+    }
+
+    load(path);
+    CHECK(dialog.questions == (saved_available && !stored_id.empty() && dialog_available ? 1 : 0));
+    const bool restored_saved = saved_available && !dialog.keep_3mf && stored_id == saved_id;
+    CHECK(preset.selected_printer_preset().materials.at(0).id
+          == (restored_saved ? saved_id : embedded_id));
+
+    const std::string original_hw = current_hw_config().id;
+    const std::string changed_id = restored_saved ? embedded_id : saved_id;
+    preset.select_material_preset(0, changed_id, true);
+    std::string other_hw;
+    const auto& configs = preset.printer_configs().items();
+    for (size_t i = 0; i < configs.size(); ++i) {
+        const auto& hw = workbench.preset_bundle().printer_configs.at(configs.at(i).hw_printer_config_id);
+        if (hw.id != original_hw && hw.technology == Slic3r::Domain::PrinterTechnology::FFF
+            && !std::ranges::empty(preset.get_printer_presets(hw.id))) {
+            other_hw = hw.id;
+            break;
+        }
+    }
+    REQUIRE_FALSE(other_hw.empty());
+    preset.select_printer_config(other_hw);
+    preset.select_printer_config(original_hw);
+    CHECK(preset.selected_printer_preset().materials.at(0).id == changed_id);
+    project_interactor->set_dialog_provider(nullptr);
+}
+
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "Opening a multi-slot 3MF applies saved filaments once",
+    "[ProjectInteractor][project][preset]"
+)
+{
+    auto& preset = project_interactor->preset_interactor();
+    const auto& configs = preset.printer_configs().items();
+    std::string multi_slot_hw;
+    for (size_t i = 0; i < configs.size(); ++i) {
+        const auto& hw = workbench.preset_bundle().printer_configs.at(configs.at(i).hw_printer_config_id);
+        if (hw.material_slot_count() > 1 && !std::ranges::empty(preset.get_printer_presets(hw.id))) {
+            multi_slot_hw = hw.id;
+            break;
+        }
+    }
+    REQUIRE_FALSE(multi_slot_hw.empty());
+    preset.select_printer_config(multi_slot_hw);
+    REQUIRE(preset.material_presets().size() > 1);
+    const std::string embedded_id = preset.selected_printer_preset().materials.at(1).id;
+    const auto& choices = preset.material_presets().at(1).items();
+    std::string saved_id;
+    for (size_t i = 0; i < choices.size(); ++i) {
+        if (choices.at(i).id != embedded_id) {
+            saved_id = choices.at(i).id;
+            break;
+        }
+    }
+    REQUIRE_FALSE(saved_id.empty());
+    const std::string printer_id = preset.selected_printer_preset().printer.id;
+    std::vector<std::string> saved;
+    for (const auto& material : preset.selected_printer_preset().materials)
+        saved.push_back(material.id);
+    const std::string first_slot = saved.at(0);
+    saved.at(1) = saved_id;
+    const fs::path path = store_selected_project();
+    preset.set_material_selection_persistence(
+        [&](const std::string& id) -> std::optional<std::vector<std::string>> {
+            return id == printer_id ? std::optional<std::vector<std::string>>(saved) : std::nullopt;
+        },
+        [](const std::string&, const std::vector<std::string>&) {}
+    );
+    MaterialChoiceDialog dialog;
+    dialog.keep_3mf = false;
+    project_interactor->set_dialog_provider(&dialog);
+    load(path);
+    REQUIRE(dialog.questions == 1);
+    CHECK(preset.selected_printer_preset().materials.at(0).id == first_slot);
+    CHECK(preset.selected_printer_preset().materials.at(1).id == saved_id);
+
+    const SelectionId original_container = project_interactor->selected_config_container_id();
+    preset.select_material_preset(1, embedded_id, true);
+    project_interactor->add_config_container();
+    project_interactor->select_config_container(original_container);
+    CHECK(preset.selected_printer_preset().materials.at(1).id == embedded_id);
+    project_interactor->set_dialog_provider(nullptr);
+}
+
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "The 3MF filament choice applies to every loaded config container",
+    "[ProjectInteractor][project][preset]"
+)
+{
+    auto& preset = project_interactor->preset_interactor();
+    const auto& choices = preset.material_presets().at(0).items();
+    REQUIRE(choices.size() >= 2);
+    const std::string embedded_id = choices.at(0).id;
+    const std::string saved_id = choices.at(1).id;
+    preset.select_material_preset(0, embedded_id, true);
+    const std::string printer_id = preset.selected_printer_preset().printer.id;
+    project_interactor->add_config_container();
+    REQUIRE(preset.selected_printer_preset().printer.id == printer_id);
+    preset.select_material_preset(0, embedded_id, true);
+    const fs::path path = store_selected_project();
+    preset.set_material_selection_persistence(
+        [&](const std::string& id) -> std::optional<std::vector<std::string>> {
+            return id == printer_id ? std::make_optional(std::vector<std::string>{saved_id})
+                                    : std::nullopt;
+        },
+        [](const std::string&, const std::vector<std::string>&) {}
+    );
+    MaterialChoiceDialog dialog;
+    dialog.keep_3mf = false;
+    project_interactor->set_dialog_provider(&dialog);
+    load(path);
+    REQUIRE(dialog.questions == 1);
+    const auto& containers = project_interactor->selected_project().config_containers();
+    REQUIRE(containers.size() == 2);
+    std::vector<SelectionId> ids;
+    for (const auto& container : containers)
+        ids.push_back(container->id().id);
+    for (SelectionId id : ids) {
+        project_interactor->select_config_container(id);
+        CHECK(preset.selected_printer_preset().materials.at(0).id == saved_id);
+    }
+    project_interactor->set_dialog_provider(nullptr);
+}
+
+TEST_CASE_METHOD(
+    PhysicalPrinterFromProjectFixture,
+    "Opening an SLA 3MF does not ask about filament selections",
+    "[ProjectInteractor][project][preset]"
+)
+{
+    auto& preset = project_interactor->preset_interactor();
+    const auto& configs = preset.printer_configs().items();
+    std::string sla_hw;
+    for (size_t i = 0; i < configs.size(); ++i) {
+        const auto& hw = workbench.preset_bundle().printer_configs.at(configs.at(i).hw_printer_config_id);
+        if (hw.technology == Slic3r::Domain::PrinterTechnology::SLA
+            && !std::ranges::empty(preset.get_printer_presets(hw.id))) {
+            sla_hw = hw.id;
+            break;
+        }
+    }
+    REQUIRE_FALSE(sla_hw.empty());
+    preset.select_printer_config(sla_hw);
+    const std::string embedded_id = preset.selected_printer_preset().materials.at(0).id;
+    const fs::path path = store_selected_project();
+    preset.set_material_selection_persistence(
+        [](const std::string&) -> std::optional<std::vector<std::string>> {
+            return std::vector<std::string>{"saved-material"};
+        },
+        [](const std::string&, const std::vector<std::string>&) {}
+    );
+    MaterialChoiceDialog dialog;
+    dialog.keep_3mf = false;
+    project_interactor->set_dialog_provider(&dialog);
+    load(path);
+    CHECK(dialog.questions == 0);
+    CHECK(preset.selected_printer_preset().materials.at(0).id == embedded_id);
+    project_interactor->set_dialog_provider(nullptr);
+}
 
 TEST_CASE_METHOD(
     PhysicalPrinterFromProjectFixture,

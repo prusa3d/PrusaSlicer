@@ -188,6 +188,33 @@ PresetInteractor::PresetInteractor(
     add_listener<IPresetChangedListener>(&m_object_settings_interactor);
 }
 
+void PresetInteractor::set_material_selection_persistence(
+    MaterialSelectionLoadCallback load_callback,
+    MaterialSelectionSaveCallback save_callback
+)
+{
+    m_material_selection_load_callback = std::move(load_callback);
+    m_material_selection_save_callback = std::move(save_callback);
+}
+
+bool PresetInteractor::has_persisted_material_selection(const std::string& printer_preset_id) const
+{
+    if (!m_material_selection_load_callback)
+        return false;
+    const auto selection = m_material_selection_load_callback(printer_preset_id);
+    return selection && std::any_of(selection->begin(), selection->end(),
+                                    [](const std::string& id) { return !id.empty(); });
+}
+
+void PresetInteractor::restore_persisted_materials_for_loaded_project(Domain::SelectionId project_id)
+{
+    auto& pending = get_or_create_project_context(project_id).pending_material_restores;
+    for (const auto& container : m_workbench.project(project_id).config_containers()) {
+        if (container->print_technology() == Domain::PrinterTechnology::FFF)
+            pending.insert(container->id().id);
+    }
+}
+
 void PresetInteractor::update_vendor_presets(std::mutex& mut, Domain::Preset::Bundle& preset_bundle, const std::string& vendor_id)
 {
     spdlog::stopwatch sw;
@@ -308,6 +335,7 @@ void PresetInteractor::update_vendor_presets(std::mutex& mut, Domain::Preset::Bu
 
 void PresetInteractor::load_preset_bundle(const IO::BundlePaths& bundle_paths)
 {
+    m_material_selection_cache.clear();
     const bool first_load = !m_workbench.has_preset_bundle();
     std::optional<Domain::Preset::Bundle> preset_bundle_opt;
 #if !defined(NDEBUG) && !DEBUG_CONDITION_EVAL && SLIC3R_DEBUG_PRESET_CACHE
@@ -1682,6 +1710,10 @@ void PresetInteractor::on_selected_config_container_changed(
     fill_print_presets(selected_preset, true, bag);
     fill_tools_presets(selected_preset, true, bag);
     fill_materials_presets(selected_preset, true, bag);
+    if (p.pending_material_restores.erase(container_id) != 0) {
+        restore_cached_materials(selected_preset, bag);
+        drop_unmatched_matdb_links(selected_preset);
+    }
 
     update_print_tool_cbi(selected_preset, container_id);
 
@@ -2901,7 +2933,11 @@ bool PresetInteractor::fill_printer_configs(bool no_data_update, ListenerInvokeL
     return selection_changed;
 }
 
-void PresetInteractor::fill_printer_presets(bool no_data_update, ListenerInvokeLaterBag& bag)
+void PresetInteractor::fill_printer_presets(
+    bool no_data_update,
+    ListenerInvokeLaterBag& bag,
+    bool cache_outgoing_selection
+)
 {
     const auto& preset_bundle = m_workbench.preset_bundle();
     const auto& p             = get_or_create_project_context(m_selected_project_id);
@@ -2953,7 +2989,9 @@ void PresetInteractor::fill_printer_presets(bool no_data_update, ListenerInvokeL
             selected_item.hw_printer_config_id,
             selected_item.id,
             no_data_update,
-            bag
+            bag,
+            {},
+            cache_outgoing_selection
         );
     } else {
         const auto& [original_printer_preset_ref, printer_is_runtime] =
@@ -3317,6 +3355,8 @@ void PresetInteractor::select_printer_config_internal(
 )
 {
     auto& selected_preset = mutable_selected_printer_preset();
+    if (!no_data_update)
+        cache_selected_materials(selected_preset);
     auto [hw_cfg, runtime] = get_printer_config(m_selected_project_id, printer_hw_config_id);
     selected_preset.hw_config = hw_cfg.get();
 
@@ -3328,13 +3368,16 @@ void PresetInteractor::select_printer_config_internal(
     ASSERT(found_and_selected);
 
     const std::string printer_preset_id = printer_preset_id_for_hw_config(printer_hw_config_id);
-    fill_printer_presets(no_data_update, bag);
+    // The hardware ID has already changed, so neither the nested selection nor the
+    // final selection may cache the old materials under the new hardware ID.
+    fill_printer_presets(no_data_update, bag, false);
     select_printer_preset_internal(
         printer_hw_config_id,
         printer_preset_id,
         no_data_update,
         bag,
-        material_types
+        material_types,
+        false
     );
 }
 
@@ -3366,12 +3409,74 @@ std::string PresetInteractor::printer_preset_id_for_hw_config(
 }
 
 
+void PresetInteractor::cache_selected_materials(
+    const Domain::Preset::SelectedPreset& selected_preset,
+    bool persist
+)
+{
+    const auto& ccc = selected_config_container_context();
+    auto& materials = m_material_selection_cache[{
+        m_selected_project_id,
+        ccc.config_container_id,
+        selected_preset.hw_config.id,
+        selected_preset.printer.id
+    }];
+    materials.clear();
+    materials.reserve(selected_preset.materials.size());
+    for (const auto& material : selected_preset.materials)
+        materials.push_back(material.id);
+
+    if (persist && m_material_selection_save_callback
+        && selected_preset.printer.origin != Domain::Preset::PresetOrigin::Runtime)
+        m_material_selection_save_callback(selected_preset.printer.id, materials);
+}
+
+void PresetInteractor::restore_cached_materials(
+    Domain::Preset::SelectedPreset& selected_preset,
+    ListenerInvokeLaterBag& bag
+)
+{
+    const auto& ccc = selected_config_container_context();
+    const MaterialSelectionCacheKey key{
+        m_selected_project_id,
+        ccc.config_container_id,
+        selected_preset.hw_config.id,
+        selected_preset.printer.id
+    };
+    std::vector<std::string> materials;
+    if (const auto it = m_material_selection_cache.find(key);
+        it != m_material_selection_cache.end()) {
+        materials = it->second;
+    } else if (m_material_selection_load_callback) {
+        const auto saved = m_material_selection_load_callback(selected_preset.printer.id);
+        if (saved)
+            materials = *saved;
+    }
+
+    for (size_t slot = 0; slot < std::min(materials.size(), selected_preset.materials.size()); ++slot) {
+        const auto& id = materials[slot];
+        if (id.empty() || id == selected_preset.materials[slot].id)
+            continue;
+        const auto* preset = get_material_preset_unsafe(
+            m_selected_project_id,
+            selected_preset.hw_config.id,
+            selected_preset.printer.id,
+            selected_preset.print.id,
+            slot,
+            id
+        ).first;
+        if (preset != nullptr)
+            select_material_preset_internal(slot, id, false, std::nullopt, bag);
+    }
+}
+
 void PresetInteractor::select_printer_preset_internal(
     const std::string& printer_hw_config_id,
     const std::string printer_preset_id, // intentionally copied
     bool no_data_update,
     ListenerInvokeLaterBag& bag,
-    const PreferredMaterialTypes& material_types
+    const PreferredMaterialTypes& material_types,
+    bool cache_outgoing_selection
 )
 {
     auto& project   = m_workbench.project(m_selected_project_id);
@@ -3381,6 +3486,8 @@ void PresetInteractor::select_printer_preset_internal(
     get_or_fail_project_context(m_selected_project_id).invalid_hw_config = std::nullopt;
 
     if (!no_data_update) {
+        if (cache_outgoing_selection)
+            cache_selected_materials(cc->selected_preset());
         fill_config_container_with_selected_preset(*cc, printer_hw_config_id, printer_preset_id, true, bag);
         const std::string any_print;
         disable_uncombinable_extruders(m_selected_project_id, *cc, any_print, bag);
@@ -3410,6 +3517,7 @@ void PresetInteractor::select_printer_preset_internal(
     fill_tools_presets(selected_preset, no_data_update, bag);
     fill_materials_presets(selected_preset, no_data_update, bag, material_types);
     if (!no_data_update) {
+        restore_cached_materials(selected_preset, bag);
         drop_unmatched_matdb_links(selected_preset);
     }
 
@@ -3664,6 +3772,7 @@ void PresetInteractor::select_material_preset(size_t material_index, const std::
 {
     ListenerInvokeLaterBag bag;
     select_material_preset_internal(material_index, id, false, matdb_uuid, bag);
+    cache_selected_materials(selected_printer_preset(), user);
     bag.add([this] { invoke_slicing_input_changed(); });
 
     if (user) {
