@@ -239,3 +239,4 @@ src/slic3r-shared-wx/src/Slic3r/App/WX/WebView/WebView.cpp
 src/slic3r-shared-wx/src/Slic3r/App/WX/WipingDialog.cpp
 src/slic3r-shared-wx/src/Slic3r/Biz/WX/FontManager.cpp
 src/slic3r-shared-wx/src/Slic3r/Biz/WX/FontUtils.cpp
+src/slic3r-shared/src/Slic3r/Biz/ObjectList/ConfigContainerBedObservableList.cpp

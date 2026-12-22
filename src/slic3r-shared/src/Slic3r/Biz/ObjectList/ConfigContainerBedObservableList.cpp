@@ -1,11 +1,14 @@
 #include "Slic3r/Biz/ObjectList/ConfigContainerBedObservableList.hpp"
 
+#include "Slic3r/Biz/I18N.hpp"
 #include "Slic3r/Biz/ProjectInteractor.hpp"
 #include "Slic3r/Biz/Scene/SceneInteractor.hpp"
 
 #include "Slic3r/Domain/ConfigContainer.hpp"
 #include "Slic3r/Domain/BedInstance.hpp"
 #include "Slic3r/Domain/ElementRef.hpp"
+
+#include <fmt/format.h>
 
 namespace Slic3r::Biz::ObjectList {
 
@@ -86,7 +89,8 @@ void ConfigContainerBedObservableList::update_data()
             status ? std::optional{status->code} : std::nullopt;
 
         m_items.emplace_back(
-            bed->name(),
+            // TRN {} is the number of the bed, e.g. "1".
+            fmt::format(fmt::runtime(_u8L("Bed {}")), bed->label()),
             bed_id,
             m_config_container_id,
             can_be_deleted,

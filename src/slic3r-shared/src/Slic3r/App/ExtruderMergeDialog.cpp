@@ -83,7 +83,13 @@ std::string usage_text(
         usage.tool_change_beds
         | std::views::transform(
             [&](const Domain::BedRef& ref)
-            { return project.find_bed_instance_by_id(ref.instance_id)->name(); }
+            {
+                return fmt::format(
+                    // TRN {} is the number of the bed, e.g. "1".
+                    fmt::runtime(Biz::_u8L("Bed {}")),
+                    project.find_bed_instance_by_id(ref.instance_id)->label()
+                );
+            }
         );
 
     std::vector<std::string> painted;
