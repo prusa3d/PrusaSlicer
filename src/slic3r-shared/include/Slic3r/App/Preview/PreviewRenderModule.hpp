@@ -56,6 +56,24 @@ struct GCodeViewTypeState
 {
     std::optional<libvgcode::ViewType> user_choice;
     std::optional<libvgcode::ViewType> last_heuristic;
+
+    /**
+     * @brief Returns the view type to show for a newly loaded result.
+     *
+     * A result without G-code, shown during slicing, reports every material slot as used. It
+     * may change the shown view, but it never drops the choice of the user.
+     */
+    libvgcode::ViewType update(libvgcode::ViewType heuristic, bool has_gcode)
+    {
+        if (last_heuristic != heuristic) {
+            if (!has_gcode) {
+                return heuristic;
+            }
+            user_choice.reset();
+            last_heuristic = heuristic;
+        }
+        return user_choice.value_or(heuristic);
+    }
 };
 
 struct ProjectGCodeViewTypeStates
