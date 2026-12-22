@@ -851,7 +851,7 @@ void DesktopApp::init_translations()
         );
         app_config.set(
             "translation_language",
-            localization().language_description(localization().active_language())
+            localization().active_language()
         );
         app_config.save();
     }
