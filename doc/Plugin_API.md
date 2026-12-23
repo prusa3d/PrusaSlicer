@@ -81,13 +81,30 @@ The table `info` describes plugin with following keys:
   - `name` (string) name of key in table as first argument passed to the `execute()` function.
   - `label` (string) displayed name in UI 
   - `type` (string) type of value / UI control, allowed values are:
-    - `float` (UI: number input)
-    - `int` (UI: number input)
+    - `float` (UI: number input or slider)
+    - `int` (UI: number input or slider)
     - `bool` (UI: checkbox)
     - `combox` (UI: combo box)
     - `font` (UI: combo box with fill)
   - `default` (number or string) default value, only for `type` in one of `float`, `int` or `bool`
   - `allowed_values` (array of strings) list of items to choose from, only for `type="combobox"`
+  - `min`, `max`, `step`, `unit`, `show_range` turn a number into a [slider](#sliders)
+
+#### Sliders
+
+An `int` or `float` with both `min` and `max` is shown as a slider with a number input.
+- `min`, `max` (number) limits of the value
+- `default` must be between `min` and `max` and is moved to the nearest step. Without it the slider starts at `min`.
+- `step` (number) increment, required for `float`, 1 by default for `int`, 0.000001 at least. The distance from `min` to `max` must be a whole number of steps.
+- `unit` (string) optional text after the number, e.g. `"mm"`
+- `show_range` (boolean) shows the limits left and right of the slider, `false` by default
+
+```lua
+{name = "size", label = "Size", type = "float", default = 1.5,
+    min = 0.8, max = 2.0, step = 0.1, unit = "mm", show_range = true}
+```
+
+A mistake in these keys keeps the plugin from loading. The reason is written to the log.
 
 ### Plugin `execute` function
 

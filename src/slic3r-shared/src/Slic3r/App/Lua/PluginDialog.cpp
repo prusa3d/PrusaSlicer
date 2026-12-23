@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "Slic3r/App/Lua/PluginDialog.hpp"
@@ -7,6 +9,7 @@
 #include "Slic3r/App/Yoga/InputTextField.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/SliderWithInput.hpp"
 #include "Slic3r/App/Yoga/ToggleButton.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/Biz/I18N.hpp"
@@ -148,6 +151,72 @@ private:
     Yoga::InputTextField* m_textfield{nullptr};
 };
 
+/// Number of decimals needed to write the value, six at most.
+int decimals(double value)
+{
+    constexpr int max_decimals = 6;
+    int count                  = 0;
+    for (; count < max_decimals; ++count) {
+        const double scaled = value * std::pow(10., count);
+        if (std::abs(scaled - std::round(scaled)) < 1e-6) {
+            break;
+        }
+    }
+    return count;
+}
+
+/// Number limited by `PluginParamDef::range`.
+class SliderControl : public Details::IParamControl
+{
+public:
+    SliderControl(
+        const PluginParamDef& param_def,
+        const std::optional<PluginParamValue>& init_value
+    ) :
+        m_range(param_def.range.value()),
+        m_is_int(param_def.type == "int"),
+        m_decimals(std::max(decimals(m_range.min), decimals(m_range.step))),
+        m_init_value(m_range.min)
+    {
+        if (init_value.has_value()) {
+            if (const auto* v = std::get_if<double>(&init_value.value())) {
+                m_init_value = *v;
+            } else if (const auto* v = std::get_if<int>(&init_value.value())) {
+                m_init_value = *v;
+            }
+        }
+    }
+
+    PluginParamValue value() const override
+    {
+        if (m_is_int) {
+            return static_cast<int>(std::lround(m_slider->value()));
+        }
+        // The slider adds up steps, the rounding makes 1.5 of 1.5000000000000002.
+        const double scale = std::pow(10., m_decimals);
+        return std::round(m_slider->value() * scale) / scale;
+    }
+
+    Yoga::Item& emplace_control(Yoga::Item& parent) override
+    {
+        m_slider = parent.emplace_back<Yoga::SliderWithInput>(m_range.unit);
+        m_slider->set_input_width(60.);
+        m_slider->set_begin_value(m_range.min);
+        m_slider->set_end_value(m_range.max);
+        m_slider->set_step(m_range.step);
+        m_slider->set_validator_precision(m_decimals);
+        m_slider->set_range_labels_visible(m_range.show_range);
+        m_slider->set_value(m_init_value);
+        return *m_slider;
+    }
+private:
+    PluginParamRange m_range;
+    bool m_is_int;
+    int m_decimals;
+    double m_init_value;
+    Yoga::SliderWithInput* m_slider{nullptr};
+};
+
 template <typename ValueT>
 class ComboBoxControl : public Details::IParamControl
 {
@@ -238,7 +307,9 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
         auto init_it = param_values.find(param.name);
         auto init_value =
             init_it == param_values.end() ? param.default_value : std::make_optional(init_it->second);
-        if (param.type == "string") {
+        if (param.range.has_value()) {
+            emplace_slider_param(param, init_value);
+        } else if (param.type == "string") {
             emplace_string_param(param, init_value);
         } else if (param.type == "float") {
             emplace_float_param(param, init_value);
@@ -279,6 +350,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     constexpr int button_height = 40;
 
     LayoutButton* ok_btn = buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Run"));
+    ok_btn->set_object_name("PluginRun");
     ok_btn->set_content_padding(button_padding);
     ok_btn->callbacks().action = [this]()
     {
@@ -346,6 +418,17 @@ void PluginDialog::emplace_int_param(
     style_control(it->second->emplace_control(row));
 }
 
+void PluginDialog::emplace_slider_param(
+    const PluginParamDef& param,
+    const std::optional<PluginParamValue>& default_value
+)
+{
+    auto& row    = emplace_row(param.label.c_str());
+    auto [it, _] =
+        m_param_controls.emplace(param.name, std::make_unique<SliderControl>(param, default_value));
+    style_control(it->second->emplace_control(row));
+}
+
 void PluginDialog::emplace_bool_param(
     const PluginParamDef& param,
     std::optional<PluginParamValue> default_value
@@ -398,6 +481,7 @@ void PluginDialog::emplace_combobox_param(
 Yoga::Item& PluginDialog::emplace_row(const char* label)
 {
     auto* row = content()->emplace_back<Yoga::Item>();
+    row->set_object_name("PluginParamRow");
     row->set_orientation(Yoga::Orientation::Horizontal);
     row->set_flex_grow(1.f);
     row->set_flex_shrink(0.f);
