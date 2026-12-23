@@ -55,8 +55,22 @@ void SliderWithInput::Create()
     m_unit = emplace_back<Text>("");
     m_unit->set_visible(false);
 
+    const auto emplace_range_label = [this](const std::string& name)
+    {
+        Text* label = emplace_back<Text>("");
+        label->set_object_name(name);
+        label->set_text_color(
+            m_theme->color_imgui(Platform::Color::Text, Platform::ColorGroup::Disabled)
+        );
+        label->set_flex_shrink(0.f);
+        label->set_visible(false);
+        return label;
+    };
+
+    m_begin_label = emplace_range_label("SliderBeginLabel");
     m_slider = emplace_back<Slider>();
     m_slider->set_flex_grow(1);
+    m_end_label = emplace_range_label("SliderEndLabel");
     m_slider->callbacks().value_changed = [this](double value) {
         if (DoubleValidator* double_validator = dynamic_cast<DoubleValidator*>(m_input->validator());
             double_validator && double_validator->precision())
@@ -103,6 +117,7 @@ void SliderWithInput::set_begin_value(double begin)
     } else {
         dynamic_cast<DoubleValidator*>(validator())->set_from(begin);
     }
+    update_range_labels();
 }
 
 double SliderWithInput::end() const
@@ -132,6 +147,7 @@ void SliderWithInput::set_end_value(double end)
             double_validator->set_to(end);
         }
     }
+    update_range_labels();
 }
 
 double SliderWithInput::step() const
@@ -159,12 +175,14 @@ void SliderWithInput::set_validator(std::unique_ptr<Validator> validator_in)
         m_slider->set_begin_value(int_validator->from());
         m_slider->set_end_value(int_validator->to());
     }
+    update_range_labels();
 }
 
 void SliderWithInput::set_validator_precision(int precision)
 {
     if (DoubleValidator* double_validator = dynamic_cast<DoubleValidator*>(validator())) {
         double_validator->set_precision(precision);
+        update_range_labels();
     } else {
         // do nothing
     }
@@ -202,6 +220,37 @@ const std::string& SliderWithInput::unit() const
 void SliderWithInput::set_unit(const std::string& unit)
 {
     m_unit->set_text(unit);
+}
+
+bool SliderWithInput::range_labels_visible() const
+{
+    return m_begin_label->is_self_visible();
+}
+
+void SliderWithInput::set_range_labels_visible(bool visible)
+{
+    m_begin_label->set_visible(visible);
+    m_end_label->set_visible(visible);
+    update_range_labels();
+}
+
+void SliderWithInput::update_range_labels()
+{
+    if (!range_labels_visible()) {
+        return;
+    }
+    m_begin_label->set_text(format_value(begin()));
+    m_end_label->set_text(format_value(end()));
+}
+
+std::string SliderWithInput::format_value(double value) const
+{
+    if (const auto* double_validator = dynamic_cast<DoubleValidator*>(validator());
+        double_validator && double_validator->precision())
+    {
+        return fmt::format("{1:.{0}f}", double_validator->precision().value(), value);
+    }
+    return fmt::format("{:.10g}", value);
 }
 
 } // namespace Slic3r::App::Yoga

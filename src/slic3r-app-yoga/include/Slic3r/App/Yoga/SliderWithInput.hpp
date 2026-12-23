@@ -60,13 +60,21 @@ public:
     const std::string& unit() const;
     void set_unit(const std::string& unit);
 
+    bool range_labels_visible() const;
+    /// @brief Shows the begin value left of the track and the end value right of it. Off by default.
+    void set_range_labels_visible(bool visible);
+
 private:
     void Create();
+    void update_range_labels();
+    std::string format_value(double value) const;
 
 private:
     Slider* m_slider = nullptr;
     InputTextField* m_input = nullptr;
     Text* m_unit;
+    Text* m_begin_label = nullptr;
+    Text* m_end_label = nullptr;
     Callbacks m_callbacks;
 };
 
