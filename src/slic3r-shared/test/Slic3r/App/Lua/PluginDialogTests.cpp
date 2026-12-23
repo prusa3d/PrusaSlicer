@@ -3,10 +3,12 @@
 #include "PluginTestUtils.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <Slic3r/App/Yoga/ComboBox.hpp>
 #include <Slic3r/App/Yoga/LayoutButton.hpp>
 #include <Slic3r/App/Yoga/Text.hpp>
+#include <Slic3r/App/Yoga/ToggleButton.hpp>
 
 #include <Slic3r/App/Yoga/TestUtils/YogaComponentFixture.hpp>
 
@@ -17,6 +19,7 @@
 
 using namespace Slic3r::App;
 using namespace Slic3r::App::Lua;
+using Catch::Matchers::WithinAbs;
 
 namespace {
 
@@ -95,7 +98,17 @@ struct PluginDialogFixture : public YogaComponentFixture
     /// Text of the row, nullptr when the row has none.
     Yoga::Text* label(const std::string& param) const
     {
-        return dynamic_cast<Yoga::Text*>(row(param)->items().front());
+        Yoga::Item* first = row(param)->items().front();
+        if (auto* text = dynamic_cast<Yoga::Text*>(first)) {
+            return text;
+        }
+        return first->items().empty() ? nullptr : dynamic_cast<Yoga::Text*>(first->items().front());
+    }
+
+    /// Width the label takes from the row, including the space next to it.
+    float label_width(const std::string& param) const
+    {
+        return row(param)->items().front()->width();
     }
 
     template <typename T = Yoga::Item>
@@ -136,6 +149,70 @@ TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: dropdown labels", "[plugin]
     CHECK(label("font")->text() == "Font");
     CHECK(row("plain")->items().size() == 1);
     CHECK(control<Yoga::ComboBox>("plain")->current_label() == "One");
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: label width", "[plugin]")
+{
+    open(R"(
+        {name='text', label='A', label_width=40, type='string'},
+        {name='num', label='Longer label', label_width=40, type='int'},
+        {name='combo', label='Mid', label_width=40, type='combobox', allowed_values={'One entry that is long'}},
+        {name='flag', label='Toggle', label_width=40, type='bool'}
+    )");
+    const float left = control("text")->left();
+    for (const std::string param : {"text", "num", "combo", "flag"}) {
+        CAPTURE(param);
+        REQUIRE(label(param));
+        CHECK_THAT(label_width(param), WithinAbs(row(param)->width() * 0.4f, 1.f));
+        CHECK_THAT(control(param)->left(), WithinAbs(left, 1.f));
+    }
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: long label wraps", "[plugin]")
+{
+    open(R"(
+        {name='short', label='A', label_width=20, type='int'},
+        {name='long', label='A label made of quite many words', label_width=20, type='int'}
+    )");
+    CHECK_THAT(control("long")->left(), WithinAbs(control("short")->left(), 1.f));
+    CHECK(row("long")->height() > row("short")->height() + 1.f);
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: rows without a label width", "[plugin]")
+{
+    open(R"(
+        {name='short', label='A', type='int'},
+        {name='long', label='A considerably longer label', type='int'},
+        {name='flag', label='Toggle', type='bool'}
+    )");
+    CHECK(control("long")->left() > control("short")->left() + 10.f);
+    CHECK(row("flag")->items().size() == 1);
+    CHECK(control<Yoga::ToggleButton>("flag")->get_label() == "Toggle");
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: toggle label with a label width", "[plugin]")
+{
+    open("{name='flag', label='Toggle', label_width=40, type='bool'}");
+    REQUIRE(label("flag"));
+    CHECK(label("flag")->text() == "Toggle");
+    CHECK(control<Yoga::ToggleButton>("flag")->get_label().empty());
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: label width per field", "[plugin]")
+{
+    open("{name='c', label='Label', type='int'}");
+    const float plain_left   = control("c")->left();
+    const float dialog_width = dialog->content_item()->width();
+
+    open(R"(
+        {name='a', label='Label', label_width=20, type='int'},
+        {name='b', label='Label', label_width=40, type='int'},
+        {name='c', label='Label', type='int'}
+    )");
+    CHECK_THAT(label_width("a"), WithinAbs(row("a")->width() * 0.2f, 1.f));
+    CHECK_THAT(label_width("b"), WithinAbs(row("b")->width() * 0.4f, 1.f));
+    CHECK_THAT(control("c")->left(), WithinAbs(plain_left, 1.f));
+    CHECK_THAT(dialog->content_item()->width(), WithinAbs(dialog_width, 1.f));
 }
 
 TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: values are returned unchanged", "[plugin]")

@@ -15,6 +15,9 @@ namespace Slic3r::App::Lua {
 
 namespace {
 
+/// Space between a label with a set width and its control.
+constexpr float label_gap = 10.f;
+
 class StringControl : public Details::IParamControl
 {
 public:
@@ -69,7 +72,10 @@ public:
 
     Yoga::Item& emplace_control(Yoga::Item& parent) override
     {
-        m_toggle_button = parent.emplace_back<Yoga::ToggleButton>(m_param_def.label);
+        m_toggle_button = parent.emplace_back<Yoga::ToggleButton>(
+            // With a label width the label has its own place in the row.
+            m_param_def.label_width.has_value() ? std::string{} : m_param_def.label
+        );
         bool val{false};
         if (m_init_value.has_value()) {
             val = std::get<bool>(m_init_value.value());
@@ -313,10 +319,10 @@ void PluginDialog::emplace_string_param(
     std::optional<PluginParamValue> default_value
 )
 {
-    auto& row = emplace_row(param.label.c_str());
+    auto& row = emplace_row(param, true);
     auto [it, _] =
         m_param_controls.emplace(param.name, std::make_unique<StringControl>(param, default_value));
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 }
 
 void PluginDialog::emplace_float_param(
@@ -324,13 +330,13 @@ void PluginDialog::emplace_float_param(
     std::optional<PluginParamValue> default_value
 )
 {
-    auto& row     = emplace_row(param.label.c_str());
+    auto& row     = emplace_row(param, true);
     using Control = NumberControl<Yoga::DoubleValidator, double>;
     auto [it, _]  = m_param_controls.emplace(
         param.name,
         std::make_unique<Control>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 }
 
 void PluginDialog::emplace_int_param(
@@ -338,13 +344,13 @@ void PluginDialog::emplace_int_param(
     std::optional<PluginParamValue> default_value
 )
 {
-    auto& row     = emplace_row(param.label.c_str());
+    auto& row     = emplace_row(param, true);
     using Control = NumberControl<Yoga::IntValidator, int>;
     auto [it, _]  = m_param_controls.emplace(
         param.name,
         std::make_unique<Control>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 }
 
 void PluginDialog::emplace_bool_param(
@@ -352,12 +358,12 @@ void PluginDialog::emplace_bool_param(
     std::optional<PluginParamValue> default_value
 )
 {
-    auto& row = emplace_row();
+    auto& row = emplace_row(param, param.label_width.has_value());
     auto [it, _] = m_param_controls.emplace(
         param.name,
         std::make_unique<BoolControl>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 }
 
 void PluginDialog::emplace_combobox_param(
@@ -366,12 +372,12 @@ void PluginDialog::emplace_combobox_param(
     const std::optional<PluginParamValue>& default_value
 )
 {
-    auto& row = emplace_row(param.has_label ? param.label.c_str() : nullptr);
+    auto& row = emplace_row(param, param.has_label);
     auto [it, _] = m_param_controls.emplace(
         param.name,
         std::make_unique<ComboBoxControl<std::string>>(param, allowed_values, allowed_values, default_value)
     );
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 
 }
 
@@ -381,7 +387,7 @@ void PluginDialog::emplace_combobox_param(
     const std::optional<PluginParamValue>& default_value
 )
 {
-    auto& row = emplace_row(param.has_label ? param.label.c_str() : nullptr);
+    auto& row = emplace_row(param, param.has_label);
     using CBC = ComboBoxControl<Domain::FontDescriptor>;
     CBC::Labels labels;
     std::ranges::transform(allowed_values, std::back_inserter(labels), [](const auto& f) { return f.name; });
@@ -390,13 +396,13 @@ void PluginDialog::emplace_combobox_param(
         param.name,
         std::make_unique<CBC>(param, allowed_values, labels, default_value)
     );
-    style_control(it->second->emplace_control(row));
+    style_control(param, it->second->emplace_control(row));
 
 }
 
 
 
-Yoga::Item& PluginDialog::emplace_row(const char* label)
+Yoga::Item& PluginDialog::emplace_row(const PluginParamDef& param, bool with_label)
 {
     auto* row = content()->emplace_back<Yoga::Item>();
     row->set_object_name("PluginParamRow");
@@ -406,15 +412,36 @@ Yoga::Item& PluginDialog::emplace_row(const char* label)
     row->set_justify_content(YGJustifySpaceBetween);
     row->set_align_items(YGAlignCenter);
 
-    if (label) {
-        row->emplace_back<Yoga::Text>(label)->set_flex_grow(1.f);
+    if (!with_label) {
+        return *row;
     }
+    if (!param.label_width.has_value()) {
+        row->emplace_back<Yoga::Text>(param.label)->set_flex_grow(1.f);
+        return *row;
+    }
+    // The label and the control share the row by their grow factors. A width in percent would be
+    // resolved against the window while the dialog is measured, and widen the dialog.
+    auto* cell = row->emplace_back<Yoga::Item>();
+    cell->set_width(0.f);
+    cell->set_flex_grow(static_cast<float>(*param.label_width));
+    cell->set_flex_shrink(0.f);
+    auto* label = cell->emplace_back<Yoga::Text>(param.label);
+    label->set_flex_grow(1.f);
+    label->set_margin(Yoga::Margins(0.f, 0.f, label_gap, 0.f));
+    label->set_wrap_mode(Yoga::Text::WrapMode::Wrap);
 
     return *row;
 }
 
-void PluginDialog::style_control(Yoga::Item& ctrl)
+void PluginDialog::style_control(const PluginParamDef& param, Yoga::Item& ctrl)
 {
+    if (param.label_width.has_value()) {
+        // Every width set on the control would shift the proportion of the two.
+        ctrl.set_min_width(0.f);
+        ctrl.set_width(0.f);
+        ctrl.set_flex_grow(static_cast<float>(100. - *param.label_width));
+        return;
+    }
     ctrl.set_flex_grow(3);
 }
 

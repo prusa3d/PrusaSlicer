@@ -54,8 +54,8 @@ private:
         const std::optional<PluginParamValue>& default_value
     );
 
-    Yoga::Item& emplace_row(const char* label=nullptr);
-    void style_control(Yoga::Item& ctrl);
+    Yoga::Item& emplace_row(const PluginParamDef& param, bool with_label);
+    void style_control(const PluginParamDef& param, Yoga::Item& ctrl);
 
     void collect_values(PluginParamValueMap& param_values) const;
 
