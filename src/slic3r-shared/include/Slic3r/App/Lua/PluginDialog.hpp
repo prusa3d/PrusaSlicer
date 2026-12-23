@@ -54,6 +54,8 @@ private:
         const std::optional<PluginParamValue>& default_value
     );
 
+    /// @brief Starts a new block. The following rows go into it.
+    void emplace_block(const std::optional<PluginSectionDef>& section);
     Yoga::Item& emplace_row(const char* label=nullptr);
     void style_control(Yoga::Item& ctrl);
 
@@ -61,6 +63,7 @@ private:
 
 private:
     std::optional<PluginMeta> m_meta;
+    Yoga::Item* m_block{nullptr}; ///< last block, the rows of one section or of params outside of sections
     Details::IParamControlMap m_param_controls;
     ProcessFunction m_process_function;
     Domain::FontList m_fonts;
