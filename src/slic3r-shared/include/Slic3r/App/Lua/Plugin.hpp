@@ -25,6 +25,18 @@ tl::expected<PluginType, std::string> parse_plugin_type(std::string_view s);
 using PluginParamValue = std::variant<bool, int, double, std::string, Domain::FontDescriptor>;
 using PluginParamValueMap = std::map<std::string, PluginParamValue>;
 
+/// @brief Limits of a number and the way they are presented.
+struct PluginParamRange
+{
+    double min{0.};
+    double max{0.};
+    double step{1.};
+    /// Text shown after the number, may be empty.
+    std::string unit;
+    /// Whether the limits themselves are shown.
+    bool show_range{false};
+};
+
 struct PluginParamDef
 {
     std::string name;
@@ -32,6 +44,7 @@ struct PluginParamDef
     std::string type;
     std::optional<PluginParamValue> default_value;
     std::vector<std::string> allowed_values;
+    std::optional<PluginParamRange> range;
 };
 
 using PluginParamDefs = std::vector<PluginParamDef>;
