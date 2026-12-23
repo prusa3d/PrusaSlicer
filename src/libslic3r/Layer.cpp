@@ -731,6 +731,10 @@ void Layer::make_perimeters()
                 continue;
             }
 
+            if (this->id() == 0 && curr_config.first_layer_perimeters != next_config.first_layer_perimeters) {
+                continue;
+            }
+
             // Now, we are sure that we want to merge LayerRegions in any case.
             layer_region_reset_perimeters(next_region);
             layer_region_ids.push_back(next_region_id);

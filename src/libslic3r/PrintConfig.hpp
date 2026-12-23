@@ -798,9 +798,9 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,                top_solid_min_thickness))
     ((ConfigOptionFloatOrPercent,       top_solid_infill_speed))
     ((ConfigOptionBool,                 wipe_into_infill))
-    // Single perimeter.
+    // Reduced number of perimeters.
     ((ConfigOptionEnum<TopOnePerimeterType>, top_one_perimeter_type))
-    ((ConfigOptionBool,                 only_one_perimeter_first_layer))
+    ((ConfigOptionInt,                  first_layer_perimeters))
 
     ((ConfigOptionEnum<ScarfSeamPlacement>, scarf_seam_placement))
     ((ConfigOptionBool,                     scarf_seam_only_on_smooth))

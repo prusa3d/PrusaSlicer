@@ -522,3 +522,13 @@ TEST_CASE("Config bundle loaded as a config does not keep a network bed texture"
 #endif
     CHECK(printer.opt_string("bed_custom_model") == local_model);
 }
+
+TEST_CASE("Legacy only_one_perimeter_first_layer is converted to first_layer_perimeters", "[Config]")
+{
+    DynamicPrintConfig config;
+    config.set_deserialize_strict("only_one_perimeter_first_layer", "1");
+    CHECK(config.opt_int("first_layer_perimeters") == 1);
+    config.set_deserialize_strict("only_one_perimeter_first_layer", "0");
+    CHECK(config.opt_int("first_layer_perimeters") == 0);
+    CHECK(! config.has("only_one_perimeter_first_layer"));
+}
