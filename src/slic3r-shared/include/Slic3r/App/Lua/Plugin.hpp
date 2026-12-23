@@ -34,6 +34,8 @@ struct PluginParamDef
     std::vector<std::string> allowed_values;
     /// Index into `PluginMeta::sections`, empty for a param outside of sections.
     std::optional<std::size_t> section;
+    /// Condition over the values of all params, no condition means always visible.
+    std::optional<Domain::Expr::ExprAst> visible_if;
 };
 
 using PluginParamDefs = std::vector<PluginParamDef>;
@@ -42,6 +44,8 @@ using PluginParamDefs = std::vector<PluginParamDef>;
 struct PluginSectionDef
 {
     std::string label;
+    /// Condition over the values of all params, no condition means always visible.
+    std::optional<Domain::Expr::ExprAst> visible_if;
 };
 
 struct PluginMeta

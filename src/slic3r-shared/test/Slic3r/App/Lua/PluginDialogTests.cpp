@@ -3,10 +3,14 @@
 #include "PluginTestUtils.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <Slic3r/App/Yoga/ComboBox.hpp>
+#include <Slic3r/App/Yoga/InputTextField.hpp>
 #include <Slic3r/App/Yoga/LayoutButton.hpp>
 #include <Slic3r/App/Yoga/Separator.hpp>
 #include <Slic3r/App/Yoga/Text.hpp>
+#include <Slic3r/App/Yoga/ToggleButton.hpp>
 
 #include <Slic3r/App/Yoga/TestUtils/YogaComponentFixture.hpp>
 
@@ -17,6 +21,7 @@
 
 using namespace Slic3r::App;
 using namespace Slic3r::App::Lua;
+using Catch::Matchers::WithinAbs;
 
 namespace {
 
@@ -111,6 +116,37 @@ struct PluginDialogFixture : public YogaComponentFixture
         return texts;
     }
 
+    template <typename T = Yoga::Item>
+    T* control(const std::string& param) const
+    {
+        auto* result = dynamic_cast<T*>(row(param)->items().back());
+        INFO(param);
+        REQUIRE(result);
+        return result;
+    }
+
+    void toggle(const std::string& param, bool checked)
+    {
+        control<Yoga::ToggleButton>(param)->set_checked(checked);
+        settle();
+    }
+
+    void select(const std::string& param, int index)
+    {
+        auto* combo = control<Yoga::ComboBox>(param);
+        combo->set_current_index(index);
+        combo->callbacks().selection_changed(index);
+        settle();
+    }
+
+    void edit(const std::string& param, const std::string& text)
+    {
+        auto* field = control<Yoga::InputTextField>(param);
+        field->set_text(text);
+        field->callbacks().text_edited();
+        settle();
+    }
+
     PluginParamValueMap run()
     {
         result.clear();
@@ -135,7 +171,7 @@ TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: blocks are divided by separ
         {name='c', type='int'}
     )");
     const auto has_separator = [](const Yoga::Item* block)
-    { return dynamic_cast<Yoga::Separator*>(block->items().front()) != nullptr; };
+    { return block->items().front()->is_visible(); };
     REQUIRE(find_all("PluginParamBlock").size() == 3);
     CHECK_FALSE(has_separator(block(0)));
     CHECK(has_separator(block(1)));
@@ -180,4 +216,95 @@ TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: a second plugin starts clea
     const auto values = run();
     REQUIRE(values.size() == 1);
     CHECK(std::get<int>(values.at("only")) == 5);
+}
+
+namespace {
+
+const std::string TEXT_SECTION = R"(
+    {name='add_text', label='Add text', type='bool'},
+    {type='section', label='Text', visible_if='add_text', params={
+        {name='text', label='Text', type='string', default='Hello'},
+        {name='size', label='Size', type='float', default=8}
+    }}
+)";
+
+} // namespace
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: toggle shows and hides a section", "[plugin]")
+{
+    open(TEXT_SECTION);
+    const float height = dialog->content_item()->height();
+    CHECK_FALSE(block(1)->is_visible());
+
+    toggle("add_text", true);
+    CHECK(block(1)->is_visible());
+    CHECK(row("text")->is_visible());
+    CHECK(dialog->content_item()->height() > height + 20.f);
+
+    toggle("add_text", false);
+    CHECK_FALSE(block(1)->is_visible());
+    CHECK_THAT(dialog->content_item()->height(), WithinAbs(height, 1.f));
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: dropdown shows a single field", "[plugin]")
+{
+    open(R"(
+        {name='shape', type='combobox', allowed_values={'Round', 'Square'}},
+        {name='width', type='float', visible_if='shape == "Square"'},
+        {name='last', type='int'}
+    )");
+    CHECK_FALSE(row("width")->is_visible());
+    select("shape", 1);
+    CHECK(row("width")->is_visible());
+    CHECK(row("last")->is_visible());
+    select("shape", 0);
+    CHECK_FALSE(row("width")->is_visible());
+}
+
+TEST_CASE_METHOD(
+    PluginDialogFixture,
+    "PluginDialog: finished number edit updates a condition",
+    "[plugin]"
+)
+{
+    open("{name='count', type='int', default=1}, {name='w', type='int', visible_if='count > 2'}");
+    CHECK_FALSE(row("w")->is_visible());
+    control<Yoga::InputTextField>("count")->set_text("3");
+    settle();
+    CHECK_FALSE(row("w")->is_visible());
+    control<Yoga::InputTextField>("count")->callbacks().text_edited();
+    CHECK(row("w")->is_visible());
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: hidden fields keep their value", "[plugin]")
+{
+    open(TEXT_SECTION);
+    toggle("add_text", true);
+    edit("text", "Screws");
+    toggle("add_text", false);
+    CHECK(std::get<std::string>(run().at("text")) == "Screws");
+
+    open(TEXT_SECTION, {{"add_text", false}, {"text", std::string{"Nuts"}}, {"size", 8.}});
+    toggle("add_text", true);
+    CHECK(control<Yoga::InputTextField>("text")->text() == "Nuts");
+    toggle("add_text", false);
+    toggle("add_text", true);
+    CHECK(control<Yoga::InputTextField>("text")->text() == "Nuts");
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: reopening uses the last values", "[plugin]")
+{
+    open(TEXT_SECTION, {{"add_text", true}, {"text", std::string{"Nuts"}}, {"size", 8.}});
+    CHECK(block(1)->is_visible());
+}
+
+TEST_CASE_METHOD(PluginDialogFixture, "PluginDialog: dropdown without entries", "[plugin]")
+{
+    open(R"(
+        {name='empty', type='combobox'},
+        {name='on', type='bool'},
+        {name='w', type='int', visible_if='on'}
+    )");
+    CHECK_FALSE(row("w")->is_visible());
+    CHECK(std::get<std::string>(run().at("empty")).empty());
 }

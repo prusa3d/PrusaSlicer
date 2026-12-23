@@ -88,6 +88,7 @@ The table `info` describes plugin with following keys:
     - `font` (UI: combo box with fill)
   - `default` (number or string) default value, only for `type` in one of `float`, `int` or `bool`
   - `allowed_values` (array of strings) list of items to choose from, only for `type="combobox"`
+  - `visible_if` (string) [condition](#conditions) for showing the parameter
 
 #### Sections
 
@@ -95,6 +96,7 @@ A section is a titled group of parameters. It is an entry of `params` with the f
 - `type` always `"section"`
 - `label` (string) displayed title
 - `params` (array) parameters in the section. Sections cannot be nested.
+- `visible_if` (string) optional [condition](#conditions) for showing the whole section
 
 ```lua
 params = {
@@ -108,7 +110,27 @@ params = {
 
 Sections only affect the dialog. The value of a parameter `text` in a section is read as `params.text`.
 
-Versions of PrusaSlicer without support for sections cannot open such a plugin. Set `min_slicer_version` in the manifest to the first version that supports them.
+Versions of PrusaSlicer without support for sections cannot open such a plugin. Set `min_slicer_version` in the manifest to the first version that supports them. Older versions ignore `visible_if`.
+
+#### Conditions
+
+A condition is an expression over the values of all parameters, for example `add_text`, `not add_text`, `shape == "Square"` or `count > 2 and shape != "Round"`.
+- Operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not` and brackets. Both sides of a comparison need the same type. Texts are in double quotes.
+- Only parameters whose `name` consists of letters, digits and `_` can be used. The name must not start with a digit.
+- A `combobox` is compared by the exact text of the chosen item, a `font` by its name.
+- A parameter in a section is shown when both its own condition and the one of the section hold.
+- Hidden parameters keep their value and are still passed to `execute()`. Check the controlling parameter in the script.
+
+```lua
+params = {
+    {name = "add_text", label = "Add text", type = "bool", default = false},
+    {type = "section", label = "Text", visible_if = "add_text", params = {
+        {name = "text", label = "Text", type = "string", default = ""},
+    }},
+}
+```
+
+A condition that is not valid keeps the plugin from loading. The reason is written to the log.
 
 ### Plugin `execute` function
 

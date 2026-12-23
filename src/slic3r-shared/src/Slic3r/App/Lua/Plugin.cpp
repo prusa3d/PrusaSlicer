@@ -1,5 +1,6 @@
 #include "Slic3r/App/Lua/Plugin.hpp"
 
+#include "Slic3r/App/Lua/PluginVisibility.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/Biz/Lua/LuaException.hpp"
 #include "Slic3r/Biz/Expr/Parser.hpp"
@@ -8,6 +9,7 @@
 #include <fmt/format.h>
 #include <algorithm>
 #include <ranges>
+#include <regex>
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/operations.hpp>
 
@@ -20,6 +22,26 @@ const std::unordered_map<PluginType, std::string> PLUGIN_TYPE_NAMES = {
     {PluginType::ProjectPlugin, "project.plugin"},
     {PluginType::PrintMode, "print.print_mode"}
 };
+
+using Condition = std::optional<Domain::Expr::ExprAst>;
+
+tl::expected<Condition, std::string> parse_visible_if(const sol::table& entry)
+{
+    const sol::object source = entry["visible_if"];
+    if (!source.valid()) {
+        return Condition{};
+    }
+    if (!source.is<std::string>()) {
+        return tl::unexpected{"visible_if must be a string"};
+    }
+    try {
+        return Biz::Expr::Parser().parse(source.as<std::string>());
+    } catch (const Biz::Expr::ParseError& e) {
+        return tl::unexpected{fmt::format("Invalid visible_if: {}", e.what())};
+    } catch (const std::regex_error& e) {
+        return tl::unexpected{fmt::format("Invalid visible_if: {}", e.what())};
+    }
+}
 
 tl::expected<void, std::string>
 parse_param(const sol::table& entry, std::optional<std::size_t> section, PluginMeta& meta)
@@ -38,7 +60,11 @@ parse_param(const sol::table& entry, std::optional<std::size_t> section, PluginM
     if (auto in_vals = entry["allowed_values"]; in_vals.valid()) {
         allowed_values = in_vals.get<std::vector<std::string>>();
     }
-    meta.params.emplace_back(name, label, type, value, allowed_values, section);
+    auto visible_if = parse_visible_if(entry);
+    if (!visible_if.has_value()) {
+        return tl::unexpected{fmt::format("Param '{}': {}", name, visible_if.error())};
+    }
+    meta.params.emplace_back(name, label, type, value, allowed_values, section, *visible_if);
     return {};
 }
 
@@ -63,6 +89,11 @@ parse_section(const sol::table& entry, bool nested, PluginMeta& meta)
     if (!entry["params"].is<sol::table>()) {
         return error("params are missing");
     }
+    auto visible_if = parse_visible_if(entry);
+    if (!visible_if.has_value()) {
+        return error(visible_if.error());
+    }
+    section.visible_if = std::move(*visible_if);
 
     meta.sections.push_back(std::move(section));
     return parse_params(entry["params"], meta.sections.size() - 1, meta);
@@ -185,6 +216,9 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
 
     if (info["params"].valid()) {
         if (auto result = parse_params(info["params"], std::nullopt, meta); !result.has_value()) {
+            return tl::unexpected{result.error()};
+        }
+        if (auto result = check_conditions(meta); !result.has_value()) {
             return tl::unexpected{result.error()};
         }
     }
