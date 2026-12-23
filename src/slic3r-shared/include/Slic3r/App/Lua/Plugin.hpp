@@ -32,6 +32,10 @@ struct PluginParamDef
     std::string type;
     std::optional<PluginParamValue> default_value;
     std::vector<std::string> allowed_values;
+    /// Whether the plugin gives the label. Otherwise the label is the name.
+    bool has_label{false};
+    /// Label width in percent of the row, above 0 and below 100.
+    std::optional<double> label_width;
 };
 
 using PluginParamDefs = std::vector<PluginParamDef>;

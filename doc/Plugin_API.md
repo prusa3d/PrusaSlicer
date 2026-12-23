@@ -79,7 +79,8 @@ The table `info` describes plugin with following keys:
 - `menu` (string) menu item path to register the plugin under _Plugins_ menu item (e.g. `Calibration/My cool pattern`)
 - `params` (array) list of parameter descriptions with following keys:
   - `name` (string) name of key in table as first argument passed to the `execute()` function.
-  - `label` (string) displayed name in UI 
+  - `label` (string) displayed name in UI. A `combobox` or `font` without a label takes the full width.
+  - `label_width` (number) width of the label in percent of the row, above 0 and below 100. Only for parameters with a `label`. Parameters with the same value line up. Without it the label takes as much space as its text needs.
   - `type` (string) type of value / UI control, allowed values are:
     - `float` (UI: number input)
     - `int` (UI: number input)

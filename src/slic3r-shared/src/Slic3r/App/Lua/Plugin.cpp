@@ -120,7 +120,8 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
 
     if (info["params"].valid()) {
         sol::table args = info["params"];
-        args.for_each([&meta](const sol::object&, const sol::table& p)
+        std::string error;
+        args.for_each([&meta, &error](const sol::object&, const sol::table& p)
         {
             auto name = p.get<std::string>("name");
             auto label = p.get_or<std::string>("label", name);
@@ -133,8 +134,36 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
             if (auto in_vals = p["allowed_values"]; in_vals.valid()) {
                 allowed_values = in_vals.get<std::vector<std::string>>();
             }
-            meta.params.emplace_back(name, label, type, value, allowed_values);
+            const bool has_label = p["label"].valid();
+            std::optional<double> label_width;
+            if (const sol::object width = p["label_width"]; width.valid()) {
+                if (!has_label) {
+                    error = fmt::format("Param '{}': label_width needs a label", name);
+                    return;
+                }
+                // Negated, so that NaN is refused too.
+                if (!width.is<double>() || !(width.as<double>() > 0. && width.as<double>() < 100.)) {
+                    error = fmt::format(
+                        "Param '{}': label_width must be a number above 0 and below 100",
+                        name
+                    );
+                    return;
+                }
+                label_width = width.as<double>();
+            }
+            meta.params.emplace_back(
+                name,
+                label,
+                type,
+                value,
+                allowed_values,
+                has_label,
+                label_width
+            );
         });
+        if (!error.empty()) {
+            return tl::unexpected{error};
+        }
     }
 
     if (info["condition"].valid()) {
