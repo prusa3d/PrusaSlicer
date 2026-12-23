@@ -19,6 +19,8 @@ struct PresetSelectionState
     std::string print_id;
     std::vector<std::string> tool_ids;
     std::vector<std::string> material_ids;
+    /// As SelectedPreset::enabled_extruders: empty means the default, only the first one.
+    std::vector<bool> enabled_extruders;
 };
 
 /**

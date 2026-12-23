@@ -92,6 +92,7 @@ PresetSelectionState make_state()
         .print_id     = "print-preset",
         .tool_ids     = {"tool-preset-1", "tool-preset-2"},
         .material_ids = {"material-preset-1", "", "material-preset-3"},
+        .enabled_extruders = {true, false, true},
     };
 }
 
@@ -125,6 +126,22 @@ TEST_CASE_METHOD(StoredSelectionFixture, "Last preset selection is stored and lo
         CHECK(result.print_id == state.print_id);
         CHECK(result.tool_ids == state.tool_ids);
         CHECK(result.material_ids == state.material_ids);
+        CHECK(result.enabled_extruders == state.enabled_extruders);
+    }
+
+    SECTION("Selection stored without the enabled extruders is loaded")
+    {
+        save_last_selection_state(paths, make_state());
+        ordered_json stored = read_stored();
+        REQUIRE(stored.erase("enabled_extruders") == 1);
+        write_stored(stored.dump());
+
+        const auto loaded = load_last_selection_state(paths);
+        INFO((loaded.has_value() ? "" : loaded.error()));
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->has_value());
+        CHECK(loaded->value().enabled_extruders.empty());
+        CHECK(loaded->value().material_ids == make_state().material_ids);
     }
 
     SECTION("Storing replaces the previous selection and leaves no other file behind")
@@ -196,6 +213,7 @@ TEST_CASE_METHOD(StoredSelectionFixture, "Invalid last preset selection is repor
         SECTION("print_id") { stored["print_id"] = ordered_json::array(); }
         SECTION("tool_ids") { stored["tool_ids"] = "tool-preset"; }
         SECTION("material_ids") { stored["material_ids"] = ordered_json::array({"a", 1}); }
+        SECTION("enabled_extruders") { stored["enabled_extruders"] = "all"; }
         write_stored(stored.dump());
         const auto loaded = load_last_selection_state(paths);
         REQUIRE_FALSE(loaded.has_value());

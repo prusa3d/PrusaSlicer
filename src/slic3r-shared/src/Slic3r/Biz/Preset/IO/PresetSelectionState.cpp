@@ -77,6 +77,12 @@ tl::expected<PresetSelectionState, std::string> selection_state_from_json(const 
     if (auto res = read_member(root, "material_ids", ret.material_ids); !res) {
         return tl::unexpected{res.error()};
     }
+    // Not present in the selections stored before it was introduced.
+    if (root.contains("enabled_extruders")) {
+        if (auto res = read_member(root, "enabled_extruders", ret.enabled_extruders); !res) {
+            return tl::unexpected{res.error()};
+        }
+    }
 
     return ret;
 }
@@ -126,6 +132,7 @@ void save_last_selection_state(const BundlePaths& bundle_paths, const PresetSele
         root["print_id"]     = state.print_id;
         root["tool_ids"]     = state.tool_ids;
         root["material_ids"] = state.material_ids;
+        root["enabled_extruders"] = state.enabled_extruders;
         content              = root.dump(2);
     } catch (const std::exception& e) {
         SPDLOG_ERROR("Failed to serialize the last preset selection: {}", e.what());

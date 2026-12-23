@@ -2418,8 +2418,13 @@ void PresetInteractor::fill_config_container_with_selected_preset(
 
     const PrintCoverageProjectView
         coverage{preset_bundle.evaluated_presets, p.runtime_presets, hw_config, printer_preset_id};
-    const std::vector<bool> only_first_extruder;
-    auto covered_prints = coverage.items(only_first_extruder);
+    std::vector<bool> enabled_extruders;
+    if (preferred != nullptr && !preferred->enabled_extruders.empty()) {
+        // The presets may have changed since, so only the extruders which can still be used
+        // together are enabled.
+        enabled_extruders = coverage.combinable(preferred->enabled_extruders, preferred->print_id);
+    }
+    auto covered_prints = coverage.items(enabled_extruders);
     auto print = get_by_id_or_named_or_first_from_range(
         covered_prints,
         preferred != nullptr ? &preferred->print_id : nullptr,
@@ -2495,6 +2500,7 @@ void PresetInteractor::fill_config_container_with_selected_preset(
         .tools     = std::move(tools),
         .materials = std::move(materials),
         .material_matdb_uuids = Domain::Preset::MatDbUuids{mat_size},
+        .enabled_extruders = std::move(enabled_extruders),
         .macro_overrides = empty_macro_overrides(hw_config.technology),
     };
 
@@ -3303,6 +3309,7 @@ void PresetInteractor::set_last_selection(const Domain::Preset::SelectedPreset& 
         .print_id     = std::move(ids.print_id),
         .tool_ids     = std::move(ids.tool_ids),
         .material_ids = std::move(ids.material_ids),
+        .enabled_extruders = selected_preset.enabled_extruders,
     };
     if (m_bundle_paths.persist_last_selection) {
         IO::save_last_selection_state(m_bundle_paths, *m_last_selection);
@@ -3836,6 +3843,7 @@ void PresetInteractor::set_enabled_extruders(const std::vector<bool>& enabled)
             );
         }
     );
+    bag.add([this] { set_last_selection(selected_printer_preset()); });
     m_backup_store.invalidate_backup(m_selected_project_id);
 }
 
