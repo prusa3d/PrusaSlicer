@@ -225,6 +225,10 @@ bool set_param(Domain::ConfigBox& settings, const std::string& name, const sol::
 
 void update_volume_from_def(Domain::ModelVolume* added_vol, const sol::table& def)
 {
+    const auto name = def.get<std::optional<std::string>>("name");
+    if (name.has_value()) {
+        added_vol->name = *name;
+    }
     if (def["translate"].valid()) {
         sol::table translate = def["translate"];
         double tx            = translate.get_or("x", 0.0);
@@ -256,6 +260,10 @@ void update_volume_from_def(Domain::ModelVolume* added_vol, const sol::table& de
 
 void update_object_from_def(Domain::ModelObject& mo, const sol::table& def)
 {
+    const auto name = def.get<std::optional<std::string>>("name");
+    if (name.has_value()) {
+        mo.name = *name;
+    }
     if (def["object_params"].valid()) {
         sol::table params = def["object_params"];
         params.for_each(
@@ -862,6 +870,7 @@ void ProjectApi::register_api(Biz::Lua::LuaEngine& lua)
 
     //--@class VolumeDefinition
     //--@field mesh Mesh The geometry for this volume.
+    //--@field name? string Name shown in the object list. For an object, also the name of its main volume.
     //--@field translate? Vector3Shape Positional offset.
     //--@field rotate? Vector3Shape Rotation [degrees].
     //--@field type? VolumeType Defaults to ModelPart (or Modifier if params exist).

@@ -1732,6 +1732,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/App/OpenFiles/OpenFilesDialogModelTests.cpp
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp
+            test/Slic3r/App/Lua/ProjectApiTests.cpp
             test/Slic3r/App/Lua/MarketplaceClientTests.cpp
 
             test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
