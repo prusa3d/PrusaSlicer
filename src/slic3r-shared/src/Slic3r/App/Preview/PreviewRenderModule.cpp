@@ -1293,13 +1293,10 @@ void PreviewRenderModule::update_fdm_viewer_data(const Domain::SlicingId id)
     });
 
     GCodeViewTypeState& view_type_state = proj_states.by_config_container[config_container->id().id];
-    if (view_type_state.last_heuristic != heuristic_view_type)
-        view_type_state.user_choice.reset();
-    view_type_state.last_heuristic = heuristic_view_type;
-
+    const ViewType view_type =
+        view_type_state.update(heuristic_view_type, !fdm_result->get().const_gcode()->empty());
     m_fdm_viewer.set_view_type(
-        view_type_state.user_choice.has_value() && m_fdm_viewer.is_view_type_available(*view_type_state.user_choice)
-            ? *view_type_state.user_choice : heuristic_view_type
+        m_fdm_viewer.is_view_type_available(view_type) ? view_type : heuristic_view_type
     );
 
     update_scene_aabb();
