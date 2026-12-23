@@ -54,7 +54,6 @@ MaterialSettingsButton::MaterialSettingsButton(
 
     m_enabled_toggle = emplace_back<ToggleButton>();
     m_enabled_toggle->set_object_name("ExtruderEnabledToggle");
-    m_enabled_toggle->set_self_align(YGAlignCenter);
     m_enabled_toggle->set_visible(false);
     m_enabled_toggle->callbacks().checked_changed = [this](bool checked)
     { m_on_enabled_changed(m_index, checked); };
