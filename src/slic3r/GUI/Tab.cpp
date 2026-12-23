@@ -1498,10 +1498,10 @@ void TabPrint::build()
         optgroup->append_single_option_line("fuzzy_skin_thickness", category_path + "fuzzy-skin-thickness");
         optgroup->append_single_option_line("fuzzy_skin_point_dist", category_path + "fuzzy-skin-point-distance");
 
-        optgroup = page->new_optgroup(L("Only one perimeter"));
+        optgroup = page->new_optgroup(L("Perimeter limits"));
         category_path = "layers-and-perimeters_1748/#";
         optgroup->append_single_option_line("top_one_perimeter_type", category_path + "top-one-perimeter-type");
-        optgroup->append_single_option_line("only_one_perimeter_first_layer", category_path + "only-one-perimeter-first-layer");
+        optgroup->append_single_option_line("first_layer_perimeters", category_path + "only-one-perimeter-first-layer");
 
     page = add_options_page(L("Infill"), "infill");
         category_path = "infill_42#";

@@ -765,12 +765,16 @@ void PrintConfigDef::init_fff_params()
     });
     def->set_default_value(new ConfigOptionEnum<TopOnePerimeterType>(TopOnePerimeterType::None));
 
-    def = this->add("only_one_perimeter_first_layer", coBool);
-    def->label = L("Only one perimeter on first layer");
+    def = this->add("first_layer_perimeters", coInt);
+    def->label = L("Maximum perimeters on first layer");
     def->category = L("Layers and Perimeters");
-    def->tooltip = L("Use only one perimeter on the first layer.");
+    def->tooltip = L("Limit the number of perimeters on the first layer, to give more space to the bottom infill pattern. "
+                   "The first layer never gets more perimeters than it would without this limit. "
+                   "Set to zero to disable.");
+    def->min = 0;
+    def->max = 10000;
     def->mode = comExpert;
-    def->set_default_value(new ConfigOptionBool(false));
+    def->set_default_value(new ConfigOptionInt(0));
 
     def = this->add("bridge_speed", coFloat);
     def->label = L("Bridges");
@@ -5373,6 +5377,9 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
             // Values other than 0/1 are replaced with "partial" for handling values from different slicers.
             value = "partial";
         }
+    } else if (opt_key == "only_one_perimeter_first_layer") {
+        // Used to be a bool, whose values 0/1 have the same meaning as a perimeter limit.
+        opt_key = "first_layer_perimeters";
     }
 
     // In PrusaSlicer 2.3.0-alpha0 the "monotonous" infill was introduced, which was later renamed to "monotonic".

@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <numeric>
+#include <set>
 #include <sstream>
 
 #include "libslic3r/Config.hpp"
@@ -629,4 +631,72 @@ SCENARIO("Seam alignment", "[Perimeters]")
     GIVEN("small_dorito") {
         test(Slic3r::Test::TestMesh::small_dorito);
     }
+}
+
+TEST_CASE("Maximum perimeters on first layer", "[Perimeters]")
+{
+    const std::string generator = GENERATE("classic", "arachne");
+    const std::string top_type  = GENERATE("none", "top", "topmost");
+    const auto [perimeters, limit, expected_first_layer] = GENERATE(table<int, int, size_t>({
+        { 4, 0, 4 },
+        { 4, 1, 1 },
+        { 4, 2, 2 },
+        { 4, 3, 3 },
+        { 2, 3, 2 },
+        { 0, 2, 0 }
+    }));
+    // With "top", Arachne generates one perimeter even if zero perimeters are configured.
+    if (perimeters == 0 && top_type == "top")
+        return;
+    CAPTURE(generator, top_type, perimeters, limit);
+
+    auto config = Slic3r::DynamicPrintConfig::full_print_config_with({
+        { "skirts",                 0 },
+        { "perimeters",             perimeters },
+        { "first_layer_perimeters", limit },
+        { "top_one_perimeter_type", top_type },
+        { "perimeter_generator",    generator }
+    });
+    Print print;
+    Slic3r::Test::init_and_process_print({ Slic3r::Test::TestMesh::cube_20x20x20 }, print, config);
+
+    auto num_loops = [&print](size_t layer_id) {
+        size_t count = 0;
+        for (const LayerRegion *layerm : print.objects().front()->get_layer(int(layer_id))->regions())
+            count += layerm->perimeters().flatten().entities.size();
+        return count;
+    };
+    CHECK(num_loops(0) == expected_first_layer);
+    CHECK(num_loops(1) == size_t(perimeters));
+}
+
+TEST_CASE("Maximum perimeters on first layer can be overridden by a modifier", "[Perimeters]")
+{
+    auto config = Slic3r::DynamicPrintConfig::full_print_config_with({
+        { "skirts",                 0 },
+        { "perimeters",             3 },
+        { "first_layer_perimeters", 1 }
+    });
+
+    Model        model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(20., 20., 5.));
+    TriangleMesh modifier_mesh = make_cube(10., 20., 5.);
+    ModelVolume *modifier = object->add_volume(std::move(modifier_mesh), ModelVolumeType::PARAMETER_MODIFIER);
+    modifier->config.set("first_layer_perimeters", 2);
+    object->add_instance();
+    object->ensure_on_bed();
+
+    Print print;
+    print.apply(model, config);
+    print.process();
+
+    auto loops_per_region = [&print](int layer_id) {
+        std::multiset<size_t> counts;
+        for (const LayerRegion *layerm : print.objects().front()->get_layer(layer_id)->regions())
+            counts.insert(layerm->perimeters().flatten().entities.size());
+        return counts;
+    };
+    CHECK(loops_per_region(0) == std::multiset<size_t>{ 1, 2 });
+    CHECK(loops_per_region(1) == std::multiset<size_t>{ 0, 3 });
 }

@@ -1026,8 +1026,10 @@ void PerimeterGenerator::process_arachne(
     // extra perimeters for each one
     // detect how many perimeters must be generated for this island
     int loop_number = params.config.perimeters + surface.extra_perimeters - 1; // 0-indexed loops
-    if (loop_number > 0 && ((params.config.top_one_perimeter_type == TopOnePerimeterType::TopmostOnly && upper_slices == nullptr) || (params.config.only_one_perimeter_first_layer && params.layer_id == 0)))
+    if (loop_number > 0 && params.config.top_one_perimeter_type == TopOnePerimeterType::TopmostOnly && upper_slices == nullptr)
         loop_number = 0;
+    else if (params.layer_id == 0 && params.config.first_layer_perimeters > 0)
+        loop_number = std::min(loop_number, params.config.first_layer_perimeters - 1);
 
     // Calculate how many inner loops remain when TopSurfaces is selected.
     const int inner_loop_number = (params.config.top_one_perimeter_type == TopOnePerimeterType::TopSurfaces && upper_slices != nullptr) ? loop_number - 1 : -1;
@@ -1232,8 +1234,10 @@ void PerimeterGenerator::process_classic(
     int        loop_number = params.config.perimeters + surface.extra_perimeters - 1;  // 0-indexed loops
 
     // Set the topmost layer to be one perimeter.
-    if (loop_number > 0 && ((params.config.top_one_perimeter_type != TopOnePerimeterType::None && upper_slices == nullptr) || (params.config.only_one_perimeter_first_layer && params.layer_id == 0)))
+    if (loop_number > 0 && params.config.top_one_perimeter_type != TopOnePerimeterType::None && upper_slices == nullptr)
         loop_number = 0;
+    else if (params.layer_id == 0 && params.config.first_layer_perimeters > 0)
+        loop_number = std::min(loop_number, params.config.first_layer_perimeters - 1);
 
     ExPolygons last = union_ex(surface.expolygon.simplify_p(params.scaled_resolution));
     ExPolygons gaps;
@@ -1333,9 +1337,10 @@ void PerimeterGenerator::process_classic(
                 // Split the polygons with top/not_top.
 
                 // Get the offset from solid surface anchor.
-                const coordf_t total_perimeter_spacing      = coordf_t(perimeter_spacing * (params.config.perimeters.value - 1));
-                const coordf_t top_surface_offset_threshold = params.config.perimeters.value <= 1 ? 0. : 0.9 * total_perimeter_spacing;
-                coordf_t       top_surface_offset           = params.config.perimeters.value == 0 ? 0. : 1.5 * coordf_t(ext_perimeter_width + total_perimeter_spacing);
+                const int      num_perimeters               = std::min(params.config.perimeters.value, loop_number + 1);
+                const coordf_t total_perimeter_spacing      = coordf_t(perimeter_spacing * (num_perimeters - 1));
+                const coordf_t top_surface_offset_threshold = num_perimeters <= 1 ? 0. : 0.9 * total_perimeter_spacing;
+                coordf_t       top_surface_offset           = num_perimeters == 0 ? 0. : 1.5 * coordf_t(ext_perimeter_width + total_perimeter_spacing);
 
                 // If possible, try to not push the extra perimeters inside the sparse infill.
                 if (top_surface_offset > top_surface_offset_threshold) {

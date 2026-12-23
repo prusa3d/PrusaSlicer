@@ -733,7 +733,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "external_perimeters_first"
             || opt_key == "arc_fitting"
             || opt_key == "top_one_perimeter_type"
-            || opt_key == "only_one_perimeter_first_layer") {
+            || opt_key == "first_layer_perimeters") {
             steps.emplace_back(posPerimeters);
         } else if (
                opt_key == "gap_fill_enabled"
