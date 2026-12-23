@@ -107,10 +107,10 @@ void OverrideOptionGroup::on_data_update()
 
     if (m_category != category) {
         m_text_group_name->set_text(
-            Domain::ConfigItemDef::translate_category(
+            Biz::_u8(Domain::ConfigItemDef::translate_category(
                 category,
                 m_project_interactor.selected_config_container().print_technology()
-            )
+            ))
         );
 
         m_category = category;

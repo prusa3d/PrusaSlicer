@@ -19,6 +19,7 @@
 #include "Slic3r/App/AppServices.hpp"
 #include "Slic3r/App/IDialogManager.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui_internal.h>
 
 using namespace Slic3r::App::Yoga;
@@ -265,7 +266,8 @@ void SidebarBed::on_selected_bed_instances_changed(
 
     ASSERT(bed_instance);
 
-    m_bed_name->set_text(bed_instance->name());
+    // TRN {} is the number of the bed, e.g. "1".
+    m_bed_name->set_text(fmt::format(fmt::runtime(Biz::_u8L("Bed {}")), bed_instance->label()));
 }
 
 void SidebarBed::refresh_preset_combobox_label_color()

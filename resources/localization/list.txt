@@ -239,3 +239,10 @@ src/slic3r-shared-wx/src/Slic3r/App/WX/WebView/WebView.cpp
 src/slic3r-shared-wx/src/Slic3r/App/WX/WipingDialog.cpp
 src/slic3r-shared-wx/src/Slic3r/Biz/WX/FontManager.cpp
 src/slic3r-shared-wx/src/Slic3r/Biz/WX/FontUtils.cpp
+src/slic3r-shared/src/Slic3r/Biz/ObjectList/ConfigContainerBedObservableList.cpp
+src/slic3r-shared/src/Slic3r/App/AppVersion/AppVersionNotifier.cpp
+src/slic3r-shared/src/Slic3r/App/Mcp/McpClientConfiguration.cpp
+src/slic3r-shared/src/Slic3r/App/Mcp/McpServerFooter.cpp
+src/slic3r-shared/src/Slic3r/App/Mcp/McpServerStatusNotification.cpp
+src/slic3r-shared/src/Slic3r/App/Mcp/McpServerStatusText.cpp
+src/slic3r-shared/src/Slic3r/App/Plater/MeshErrorsNotification.cpp
