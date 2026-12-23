@@ -33,6 +33,31 @@ TEST_CASE("Parser tests")
         REQUIRE(boost::get<VarRef>(expr).name == "printer.base_model");
     }
 
+    SECTION("variable starting like a constant")
+    {
+        for (const std::string name :
+             {"infill", "info.text", "INF_1", "inf", "infinity", "nano", "nan", "true_size", "falsey", "true1"})
+        {
+            CAPTURE(name);
+            expr = parser.parse(name);
+            REQUIRE(boost::get<VarRef>(&expr));
+            CHECK(boost::get<VarRef>(expr).name == name);
+
+            expr = parser.parse("not (" + name + " == 2) and true");
+            CHECK(boost::get<Binary>(&expr));
+        }
+        expr = parser.parse("infill_count(1)");
+        REQUIRE(boost::get<FuncCall>(&expr));
+        CHECK(boost::get<FuncCall>(expr).name == "infill_count");
+    }
+
+    SECTION("numbers")
+    {
+        CHECK(boost::get<double>(parser.parse("1e3")) == 1000.);
+        CHECK(boost::get<double>(parser.parse(".5")) == .5);
+        CHECK(boost::get<bool>(parser.parse(" true ")));
+    }
+
     SECTION("arithmetic expression")
     {
         expr = parser.parse("2 + 3 * 4");
