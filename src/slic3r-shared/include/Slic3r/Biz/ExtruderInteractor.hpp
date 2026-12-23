@@ -96,7 +96,7 @@ public:
      * @brief Enables the given extruders of the selected printer group and re-points whatever
      * uses a disabled one to its target.
      *
-     * @param targets A target for every disabled extruder that is still used.
+     * @param targets Targets of the disabled extruders, one without a target keeps its uses.
      */
     void merge_extruders(
         Domain::SelectionId project_id,

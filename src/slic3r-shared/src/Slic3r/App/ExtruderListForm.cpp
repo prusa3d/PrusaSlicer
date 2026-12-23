@@ -60,7 +60,9 @@ ExtruderListForm::ExtruderListForm(
         {
             if (index < m_edited_extruders.size()) {
                 m_edited_extruders[index] = enabled;
-                update_validity();
+                if (update_validity() && !m_in_dialog) {
+                    confirm();
+                }
             }
         },
         m_project_interactor
@@ -92,7 +94,9 @@ ExtruderListForm::ExtruderListForm(
     m_edit_button->set_flex_grow(1);
     m_edit_button->callbacks().action = [this] { set_editing(true); };
 
-    m_cancel_button = m_buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Cancel"));
+    m_cancel_button = m_buttons_row->emplace_back<LayoutButton>(
+        m_in_dialog ? Biz::_u8L("Cancel") : Biz::_u8L("Done")
+    );
     m_cancel_button->set_object_name("CancelExtrudersButton");
     m_cancel_button->callbacks().action = [this] { set_editing(false); };
 
@@ -136,7 +140,7 @@ void ExtruderListForm::set_editing(bool editing)
     m_edit_button->set_visible(!editing && can_edit);
     m_buttons_row->set_visible(editing || can_edit);
     m_cancel_button->set_visible(editing);
-    m_confirm_button->set_visible(editing);
+    m_confirm_button->set_visible(editing && m_in_dialog);
     m_virtual_list->set_visible(editing && !m_in_dialog);
     update_virtual_extruders();
 
@@ -229,7 +233,7 @@ void ExtruderListForm::edit_used_extruders()
     update_validity();
 }
 
-void ExtruderListForm::update_validity()
+bool ExtruderListForm::update_validity()
 {
     const bool any_enabled = std::ranges::any_of(m_edited_extruders, std::identity{});
     const bool valid       = any_enabled
@@ -248,41 +252,55 @@ void ExtruderListForm::update_validity()
     }
     m_warning->set_visible(m_editing && !valid);
     m_confirm_button->set_enabled(valid);
+    return valid;
 }
 
 void ExtruderListForm::confirm()
 {
-    const std::vector<Biz::ExtruderUsage> usages =
-        m_project_interactor.extruder_interactor().find_usages(
-            m_project_interactor.selected_project_id(),
-            m_project_interactor.selected_config_container_id(),
-            m_edited_extruders
+    const std::vector<bool> enabled        = m_edited_extruders;
+    std::vector<Biz::ExtruderUsage> usages = m_project_interactor.extruder_interactor().find_usages(
+        m_project_interactor.selected_project_id(),
+        m_project_interactor.selected_config_container_id(),
+        enabled
+    );
+    if (!m_in_dialog) {
+        // Back to the applied state, a cancelled merge must not leave the toggles pending.
+        set_editing(true);
+        if (enabled == m_edited_extruders) {
+            return;
+        }
+        // Extruders that were already disabled do not block the change of another one.
+        std::erase_if(
+            usages,
+            [this](const Biz::ExtruderUsage& usage)
+            { return !m_edited_extruders[usage.extruder_id - 1]; }
         );
+    }
     if (usages.empty()) {
-        apply({});
+        apply({}, enabled);
         return;
     }
 
     m_navigator.merge_extruders(
         m_project_interactor,
         usages,
-        m_edited_extruders,
-        [this](const Biz::ExtruderTargets& targets)
+        enabled,
+        [this, enabled](const Biz::ExtruderTargets& targets)
         {
             if (m_editing) {
-                apply(targets);
+                apply(targets, enabled);
             }
         }
     );
 }
 
-void ExtruderListForm::apply(const Biz::ExtruderTargets& targets)
+void ExtruderListForm::apply(const Biz::ExtruderTargets& targets, const std::vector<bool>& enabled)
 {
     m_project_interactor.extruder_interactor().merge_extruders(
         m_project_interactor.selected_project_id(),
         m_project_interactor.selected_config_container_id(),
         targets,
-        m_edited_extruders
+        enabled
     );
     m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::EditExtruders);
 }
@@ -315,7 +333,11 @@ void ExtruderListForm::on_enabled_extruders_changed(
     Domain::SelectionId config_container_id
 )
 {
-    on_config_container_selection_changed(project_id, config_container_id);
+    if (m_project_interactor.selected_project_id() == project_id
+        && m_project_interactor.selected_config_container_id() == config_container_id)
+    {
+        set_editing(m_editing && !m_in_dialog);
+    }
 }
 
 void ExtruderListForm::on_virtual_extruders_changed(Domain::SelectionId, Domain::SelectionId)
