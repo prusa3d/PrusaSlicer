@@ -169,11 +169,11 @@ public:
     /**
      * @brief Loads the preset bundle, replacing the one loaded before.
      *
-     * The last selection is the printer configuration and the presets, as a whole, selected
-     * after the latest of these: a select_...() call with its `user` argument set, a saved
-     * user preset, a removed user preset. Other changes of the selection do not count. New
-     * projects get the last selection; without any, the default printer configuration and
-     * presets.
+     * The last selection is the printer configuration, the presets and the enabled extruders,
+     * as a whole, selected after the latest of these: a select_...() call with its `user`
+     * argument set, a set_enabled_extruders() call, a saved user preset, a removed user preset.
+     * Other changes of the selection do not count. New projects get the last selection; without
+     * any, the default printer configuration and presets.
      *
      * With IO::BundlePaths::persist_last_selection set, the last selection is loaded from
      * IO::BundlePaths::last_selection_path by the first call and stored there whenever it
@@ -181,7 +181,8 @@ public:
      *
      * The loaded printer configuration is matched with the preset bundle; the loaded selection
      * is dropped when its configuration is not usable with the bundle. The loaded printer,
-     * print, tool and material presets are used, each one when the preset bundle has it.
+     * print, tool and material presets are used, each one when the preset bundle has it. The
+     * loaded enabled extruders are used as far as they share a print preset.
      */
     void load_preset_bundle(const IO::BundlePaths& paths);
     bool can_save_user_preset() const;
@@ -433,7 +434,11 @@ public:
 
     void set_material_matdb_uuid(size_t material_index, const std::string& uuid);
 
-    /// @brief Sets which material slots are enabled, at least one has to be.
+    /**
+     * @brief Sets which material slots are enabled, at least one has to be.
+     *
+     * It makes the selection the last selected one, see load_preset_bundle().
+     */
     void set_enabled_extruders(const std::vector<bool>& enabled);
 
     /**
@@ -1254,7 +1259,8 @@ private:
 
     /**
      * @param preferred  Print, tool and material presets to select instead of the default ones,
-     * each one when it is available for the printer preset. Not used with @p printer_only.
+     * each one when it is available for the printer preset, and extruders to enable, as far as
+     * they share a print preset. Not used with @p printer_only.
      */
     void fill_config_container_with_selected_preset(
         Domain::ConfigContainer& cc,

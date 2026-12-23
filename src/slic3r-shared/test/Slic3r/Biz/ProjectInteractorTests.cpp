@@ -1486,6 +1486,33 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     EnabledExtrudersFixture,
+    "3MF without a printer configuration enables the extruders it uses, not the last enabled ones",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().select_printer_config(multi_slot_id, {}, true);
+    presets().set_enabled_extruders(second_only());
+
+    Slic3r::Domain::Project project;
+    Slic3r::Domain::ModelObject* object = project.model().add_object();
+    object->add_instance();
+    Slic3r::Biz::Algorithms::ModelObject::
+        add_volume(object, Slic3r::Biz::Algorithms::TriangleMesh::make_cube(10., 10., 10.));
+    object->object_settings.items.opt("extruder").set(3);
+    REQUIRE(project.config_containers().empty());
+    const fs::path path = temp_dir / "without-printer.3mf";
+    Slic3r::store_3mf(path.string(), project);
+
+    load(path);
+
+    REQUIRE(current_hw_config().id == multi_slot_id);
+    CHECK(selected_preset().is_extruder_enabled(0));
+    CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+    CHECK(selected_preset().is_extruder_enabled(2));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
     "Printer with fewer extruders keeps one enabled",
     "[ProjectInteractor][EnabledExtruders]"
 )

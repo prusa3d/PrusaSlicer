@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <optional>
+#include <ranges>
 
 #include <catch2/catch_test_macros.hpp>
 #include <boost/filesystem/path.hpp>
+#include <fmt/format.h>
 #include "Slic3r/TestUtils/AppInstanceMessageHandlerScope.hpp"
 #include "Slic3r/TestUtils/JobManagerScope.hpp"
 #include "Slic3r/TestUtils/TestData.hpp"
@@ -1672,6 +1675,105 @@ TEST_CASE("New project gets the last selected presets", "[PresetInteractor][pres
         CHECK(ids.printer_id == selected_ids.printer_id);
         CHECK(ids.print_id == default_ids.print_id);
         CHECK(ids.material_ids == selected_ids.material_ids);
+    }
+}
+
+TEST_CASE("New project gets the last enabled extruders", "[PresetInteractor][preset]")
+{
+    const StoredSelectionFile file;
+
+    const auto selected_preset =
+        [](StoredSelectionFixture& fixture) -> const Slic3r::Domain::Preset::SelectedPreset&
+    { return fixture.project_interactor.preset_interactor().selected_printer_preset(); };
+
+    // Stores a two-tool printer with the nozzle 0.4 HF and another one of the given diameter:
+    // 0.6 shares some print presets with it, 0.8 none.
+    const auto store_two_nozzle_printer =
+        [&file](double other_diameter, const std::vector<bool>& enabled_extruders)
+    {
+        auto hw_config = bundle_printer_config("c1-default").first;
+        auto other     = bundle_printer_config("c1-hf0.6").first.tools.at(0);
+        REQUIRE(hw_config.tools.at(0).id == "0.4HF");
+        other.id                          = fmt::format("{}HF", other_diameter);
+        other.name                        = fmt::format("{} HF", other_diameter);
+        other.features["nozzle_diameter"] = Slic3r::Domain::Preset::FeatureValue{other_diameter};
+        hw_config.id                      = "two-nozzles";
+        hw_config.tool_count              = 2;
+        hw_config.tools.push_back(other);
+        file.store({.hw_config = hw_config, .enabled_extruders = enabled_extruders});
+    };
+
+    SECTION("Set by the user, in this run and in the next one")
+    {
+        std::vector<bool> enabled;
+        {
+            StoredSelectionFixture fixture{file};
+            auto& preset_interactor = fixture.project_interactor.preset_interactor();
+            const auto& configs     = fixture.workbench.preset_bundle().printer_configs;
+            const auto multi_slot   = std::ranges::find_if(
+                configs,
+                [&](const auto& item)
+                {
+                    return item.second.material_slot_count() > 2
+                        && !std::ranges::empty(preset_interactor.get_printer_presets(item.first));
+                }
+            );
+            REQUIRE(multi_slot != configs.end());
+            preset_interactor.select_printer_config(multi_slot->first, {}, true);
+            REQUIRE(file.stored_selection().enabled_extruders.empty());
+
+            enabled.resize(multi_slot->second.material_slot_count());
+            enabled.at(1) = true;
+            enabled.at(2) = true;
+            preset_interactor.set_enabled_extruders(enabled);
+            CHECK(file.stored_selection().enabled_extruders == enabled);
+
+            fixture.project_interactor.new_project();
+            CHECK(selected_preset(fixture).enabled_extruders == enabled);
+        }
+
+        StoredSelectionFixture fixture{file};
+        CHECK(selected_preset(fixture).enabled_extruders == enabled);
+    }
+
+    SECTION("Print preset is one which all of them can use")
+    {
+        store_two_nozzle_printer(0.6, {true, true});
+
+        StoredSelectionFixture fixture{file};
+        const auto& selected = selected_preset(fixture);
+        REQUIRE(selected.hw_config.tools.size() == 2);
+        CHECK(selected.enabled_extruders == std::vector<bool>{true, true});
+        CHECK(selected.has_tool_print_preset(0));
+        CHECK(selected.has_tool_print_preset(1));
+    }
+
+    SECTION("Only those which share a print preset")
+    {
+        store_two_nozzle_printer(0.8, {true, true});
+
+        StoredSelectionFixture fixture{file};
+        const auto& selected = selected_preset(fixture);
+        REQUIRE(selected.hw_config.tools.size() == 2);
+        CHECK(selected.enabled_extruders == std::vector<bool>{true, false});
+        CHECK(selected.has_tool_print_preset(0));
+    }
+
+    SECTION("As many as the printer has")
+    {
+        store_two_nozzle_printer(0.6, {false, true, true, true});
+
+        StoredSelectionFixture fixture{file};
+        CHECK(selected_preset(fixture).enabled_extruders == std::vector<bool>{false, true});
+    }
+
+    SECTION("The first one when none is stored as enabled")
+    {
+        store_two_nozzle_printer(0.6, {false, false});
+
+        StoredSelectionFixture fixture{file};
+        CHECK(selected_preset(fixture).is_extruder_enabled(0));
+        CHECK_FALSE(selected_preset(fixture).is_extruder_enabled(1));
     }
 }
 
