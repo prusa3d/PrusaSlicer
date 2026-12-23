@@ -133,7 +133,7 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
             if (auto in_vals = p["allowed_values"]; in_vals.valid()) {
                 allowed_values = in_vals.get<std::vector<std::string>>();
             }
-            meta.params.emplace_back(name, label, type, value, allowed_values);
+            meta.params.emplace_back(name, label, type, value, allowed_values, p["label"].valid());
         });
     }
 
