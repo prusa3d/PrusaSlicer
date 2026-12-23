@@ -364,6 +364,12 @@ PluginBundle::Plugins PluginBundle::load_plugins()
                 auto&& plugin = result.value();
 
                 plugins.emplace_back(std::move(plugin));
+            } else if (lua.state()["info"].is<sol::table>()) {
+                SPDLOG_ERROR(
+                    "Parsing metadata of plugin {} unsuccessful: {}",
+                    entry_path.string(),
+                    result.error()
+                );
             } else {
                 SPDLOG_INFO(
                     "Parsing metadata of plugin {} unsuccessful: {}\n"

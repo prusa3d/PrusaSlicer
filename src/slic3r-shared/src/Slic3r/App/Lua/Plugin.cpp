@@ -7,6 +7,7 @@
 
 #include <fmt/format.h>
 #include <algorithm>
+#include <array>
 #include <ranges>
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/operations.hpp>
@@ -20,6 +21,9 @@ const std::unordered_map<PluginType, std::string> PLUGIN_TYPE_NAMES = {
     {PluginType::ProjectPlugin, "project.plugin"},
     {PluginType::PrintMode, "print.print_mode"}
 };
+
+constexpr std::array<std::string_view, 6> DIALOG_PARAM_TYPES =
+    {"string", "float", "int", "bool", "combobox", "font"};
 }
 
 tl::expected<PluginType, std::string> parse_plugin_type(std::string_view s)
@@ -120,11 +124,19 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
 
     if (info["params"].valid()) {
         sol::table args = info["params"];
-        args.for_each([&meta](const sol::object&, const sol::table& p)
+        std::string error;
+        args.for_each([&meta, &error](const sol::object&, const sol::table& p)
         {
             auto name = p.get<std::string>("name");
             auto label = p.get_or<std::string>("label", name);
-            auto type = p.get<std::string>("type");
+            auto type = p.get_or<std::string>("type", "");
+            // Print modes have param types of their own.
+            if (meta.type == PluginType::ProjectPlugin
+                && std::ranges::find(DIALOG_PARAM_TYPES, type) == DIALOG_PARAM_TYPES.end())
+            {
+                error = fmt::format("Param '{}': unknown type '{}'", name, type);
+                return;
+            }
             std::optional<PluginParamValue> value;
             if (p["default"].valid()) {
                 value = p.get<PluginParamValue>("default");
@@ -135,6 +147,9 @@ Plugin::parse(Biz::Lua::LuaEngine& lua, const std::string& bundle_id, const std:
             }
             meta.params.emplace_back(name, label, type, value, allowed_values);
         });
+        if (!error.empty()) {
+            return tl::unexpected{error};
+        }
     }
 
     if (info["condition"].valid()) {
