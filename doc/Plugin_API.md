@@ -77,8 +77,8 @@ The table `info` describes plugin with following keys:
 - `type` (string) type of plugin, at the moment only `'project.plugin'` is allowed.
 - `title` (string) displayed plugin name
 - `menu` (string) menu item path to register the plugin under _Plugins_ menu item (e.g. `Calibration/My cool pattern`)
-- `params` (array) list of parameter descriptions with following keys:
-  - `name` (string) name of key in table as first argument passed to the `execute()` function.
+- `params` (array) list of entries shown in the plugin dialog, in the written order. An entry is a [section](#sections) or a parameter description with following keys:
+  - `name` (string) name of key in table as first argument passed to the `execute()` function. Must be unique in the plugin, also across sections.
   - `label` (string) displayed name in UI 
   - `type` (string) type of value / UI control, allowed values are:
     - `float` (UI: number input)
@@ -88,6 +88,27 @@ The table `info` describes plugin with following keys:
     - `font` (UI: combo box with fill)
   - `default` (number or string) default value, only for `type` in one of `float`, `int` or `bool`
   - `allowed_values` (array of strings) list of items to choose from, only for `type="combobox"`
+
+#### Sections
+
+A section is a titled group of parameters. It is an entry of `params` with the following keys:
+- `type` always `"section"`
+- `label` (string) displayed title
+- `params` (array) parameters in the section. Sections cannot be nested.
+
+```lua
+params = {
+    {name = "name", label = "Name", type = "string", default = "Part"},
+    {type = "section", label = "Text", params = {
+        {name = "text", label = "Text", type = "string", default = ""},
+        {name = "text_height", label = "Text height", type = "float", default = 1},
+    }},
+}
+```
+
+Sections only affect the dialog. The value of a parameter `text` in a section is read as `params.text`.
+
+Versions of PrusaSlicer without support for sections cannot open such a plugin. Set `min_slicer_version` in the manifest to the first version that supports them.
 
 ### Plugin `execute` function
 

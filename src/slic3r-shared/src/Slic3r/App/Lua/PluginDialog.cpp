@@ -7,6 +7,7 @@
 #include "Slic3r/App/Yoga/InputTextField.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/ToggleButton.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/Biz/I18N.hpp"
@@ -221,6 +222,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     m_meta = plugin_meta;
 
     m_param_controls.clear();
+    m_block = nullptr;
     while (!content()->items().empty()) {
         content()->remove(content()->get_item(0));
     }
@@ -234,7 +236,14 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     const float row_gap = 10.f;
     const Paddings button_padding(15.f, 5.f);
 
+    std::optional<std::size_t> section;
     for (const auto& param : plugin_meta.params) {
+        if (m_block == nullptr || param.section != section) {
+            section = param.section;
+            emplace_block(
+                section.has_value() ? std::make_optional(plugin_meta.sections[*section]) : std::nullopt
+            );
+        }
         auto init_it = param_values.find(param.name);
         auto init_value =
             init_it == param_values.end() ? param.default_value : std::make_optional(init_it->second);
@@ -279,6 +288,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     constexpr int button_height = 40;
 
     LayoutButton* ok_btn = buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Run"));
+    ok_btn->set_object_name("PluginRun");
     ok_btn->set_content_padding(button_padding);
     ok_btn->callbacks().action = [this]()
     {
@@ -395,9 +405,29 @@ void PluginDialog::emplace_combobox_param(
 
 
 
+void PluginDialog::emplace_block(const std::optional<PluginSectionDef>& section)
+{
+    const bool is_first = m_block == nullptr;
+    m_block             = content()->emplace_back<Yoga::Item>();
+    m_block->set_object_name("PluginParamBlock");
+    m_block->set_orientation(Yoga::Orientation::Vertical);
+    m_block->set_flex_shrink(0.f);
+    m_block->set_gap(content()->gap());
+
+    if (!is_first) {
+        m_block->emplace_back<Yoga::Separator>();
+    }
+    if (section.has_value()) {
+        auto* heading = m_block->emplace_back<Yoga::Text>(section->label);
+        heading->set_font_type(Render::ImguiFontType::Bold);
+        heading->set_flex_shrink(0.f);
+    }
+}
+
 Yoga::Item& PluginDialog::emplace_row(const char* label)
 {
-    auto* row = content()->emplace_back<Yoga::Item>();
+    auto* row = m_block->emplace_back<Yoga::Item>();
+    row->set_object_name("PluginParamRow");
     row->set_orientation(Yoga::Orientation::Horizontal);
     row->set_flex_grow(1.f);
     row->set_flex_shrink(0.f);
