@@ -1324,6 +1324,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/App/Lua/ProjectApi.cpp
         include/Slic3r/App/Lua/Plugin.hpp
         src/Slic3r/App/Lua/Plugin.cpp
+        include/Slic3r/App/Lua/PluginVisibility.hpp
+        src/Slic3r/App/Lua/PluginVisibility.cpp
         include/Slic3r/App/Lua/PluginRegistry.hpp
         src/Slic3r/App/Lua/PluginRegistry.cpp
         include/Slic3r/App/Lua/PluginSystem.hpp
@@ -1733,6 +1735,10 @@ if(SLIC3R_BUILD_TESTS)
 
             test/Slic3r/App/Lua/PluginBundleTests.cpp
             test/Slic3r/App/Lua/MarketplaceClientTests.cpp
+            test/Slic3r/App/Lua/PluginDialogTests.cpp
+            test/Slic3r/App/Lua/PluginTestUtils.hpp
+            test/Slic3r/App/Lua/PluginTests.cpp
+            test/Slic3r/App/Lua/PluginVisibilityTests.cpp
 
             test/Slic3r/App/Mcp/MainThreadToolExecutorTests.cpp
             test/Slic3r/App/Mcp/ToolGroupFixture.hpp

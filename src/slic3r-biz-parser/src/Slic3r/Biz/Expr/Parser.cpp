@@ -37,12 +37,28 @@ BOOST_FUSION_ADAPT_STRUCT(VarRef,
 namespace Slic3r::Biz::Expr {
 
 namespace {
+
+/// Numbers without `inf` and `nan`, which would take the start of a variable name such as `infill`.
+struct NumberPolicies : qi::real_policies<double>
+{
+    template <typename Iterator, typename Attribute>
+    static bool parse_inf(Iterator&, const Iterator&, Attribute&)
+    {
+        return false;
+    }
+
+    template <typename Iterator, typename Attribute>
+    static bool parse_nan(Iterator&, const Iterator&, Attribute&)
+    {
+        return false;
+    }
+};
+
 template<typename Iterator>
 struct ExprParser : qi::grammar<Iterator, ExprAst(), ascii::space_type>
 {
     ExprParser() : ExprParser::base_type(logical_or)
     {
-        using qi::double_;
         using qi::char_;
         using qi::lexeme;
         using qi::lit;
@@ -50,6 +66,7 @@ struct ExprParser : qi::grammar<Iterator, ExprAst(), ascii::space_type>
         using ascii::alpha;
         using ascii::alnum;
 
+        const qi::real_parser<double, NumberPolicies> number;
         auto kw = boost::spirit::repository::qi::distinct(qi::copy(alnum | '_'));
 
         raw_identifier = (alpha | char_('_')) >> *(alnum | char_('_'));
@@ -59,8 +76,8 @@ struct ExprParser : qi::grammar<Iterator, ExprAst(), ascii::space_type>
             ];
 
         bool_constant = lexeme[
-              qi::string("true")  [ qi::_val = true ]
-            | qi::string("false") [ qi::_val = false ]
+              (lit("true")  >> !(alnum | '_')) [ qi::_val = true ]
+            | (lit("false") >> !(alnum | '_')) [ qi::_val = false ]
         ];
 
         string_constant %= lexeme[qi::as_string[
@@ -88,7 +105,7 @@ struct ExprParser : qi::grammar<Iterator, ExprAst(), ascii::space_type>
                 )
             ]
         ];
-        factor = double_
+        factor = number
             | bool_constant
             | string_constant
             | regex_constant

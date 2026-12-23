@@ -7,6 +7,7 @@
 #include "Slic3r/App/Yoga/InputTextField.hpp"
 #include "Slic3r/App/Yoga/Text.hpp"
 #include "Slic3r/App/Yoga/LayoutButton.hpp"
+#include "Slic3r/App/Yoga/Separator.hpp"
 #include "Slic3r/App/Yoga/ToggleButton.hpp"
 #include "Slic3r/App/Yoga/Validator.hpp"
 #include "Slic3r/Biz/I18N.hpp"
@@ -27,7 +28,8 @@ public:
         return m_textfield->text();
     }
 
-    Yoga::Item& emplace_control(Yoga::Item& parent) override
+    Yoga::Item&
+    emplace_control(Yoga::Item& parent, std::function<void()> on_changed) override
     {
         std::string val;
         if (m_init_value.has_value()) {
@@ -46,6 +48,7 @@ public:
         }
         m_textfield = parent.emplace_back<Yoga::InputTextField>();
         m_textfield->set_text(val);
+        m_textfield->callbacks().text_edited = std::move(on_changed);
         return *m_textfield;
     }
 private:
@@ -67,7 +70,8 @@ public:
         return m_toggle_button->checked();
     }
 
-    Yoga::Item& emplace_control(Yoga::Item& parent) override
+    Yoga::Item&
+    emplace_control(Yoga::Item& parent, std::function<void()> on_changed) override
     {
         m_toggle_button = parent.emplace_back<Yoga::ToggleButton>(m_param_def.label);
         bool val{false};
@@ -86,6 +90,8 @@ public:
             );
         }
         m_toggle_button->set_checked(val);
+        m_toggle_button->callbacks().checked_changed = [on_changed = std::move(on_changed)](bool)
+        { on_changed(); };
         return *m_toggle_button;
     }
 private:
@@ -111,7 +117,8 @@ public:
         return static_cast<ValidatorType*>(m_textfield->validator())->value();
     }
 
-    Yoga::Item& emplace_control(Yoga::Item& parent) override
+    Yoga::Item&
+    emplace_control(Yoga::Item& parent, std::function<void()> on_changed) override
     {
         std::string s_val;
         if (m_init_value.has_value()) {
@@ -140,6 +147,7 @@ public:
 
         m_textfield->set_validator(std::move(validator));
         m_textfield->set_text(s_val);
+        m_textfield->callbacks().text_edited = std::move(on_changed);
         return *m_textfield;
     }
 private:
@@ -175,15 +183,21 @@ public:
 
     PluginParamValue value() const override
     {
+        if (m_values.empty()) {
+            return ValueT{};
+        }
         return m_values.at(m_combobox->current_index());
     }
 
-    Yoga::Item& emplace_control(Yoga::Item& parent) override
+    Yoga::Item&
+    emplace_control(Yoga::Item& parent, std::function<void()> on_changed) override
     {
         m_combobox = parent.emplace_back<Yoga::ComboBox>(m_labels);
         if (m_init_index.has_value()) {
             m_combobox->set_current_index(m_init_index.value());
         }
+        m_combobox->callbacks().selection_changed = [on_changed = std::move(on_changed)](int)
+        { on_changed(); };
         return *m_combobox;
     }
 private:
@@ -221,6 +235,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     m_meta = plugin_meta;
 
     m_param_controls.clear();
+    m_block_items.clear();
     while (!content()->items().empty()) {
         content()->remove(content()->get_item(0));
     }
@@ -234,39 +249,44 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     const float row_gap = 10.f;
     const Paddings button_padding(15.f, 5.f);
 
-    for (const auto& param : plugin_meta.params) {
-        auto init_it = param_values.find(param.name);
-        auto init_value =
-            init_it == param_values.end() ? param.default_value : std::make_optional(init_it->second);
-        if (param.type == "string") {
-            emplace_string_param(param, init_value);
-        } else if (param.type == "float") {
-            emplace_float_param(param, init_value);
-        } else if (param.type == "int") {
-            emplace_int_param(param, init_value);
-        } else if (param.type == "bool") {
-            emplace_bool_param(param, init_value);
-        } else if (param.type == "combobox") {
-            emplace_combobox_param(param, param.allowed_values, init_value);
-        } else if (param.type == "font") {
-            std::string font_name;
-            if (!init_value.has_value()) {
-                font_name = m_default_font_name;
-            } else if (auto* val = std::get_if<std::string>(&init_value.value())) {
-                font_name = *val;
-            }
-            if (!font_name.empty()) {
-                auto it = std::ranges::find_if(
-                    m_fonts,
-                    [&font_name](const auto& f) { return f.name == font_name || f.path == font_name; }
-                );
-                if (it != m_fonts.end()) {
-                    init_value = *it;
+    m_blocks = param_blocks(plugin_meta);
+    for (const auto& block : m_blocks) {
+        emplace_block(block);
+        for (const std::size_t index : block.params) {
+            const auto& param = plugin_meta.params[index];
+            auto init_it = param_values.find(param.name);
+            auto init_value =
+                init_it == param_values.end() ? param.default_value : std::make_optional(init_it->second);
+            if (param.type == "string") {
+                emplace_string_param(param, init_value);
+            } else if (param.type == "float") {
+                emplace_float_param(param, init_value);
+            } else if (param.type == "int") {
+                emplace_int_param(param, init_value);
+            } else if (param.type == "bool") {
+                emplace_bool_param(param, init_value);
+            } else if (param.type == "combobox") {
+                emplace_combobox_param(param, param.allowed_values, init_value);
+            } else if (param.type == "font") {
+                std::string font_name;
+                if (!init_value.has_value()) {
+                    font_name = m_default_font_name;
+                } else if (auto* val = std::get_if<std::string>(&init_value.value())) {
+                    font_name = *val;
                 }
+                if (!font_name.empty()) {
+                    auto it = std::ranges::find_if(
+                        m_fonts,
+                        [&font_name](const auto& f) { return f.name == font_name || f.path == font_name; }
+                    );
+                    if (it != m_fonts.end()) {
+                        init_value = *it;
+                    }
+                }
+                emplace_combobox_param(param, m_fonts, init_value);
+            } else {
+                PANIC("Unsupported param type");
             }
-            emplace_combobox_param(param, m_fonts, init_value);
-        } else {
-            PANIC("Unsupported param type");
         }
     }
     Item* buttons_row = content()->emplace_back<Item>();
@@ -279,6 +299,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     constexpr int button_height = 40;
 
     LayoutButton* ok_btn = buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Run"));
+    ok_btn->set_object_name("PluginRun");
     ok_btn->set_content_padding(button_padding);
     ok_btn->callbacks().action = [this]()
     {
@@ -304,6 +325,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
 
     content()->set_min_width(400);
 
+    update_visibility();
     open();
 }
 
@@ -315,7 +337,7 @@ void PluginDialog::emplace_string_param(
     auto& row = emplace_row(param.label.c_str());
     auto [it, _] =
         m_param_controls.emplace(param.name, std::make_unique<StringControl>(param, default_value));
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 }
 
 void PluginDialog::emplace_float_param(
@@ -329,7 +351,7 @@ void PluginDialog::emplace_float_param(
         param.name,
         std::make_unique<Control>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 }
 
 void PluginDialog::emplace_int_param(
@@ -343,7 +365,7 @@ void PluginDialog::emplace_int_param(
         param.name,
         std::make_unique<Control>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 }
 
 void PluginDialog::emplace_bool_param(
@@ -356,7 +378,7 @@ void PluginDialog::emplace_bool_param(
         param.name,
         std::make_unique<BoolControl>(param, std::move(default_value))
     );
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 }
 
 void PluginDialog::emplace_combobox_param(
@@ -370,7 +392,7 @@ void PluginDialog::emplace_combobox_param(
         param.name,
         std::make_unique<ComboBoxControl<std::string>>(param, allowed_values, allowed_values, default_value)
     );
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 
 }
 
@@ -389,15 +411,35 @@ void PluginDialog::emplace_combobox_param(
         param.name,
         std::make_unique<CBC>(param, allowed_values, labels, default_value)
     );
-    style_control(it->second->emplace_control(row));
+    style_control(it->second->emplace_control(row, [this]() { update_visibility(); }));
 
 }
 
 
 
+void PluginDialog::emplace_block(const PluginParamBlock& block)
+{
+    auto* container = content()->emplace_back<Yoga::Item>();
+    container->set_object_name("PluginParamBlock");
+    container->set_orientation(Yoga::Orientation::Vertical);
+    container->set_flex_shrink(0.f);
+    container->set_gap(content()->gap());
+
+    auto* separator = container->emplace_back<Yoga::Separator>();
+    if (block.section.has_value()) {
+        auto* heading = container->emplace_back<Yoga::Text>(m_meta->sections[*block.section].label);
+        heading->set_font_type(Render::ImguiFontType::Bold);
+        heading->set_flex_shrink(0.f);
+    }
+
+    m_block_items.push_back({.container = container, .separator = separator});
+}
+
 Yoga::Item& PluginDialog::emplace_row(const char* label)
 {
-    auto* row = content()->emplace_back<Yoga::Item>();
+    auto* row = m_block_items.back().container->emplace_back<Yoga::Item>();
+    m_block_items.back().rows.push_back(row);
+    row->set_object_name("PluginParamRow");
     row->set_orientation(Yoga::Orientation::Horizontal);
     row->set_flex_grow(1.f);
     row->set_flex_shrink(0.f);
@@ -414,6 +456,21 @@ Yoga::Item& PluginDialog::emplace_row(const char* label)
 void PluginDialog::style_control(Yoga::Item& ctrl)
 {
     ctrl.set_flex_grow(3);
+}
+
+void PluginDialog::update_visibility()
+{
+    PluginParamValueMap values;
+    collect_values(values);
+    const auto visibility = evaluate_visibility(*m_meta, m_blocks, values);
+    for (std::size_t i = 0; i < visibility.size(); ++i) {
+        const auto& items = m_block_items[i];
+        items.container->set_visible(visibility[i].visible);
+        items.separator->set_visible(visibility[i].separator);
+        for (std::size_t j = 0; j < items.rows.size(); ++j) {
+            items.rows[j]->set_visible(visibility[i].params[j]);
+        }
+    }
 }
 
 void PluginDialog::collect_values(PluginParamValueMap& param_values) const

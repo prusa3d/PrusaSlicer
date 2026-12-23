@@ -32,9 +32,21 @@ struct PluginParamDef
     std::string type;
     std::optional<PluginParamValue> default_value;
     std::vector<std::string> allowed_values;
+    /// Index into `PluginMeta::sections`, empty for a param outside of sections.
+    std::optional<std::size_t> section;
+    /// Condition over the values of all params, no condition means always visible.
+    std::optional<Domain::Expr::ExprAst> visible_if;
 };
 
 using PluginParamDefs = std::vector<PluginParamDef>;
+
+/// @brief Titled group of consecutive params.
+struct PluginSectionDef
+{
+    std::string label;
+    /// Condition over the values of all params, no condition means always visible.
+    std::optional<Domain::Expr::ExprAst> visible_if;
+};
 
 struct PluginMeta
 {
@@ -42,7 +54,9 @@ struct PluginMeta
     PluginType type;
     std::optional<std::string> title;
     std::vector<std::string> menu;
+    /// All params in the written order, including the ones in sections.
     PluginParamDefs params;
+    std::vector<PluginSectionDef> sections;
     /// Printer compatibility, in the preset condition language over `printer.*`, `feeder.*` and
     /// `sheet.*` variables. No condition means compatible with every printer.
     std::optional<Domain::Expr::ExprAst> condition;
