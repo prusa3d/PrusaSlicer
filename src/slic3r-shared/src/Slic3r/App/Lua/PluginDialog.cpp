@@ -279,6 +279,7 @@ PluginDialog::show_plugin(const PluginMeta& plugin_meta, const PluginParamValueM
     constexpr int button_height = 40;
 
     LayoutButton* ok_btn = buttons_row->emplace_back<LayoutButton>(Biz::_u8L("Run"));
+    ok_btn->set_object_name("PluginRun");
     ok_btn->set_content_padding(button_padding);
     ok_btn->callbacks().action = [this]()
     {
@@ -365,7 +366,7 @@ void PluginDialog::emplace_combobox_param(
     const std::optional<PluginParamValue>& default_value
 )
 {
-    auto& row = emplace_row();
+    auto& row = emplace_row(param.has_label ? param.label.c_str() : nullptr);
     auto [it, _] = m_param_controls.emplace(
         param.name,
         std::make_unique<ComboBoxControl<std::string>>(param, allowed_values, allowed_values, default_value)
@@ -380,7 +381,7 @@ void PluginDialog::emplace_combobox_param(
     const std::optional<PluginParamValue>& default_value
 )
 {
-    auto& row = emplace_row();
+    auto& row = emplace_row(param.has_label ? param.label.c_str() : nullptr);
     using CBC = ComboBoxControl<Domain::FontDescriptor>;
     CBC::Labels labels;
     std::ranges::transform(allowed_values, std::back_inserter(labels), [](const auto& f) { return f.name; });
@@ -398,6 +399,7 @@ void PluginDialog::emplace_combobox_param(
 Yoga::Item& PluginDialog::emplace_row(const char* label)
 {
     auto* row = content()->emplace_back<Yoga::Item>();
+    row->set_object_name("PluginParamRow");
     row->set_orientation(Yoga::Orientation::Horizontal);
     row->set_flex_grow(1.f);
     row->set_flex_shrink(0.f);

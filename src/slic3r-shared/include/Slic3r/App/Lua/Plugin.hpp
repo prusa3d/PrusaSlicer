@@ -32,6 +32,8 @@ struct PluginParamDef
     std::string type;
     std::optional<PluginParamValue> default_value;
     std::vector<std::string> allowed_values;
+    /// Whether the plugin gives the label. Otherwise the label is the name.
+    bool has_label{false};
 };
 
 using PluginParamDefs = std::vector<PluginParamDef>;
