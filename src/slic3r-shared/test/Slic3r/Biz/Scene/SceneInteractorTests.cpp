@@ -3,6 +3,8 @@
 #include <catch2/trompeloeil.hpp>
 
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
+#include "Slic3r/App/SidebarObject.hpp"
+#include "../../App/Yoga/ImGuiFixture.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
 #include "Slic3r/TestUtils/AppInstanceMessageHandlerScope.hpp"
 #include "Slic3r/TestUtils/JobManagerScope.hpp"
@@ -611,6 +613,26 @@ TEST_CASE_METHOD(
     CHECK(project.config_containers().front()->bed_instances().size() == 1);
     CHECK(project.model().objects.size() == 1);
     CHECK(memento.elements.empty());
+}
+
+TEST_CASE_METHOD(
+    TransformInProgressFixture,
+    "Sidebar handles preset changes while switching projects",
+    "[SceneInteractor][KeepInside]"
+)
+{
+    ImGuiFixture gui;
+    App::SidebarObject sidebar(project_interactor);
+    ALLOW_CALL(slicing_input_changed_listener, on_slicing_input_changed(_));
+    const auto original_id = project_interactor.selected_project_id();
+    const Scene::ObjectSelection selection{Scene::SelectionMode::Volume, {second_volume_ref}};
+    scene_interactor.set_object_selection(selection);
+    REQUIRE(scene_interactor.object_selection() == selection);
+
+    project_interactor.new_project();
+    CHECK(scene_interactor.object_selection().empty());
+    project_interactor.select_project(original_id);
+    CHECK(scene_interactor.object_selection() == selection);
 }
 
 TEST_CASE_METHOD(

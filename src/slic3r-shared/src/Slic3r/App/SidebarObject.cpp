@@ -491,17 +491,19 @@ void SidebarObject::add_volume_type_selector()
 
 void SidebarObject::update_volume_type_selector()
 {
+    // Preset notifications can precede the sidebar's selection update on a project switch.
+    const auto& selection = m_project_interactor.scene_interactor().object_selection();
     bool show_warning{false};
-    if (m_selection.mode == Biz::Scene::SelectionMode::Volume && !m_selection.empty()) {
+    if (selection.mode == Biz::Scene::SelectionMode::Volume && !selection.empty()) {
         Domain::ModelObject* object = m_project_interactor.selected_project().find_object_by_id(
-            m_selection.elements.front().object_id
+            selection.elements.front().object_id
         );
         ASSERT(object);
         const size_t solid_parts_count = object->parts_count();
         size_t selected_solid_parts_cnt{0};
 
         std::optional<Domain::ModelVolumeType> sel_type = std::nullopt;
-        for (const Domain::ElementRef& el : m_selection.elements) {
+        for (const Domain::ElementRef& el : selection.elements) {
             Domain::ModelVolume* volume = m_project_interactor.selected_project().find_volume_by_id(
                 el.object_id,
                 el.volume_id
@@ -555,7 +557,7 @@ void SidebarObject::update_volume_type_selector()
         m_volume_type_selector->set_override_label(override_label);
     }
 
-    m_volume_type_selector->set_visible(m_selection.mode == Biz::Scene::SelectionMode::Volume);
+    m_volume_type_selector->set_visible(selection.mode == Biz::Scene::SelectionMode::Volume);
     m_volume_type_selector->set_enabled(!show_warning);
     m_volume_type_selector_warning->set_visible(show_warning);
 }
