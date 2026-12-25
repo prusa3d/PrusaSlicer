@@ -13,6 +13,9 @@
 #include "Slic3r/Biz/Algorithms/ModelVolume.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"
 #include "Slic3r/Biz/Algorithms/VirtualExtruder.hpp"
+#include "Slic3r/Biz/Algorithms/Color.hpp"
+#include "Slic3r/Biz/Algorithms/ColorMatching.hpp"
+#include "Slic3r/Biz/Algorithms/TriangleSelector.hpp"
 #include "Slic3r/Biz/Scene/Selection.hpp"
 #include "Slic3r/Biz/Preset/IO/PresetMetadataLegacyLoader.hpp"
 #include "Slic3r/Biz/Platform/IAppConfigProvider.hpp"
@@ -37,6 +40,7 @@
 #include "Slic3r/Biz/Config/ConfigLegacy.hpp"
 
 #include <algorithm>
+#include <map>
 #include <ranges>
 #include <fmt/format.h>
 
@@ -763,6 +767,7 @@ static tl::expected<ImportedFileData, FileLoadError> read_data_from_file(
             }
 
             ret.model             = loaded_3mf.model;
+            ret.file_colors       = loaded_3mf.file_colors;
             ret.geometry_only_3mf = true;
             return ret;
         } catch (const Loaded3MFException& e) {
@@ -1048,18 +1053,161 @@ std::vector<ImportedFileData> read_files_for_import(
     return ret;
 }
 
+namespace {
+/// 1-based extruders with their colors.
+using ExtruderColors = std::map<int, Domain::ColorRGB>;
+
+/**
+ * @brief Replaces the extruders of the volumes and of their painting.
+ * @param extruders The new extruder of the extruder i + 1, 0 leaves the volumes and the painting
+ *                  without an extruder.
+ */
+void replace_extruders(Domain::Model& model, const std::vector<int>& extruders)
+{
+    using Domain::TriangleSelector::TriangleStateType;
+
+    for (ModelObject* object : model.objects) {
+        for (ModelVolume* volume : object->volumes) {
+            int volume_extruder = 0;
+            const std::optional<ConfigItem> item = volume->volume_settings.overrides.get("extruder");
+            if (item.has_value() && item->get<int>() > 0) {
+                volume_extruder = extruders.at(item->get<int>() - 1);
+                if (volume_extruder == 0) {
+                    volume->volume_settings.overrides.disable("extruder");
+                } else {
+                    volume->volume_settings.overrides.set("extruder", volume_extruder);
+                }
+            }
+            if (!volume->is_mm_painted()) {
+                continue;
+            }
+            // Painting with the extruder of the volume is not needed.
+            std::map<TriangleStateType, TriangleStateType> painting_remap;
+            for (size_t i = 0; i < extruders.size(); ++i) {
+                painting_remap.emplace(
+                    static_cast<TriangleStateType>(i + 1),
+                    static_cast<TriangleStateType>(
+                        extruders[i] == volume_extruder ? 0 : extruders[i]
+                    )
+                );
+            }
+            Algorithms::TriangleSelector selector(volume->mesh());
+            selector.deserialize(volume->mm_segmentation_facets.get_data(), false);
+            selector.remap_states(painting_remap);
+            volume->mm_segmentation_facets.set_data(selector.serialize());
+        }
+    }
+}
+
+/**
+ * @brief Prints the colors of the file with the extruders of the most similar colors. Without any
+ * extruder the model is left without colors.
+ */
+void match_extruders(
+    Domain::Model& model,
+    const std::vector<Loaded3MF::FileColor>& file_colors,
+    const ExtruderColors& extruder_colors
+)
+{
+    if (file_colors.empty()) {
+        return;
+    }
+    std::vector<Domain::ColorRGB> used_colors;
+    for (const Loaded3MF::FileColor& file_color : file_colors) {
+        if (file_color.used) {
+            used_colors.push_back(file_color.color);
+        }
+    }
+    std::vector<int> target_extruders;
+    std::vector<Domain::ColorRGB> target_colors;
+    for (const auto& [extruder, color] : extruder_colors) {
+        target_extruders.push_back(extruder);
+        target_colors.push_back(color);
+    }
+    const std::vector<size_t> matches =
+        Algorithms::ColorMatching::match_colors(used_colors, target_colors);
+
+    std::vector<int> extruders(file_colors.size(), 0);
+    auto match = matches.begin();
+    for (size_t i = 0; i < file_colors.size() && match != matches.end(); ++i) {
+        if (file_colors[i].used) {
+            extruders[i] = target_extruders[*match++];
+        }
+    }
+    replace_extruders(model, extruders);
+}
+
+/**
+ * @brief Extruders that may print imported colors: the enabled ones, or all of them when the
+ * printer group still has the default ones.
+ */
+ExtruderColors available_extruders(const Domain::ConfigContainer& printer_group)
+{
+    const ConfigItem* item = printer_group.project_settings().items.find("extruder_colour");
+    if (printer_group.print_technology() != Domain::PrinterTechnology::FFF || item == nullptr) {
+        return {};
+    }
+    const Domain::Preset::SelectedPreset& preset = printer_group.selected_preset();
+    const auto colors                            = item->get<std::vector<std::string>>();
+    const size_t slot_count =
+        std::min(colors.size(), static_cast<size_t>(preset.hw_config.material_slot_count()));
+
+    ExtruderColors result;
+    for (size_t slot = 0; slot < slot_count; ++slot) {
+        Domain::ColorRGB color;
+        if ((preset.enabled_extruders.empty() || preset.is_extruder_enabled(slot))
+            && Algorithms::Color::decode_color(colors[slot], color))
+        {
+            result.emplace(static_cast<int>(slot + 1), color);
+        }
+    }
+    return result;
+}
+} // namespace
+
+void apply_file_colors(
+    const std::vector<Loaded3MF::FileColor>& file_colors,
+    Domain::Project& project,
+    Domain::ConfigContainer& printer_group
+)
+{
+    ExtruderColors extruder_colors;
+    ConfigItem* item = printer_group.project_settings().items.find("extruder_colour");
+    if (printer_group.print_technology() == Domain::PrinterTechnology::FFF && item != nullptr) {
+        const auto slot_count =
+            static_cast<size_t>(printer_group.selected_preset().hw_config.material_slot_count());
+        auto colors = item->get<std::vector<std::string>>();
+        for (const Loaded3MF::FileColor& file_color : file_colors) {
+            const size_t slot = extruder_colors.size();
+            if (!file_color.used || slot >= slot_count) {
+                continue;
+            }
+            extruder_colors.emplace(static_cast<int>(slot + 1), file_color.color);
+            colors.resize(std::max(colors.size(), slot + 1));
+            colors[slot] = Algorithms::Color::encode_color(file_color.color);
+        }
+        item->set(colors);
+    }
+    match_extruders(project.model(), file_colors, extruder_colors);
+}
+
 static Project convert_to_project(Loaded3MF&& loaded_3mf, IMessageDialogProvider* dialog_provider)
 {
     Project project;
     if (loaded_3mf.config_containers_data.empty()) {
         // 3MF file with unavailable configuration (e.g. from BambuStudio, OrcaSlicer).
-        // Load only the geometry.
+        // Load only the geometry and the colors.
         if (dialog_provider) {
             dialog_provider->show_info_dialog(
-                _u8L(
-                    "The 3MF file does not contain PrusaSlicer configuration. "
-                    "Only geometry was loaded."
-                ),
+                loaded_3mf.file_colors.empty() ?
+                    _u8L(
+                        "The 3MF file does not contain PrusaSlicer configuration. "
+                        "Only geometry was loaded."
+                    ) :
+                    _u8L(
+                        "The 3MF file does not contain PrusaSlicer configuration. "
+                        "Only geometry and colors were loaded."
+                    ),
                 _u8L("Loading 3MF file")
             );
         }
@@ -1223,7 +1371,8 @@ ProjectLoadData load_file_as_project(
     }
 
     auto vendor_bundles = loaded_3mf.vendor_bundles;
-    return {convert_to_project(std::move(loaded_3mf), dialog_provider), vendor_bundles};
+    auto file_colors    = loaded_3mf.file_colors;
+    return {convert_to_project(std::move(loaded_3mf), dialog_provider), vendor_bundles, file_colors};
 }
 
 namespace {
@@ -1264,7 +1413,8 @@ ImportToSceneResult add_imported_files_to_scene(
     std::vector<ImportedFileData> data,
     Scene::SceneInteractor& scene_interactor,
     const Domain::Vec2d& bed_center,
-    const ImportOptions& options
+    const ImportOptions& options,
+    const Domain::ConfigContainer* printer_group
 )
 {
     ImportToSceneResult result;
@@ -1287,6 +1437,11 @@ ImportToSceneResult add_imported_files_to_scene(
             );
         } else if (file_data.model) {
             Domain::Model& model = file_data.model.value();
+            match_extruders(
+                model,
+                file_data.file_colors,
+                printer_group != nullptr ? available_extruders(*printer_group) : ExtruderColors{}
+            );
             if (model.objects.size() == 1 && model.objects.front()->instances.empty()) {
                 Domain::ModelObject* multi_part_object = model.objects.front();
                 // add a default instance and center object around origin
@@ -1337,6 +1492,7 @@ Domain::ElementRefs add_imported_volumes_to_selected_object(
             ));
         } else if (file_data.model) {
             Domain::Model& model = file_data.model.value();
+            match_extruders(model, file_data.file_colors, {});
             if (model.objects.size() == 1 &&
                 model.objects.front()->volumes.size() == 1) {
                 // Model conatin only one object with one volume(e.g. svg import)
@@ -1389,6 +1545,7 @@ read_model_from_file(const std::string& input_file, IMessageDialogProvider* dial
     Domain::Model model;
     if (processed_file.value().model.has_value()) {
         model = std::move(processed_file.value().model.value());
+        match_extruders(model, processed_file.value().file_colors, {});
         model.add_default_instances();
     } else if (processed_file.value().mesh.has_value()) {
         ModelObject* new_object = model.add_object();

@@ -73,6 +73,8 @@ add_library(slic3r-biz-algorithms STATIC
     include/Slic3r/Biz/Algorithms/LayerConfigRanges.hpp
     src/Slic3r/Biz/Algorithms/Color.cpp
     include/Slic3r/Biz/Algorithms/Color.hpp
+    src/Slic3r/Biz/Algorithms/ColorMatching.cpp
+    include/Slic3r/Biz/Algorithms/ColorMatching.hpp
     include/Slic3r/Biz/Algorithms/StringUtils.hpp
     src/Slic3r/Biz/Algorithms/StringUtils.cpp
     include/Slic3r/Biz/Algorithms/AABBTreeIndirect.hpp
@@ -151,6 +153,7 @@ if(SLIC3R_BUILD_TESTS)
         test/Slic3r/Biz/Algorithms/ScalingTests.cpp
         test/Slic3r/Biz/Algorithms/BoundingBoxTests.cpp
         test/Slic3r/Biz/Algorithms/BedContainmentTests.cpp
+        test/Slic3r/Biz/Algorithms/ColorMatchingTests.cpp
         test/Slic3r/Biz/Algorithms/OptimizersTests.cpp
         test/Slic3r/Biz/Algorithms/ZipArchiveTests.cpp
         test/Slic3r/Biz/Algorithms/SlaPointsTests.cpp

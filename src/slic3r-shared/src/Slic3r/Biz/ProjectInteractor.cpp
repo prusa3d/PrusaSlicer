@@ -21,6 +21,7 @@
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
 #include "Slic3r/Biz/MainThreadDialogProvider.hpp"
 #include "Slic3r/Biz/Scene/BedFactory.hpp"
+#include "Slic3r/Biz/Algorithms/Color.hpp"
 #include "Slic3r/Biz/Algorithms/Point.hpp"
 #include "Slic3r/Biz/Algorithms/TriangleSelector.hpp"
 #include "Slic3r/Biz/Utils/SetDiff.hpp"
@@ -28,9 +29,11 @@
 #include "Slic3r/Domain/TriangleSelector.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
 
 #include "Slic3r/Directories.hpp"
@@ -218,6 +221,7 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
             added_project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
             ConfigContainer* config_container = added_project.config_containers().back().get();
             m_preset_interactor.initialize_config_container_with_default(*config_container);
+            FileLoadingLogic::apply_file_colors(result.file_colors, added_project, *config_container);
         }
 
         m_extruder_interactor.enable_used_extruders(project_id);
@@ -401,6 +405,63 @@ std::vector<FileLoadingLogic::ImportedFileData> read_files_job(
          paths.size()}
     );
     return data;
+}
+
+/**
+ * @brief Colors used by the models of the files, each one is for its own extruder.
+ *
+ * A color of more files is there once, the same colors of one file stay apart.
+ */
+std::vector<std::string> used_colors(const std::vector<FileLoadingLogic::ImportedFileData>& data)
+{
+    std::vector<std::string> result;
+    for (const FileLoadingLogic::ImportedFileData& file_data : data) {
+        std::vector<std::string> colors_of_previous_files = result;
+        for (const Loaded3MF::FileColor& file_color : file_data.file_colors) {
+            if (!file_color.used) {
+                continue;
+            }
+            const std::string color = Algorithms::Color::encode_color(file_color.color);
+            const auto same         = std::ranges::find(colors_of_previous_files, color);
+            if (same != colors_of_previous_files.end()) {
+                colors_of_previous_files.erase(same);
+            } else {
+                result.push_back(color);
+            }
+        }
+    }
+    return result;
+}
+
+/**
+ * @brief Sets the colors of the first extruders of the selected printer group and enables these
+ * extruders. The other ones are left as they are.
+ */
+void set_first_extruders(
+    ProjectInteractor& project_interactor,
+    const ConfigContainer& printer_group,
+    const std::vector<std::string>& colors
+)
+{
+    // Sets all the colors at once, they do not have to come from Connect.
+    project_interactor.project_settings_interactor().set_colors_from_connect(
+        project_interactor.selected_project_id(),
+        printer_group.id().id,
+        colors
+    );
+
+    const SelectedPreset& preset = printer_group.selected_preset();
+    std::vector<bool> enabled(preset.hw_config.material_slot_count());
+    bool is_changed = false;
+    for (size_t slot = 0; slot < enabled.size(); ++slot) {
+        const bool was_enabled = preset.is_extruder_enabled(slot);
+        enabled[slot]          = was_enabled || slot < colors.size();
+        is_changed             = is_changed || enabled[slot] != was_enabled;
+    }
+    Preset::PresetInteractor& presets = project_interactor.preset_interactor();
+    if (is_changed && presets.has_common_print_preset(enabled)) {
+        presets.set_enabled_extruders(enabled);
+    }
 }
 
 } // namespace
@@ -1519,17 +1580,35 @@ std::string ProjectInteractor::load_models_to_project(
         const Domain::BedInstance& bed_instance{
             config_container->find_bed_instance(bed.instance_id)
         };
+        if (const std::vector<std::string> colors = used_colors(data); !colors.empty()
+            && selected_project().model().objects.empty()
+            && config_container->print_technology() == PrinterTechnology::FFF)
+        {
+            // Nothing is printed with the extruders yet, so they get the colors of the files.
+            set_first_extruders(*this, *config_container, colors);
+        }
         const FileLoadingLogic::ImportToSceneResult import_result{
             FileLoadingLogic::add_imported_files_to_scene(
                 std::move(data),
                 scene_interactor(),
                 config_container->bed().center()
                     + Biz::Algorithms::Point::to_2d(bed_instance.transformation.get_offset()),
-                import_options
+                import_options,
+                config_container
             )
         };
         if (import_result.instances.empty()) {
             return FileOpen::FileLoadResult::Failed;
+        }
+        if (config_container->selected_preset().enabled_extruders.empty()) {
+            // The colors of the files may use more extruders than the first one.
+            const std::vector<bool> used =
+                m_extruder_interactor.used_extruders(project_id, bed.config_container_id);
+            if (std::ranges::any_of(used | std::views::drop(1), std::identity{})
+                && m_preset_interactor.has_common_print_preset(used))
+            {
+                m_extruder_interactor.merge_extruders(project_id, bed.config_container_id, {}, used);
+            }
         }
 
         if (!import_options.temporary_sources) {

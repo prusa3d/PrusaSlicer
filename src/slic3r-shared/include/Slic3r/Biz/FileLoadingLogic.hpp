@@ -7,6 +7,7 @@
 #include "Slic3r/Domain/Preset/Bundle.hpp"
 #include "Slic3r/Domain/TriangleMesh.hpp"
 #include "Slic3r/Biz/FileOpen/FileLoadJob.hpp"
+#include "Slic3r/Biz/Format/ResultLoad3mf.hpp"
 
 #include <optional>
 #include <string>
@@ -30,6 +31,7 @@ struct ProjectLoadData
 {
     Domain::Project project;
     Domain::Preset::VendorBundles vendor_bundles;
+    std::vector<Loaded3MF::FileColor> file_colors; ///< See apply_file_colors().
 };
 
 /**
@@ -61,6 +63,20 @@ ProjectLoadData load_file_as_project(
 );
 
 /**
+ * @brief Sets the extruders of the new printer group of a loaded project to the colors of the file.
+ *
+ * Every color used by the model gets its own extruder, in the order of the file. When the printer
+ * has fewer extruders, the remaining colors are printed with the ones of the most similar colors.
+ *
+ * @param file_colors Empty for a PrusaSlicer project, nothing is changed then.
+ */
+void apply_file_colors(
+    const std::vector<Loaded3MF::FileColor>& file_colors,
+    Domain::Project& project,
+    Domain::ConfigContainer& printer_group
+);
+
+/**
  * @brief Geometry read from one source file, see read_files_for_import().
  */
 struct ImportedFileData
@@ -69,6 +85,8 @@ struct ImportedFileData
     boost::filesystem::path file_path;
     std::optional<Domain::TriangleMesh> mesh;
     std::optional<Domain::Model> model;
+    /// Colors the extruders of the model refer to, see Loaded3MF::file_colors.
+    std::vector<Loaded3MF::FileColor> file_colors;
     bool geometry_only_3mf        = false;
     bool is_converted_from_inches = false;
     bool is_converted_from_meters = false;
@@ -141,12 +159,16 @@ std::vector<ImportedFileData> read_files_for_import(
 
 /**
  * @brief Inserts the files read by read_files_for_import() into the scene graph as new objects.
+ *
+ * @param printer_group Its extruders print the colors of the files, each one the most similar
+ *                      color. Without it the objects are added without colors.
  */
 ImportToSceneResult add_imported_files_to_scene(
     std::vector<ImportedFileData> data,
     Scene::SceneInteractor& scene_interactor,
     const Domain::Vec2d& bed_center,
-    const ImportOptions& options = {}
+    const ImportOptions& options                 = {},
+    const Domain::ConfigContainer* printer_group = nullptr
 );
 
 /**
