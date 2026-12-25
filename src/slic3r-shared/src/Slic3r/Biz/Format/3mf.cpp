@@ -1,6 +1,7 @@
 #include "Slic3r/Biz/Format/3mf.hpp"
 
 #include <memory>
+#include <optional>
 #include <set>
 
 #include <boost/algorithm/string/predicate.hpp> // iends_with
@@ -9,6 +10,7 @@
 #include "3mf/Relations.hpp"
 #include "3mf/Model3mf.hpp"
 // #include "3mf/BuildTicket.hpp"
+#include "3mf/ForeignColors.hpp"
 #include "3mf/ModelMap.hpp"
 #include "3mf/PrusaFile.hpp"
 
@@ -38,6 +40,7 @@ using Slic3r::Domain::SquareMatrix3d;
 using Slic3r::Biz::_u8L;
 using Slic3r::Domain::is_approx;
 using Slic3r::Biz::Algorithms::ZipArchive;
+using Slic3r::Biz::Format::ForeignColors;
 
 using ModelObject       = Slic3r::Domain::ModelObject;
 using ModelVolume       = Slic3r::Domain::ModelVolume;
@@ -333,7 +336,7 @@ bool process_object_with_components(
 }
 
 // Return true when processed otherwise false
-bool move_mesh(CT_Object& object_3mf, ST_Unit unit, ModelObject& temp_object, ObjectMap& object_map, const std::string* path)
+bool move_mesh(CT_Object& object_3mf, ST_Unit unit, const CT_BaseMaterials& materials, const ForeignColors* colors, ModelObject& temp_object, ObjectMap& object_map, const std::string* path)
 {
     // By 3mf core spec CT_Object should contain mesh OR components
     if (object_3mf.mesh.its.empty() && object_3mf.components.empty())
@@ -375,6 +378,9 @@ bool move_mesh(CT_Object& object_3mf, ST_Unit unit, ModelObject& temp_object, Ob
         // copy name of volume
         vol->name = object_3mf.name;
 
+        if (colors != nullptr)
+            colors->apply(object_3mf, materials, *vol);
+
         PathId path_id{object_3mf.id, path ? *path : std::string()};
         // object id should be unique and not rewrite data in map
         assert(object_map.find(path_id) == object_map.end());
@@ -390,12 +396,16 @@ bool move_mesh(CT_Object& object_3mf, ST_Unit unit, ModelObject& temp_object, Ob
 /// </summary>
 /// <param name="objects_3mf">Source object</param>
 /// <param name="unit">Unit loaded from 3MF</param>
+/// <param name="materials">Materials of the .model file with the objects</param>
+/// <param name="colors">Colors of the file, null for a PrusaSlicer project</param>
 /// <param name="temp_model">Temporary storage for object</param>
 /// <param name="object_map">Conversion from object_3mf to Slic3r::ModelObject</param>
 /// <param name="path">For root .model it is null otherwise it contains .model path</param>
 /// <returns>Indices of not moved objects - not core 3mf</returns>
 std::vector<size_t> move_objects(/*const*/ CT_Objects& objects_3mf,
                                  ST_Unit unit,
+                                 const CT_BaseMaterials& materials,
+                                 const ForeignColors* colors,
                                  Domain::Model& temp_model,
                                  ObjectMap& object_map,
                                  const std::string* path = nullptr)
@@ -411,7 +421,7 @@ std::vector<size_t> move_objects(/*const*/ CT_Objects& objects_3mf,
 
     for (CT_Object& object_3mf : objects_3mf) {
         // contain Object mesh?
-        if (move_mesh(object_3mf, unit, temp_object, object_map, path))
+        if (move_mesh(object_3mf, unit, materials, colors, temp_object, object_map, path))
             continue;
 
         // contain Object componnets?
@@ -560,9 +570,11 @@ bool contain_producution_extension(const format_3MF::Model& model)
 /// </summary>
 /// <param name="from">Model loaded from 3mf,
 /// NOTE: from is not const because mesh(indexed_triangle_set) is moved out of it! </param>
+/// <param name="colors">Colors of the file, null for a PrusaSlicer project</param>
 /// <param name="to">PrusaSlicer model</param>
 /// <returns>Object instances, Index corespond to item in build</returns>
 ModelMap move_model(/*const*/ LoadedModel& from,
+                    const ForeignColors* colors,
                     Slic3r::Domain::Model& to,
                     Read3mfIssues& collected_issues)
 {
@@ -580,6 +592,8 @@ ModelMap move_model(/*const*/ LoadedModel& from,
             std::vector<size_t> not_processed_objects = move_objects(
                 sub_model.resource.objects,
                 sub_model.unit,
+                sub_model.resource.base_materials,
+                colors,
                 temp_model,
                 object_map,
                 &path
@@ -593,6 +607,8 @@ ModelMap move_model(/*const*/ LoadedModel& from,
     std::vector<size_t> not_processed_objects = move_objects(
         from_root.resource.objects,
         from_root.unit,
+        from_root.resource.base_materials,
+        colors,
         temp_model,
         object_map
     );
@@ -606,6 +622,8 @@ ModelMap move_model(/*const*/ LoadedModel& from,
 
     // fill build objects by object_map from temp_model
     model_map.volumes = fill_build_objects(model_map.build, object_map);
+    if (colors != nullptr)
+        colors->apply_to_objects(model_map.build);
 
     // Add top most 3mf::object not referenced in build as invisible object into Slic3r::model
     add_nonprintable_objects(to, object_map);
@@ -670,13 +688,18 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
     ModelMap model_map;
     Domain::Model model;
 
+    // A PrusaSlicer project keeps the extruders and the painting in its own files.
+    std::optional<ForeignColors> colors;
+    if (archive.locate_file(std::string{Biz::Format::ProjectFileConstants::PRUSA_PROJECT_FILEPATH}) < 0)
+        colors.emplace(archive, loaded_model);
+
     if (!loaded_model.model.has_value()) {
         // model is not loaded
         // Is it necessary to do anything?
         // return set_result(model, filepath_3mf, std::move(result));
     } else {
         // When not PS 3mf convert model_3mf into model by general rules
-        model_map = move_model(loaded_model, model, collected_issues);
+        model_map = move_model(loaded_model, colors ? &*colors : nullptr, model, collected_issues);
 
         // Set the source file path for each loaded model object.
         const std::string fallback_name = boost::filesystem::path(filepath_3mf).stem().string();
@@ -765,6 +788,8 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
         collected_issues.add_issue(Read3mfIssue(Read3mfIssueType::content_types_file_missing, std::string(CONTENT_TYPES_FILE)));
 
     Loaded3MF loaded_3mf;
+    if (colors)
+        loaded_3mf.file_colors = colors->palette(model);
     loaded_3mf.metadata               = prusa_files_result.project_metadata;
     loaded_3mf.model                  = std::move(model);
     loaded_3mf.filepath_3mf           = filepath_3mf;

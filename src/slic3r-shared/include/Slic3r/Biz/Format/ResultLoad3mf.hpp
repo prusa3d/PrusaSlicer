@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Slic3r/Biz/VirtualExtrudersConfig.hpp"
+#include "Slic3r/Domain/Color.hpp"
 #include "Slic3r/Domain/ConfigPack.hpp"
 #include "Slic3r/Domain/Model.hpp"
 #include "Slic3r/Domain/Preset/SelectedPreset.hpp"
@@ -290,8 +291,17 @@ struct Loaded3MF {
         Domain::PhysicalPrinterSelection physical_printer;
     };
 
+    /// A color of a file which is not a PrusaSlicer project.
+    struct FileColor {
+        Domain::ColorRGB color;
+        bool used{false}; ///< by the model
+    };
+
     Domain::ProjectMetadata metadata;
     Domain::Model model;
+    /// The color i belongs to the extruder i + 1 of the volumes and of their painting, which are
+    /// not the extruders of a printer. Empty for a PrusaSlicer project and a file without colors.
+    std::vector<FileColor> file_colors;
     Domain::Preset::VendorBundles vendor_bundles;
     std::string filepath_3mf;
     std::vector<Loaded3MF::ConfigContainerData> config_containers_data;

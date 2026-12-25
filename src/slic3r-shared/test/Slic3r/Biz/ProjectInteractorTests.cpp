@@ -20,6 +20,8 @@
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
 
+#include "Slic3r/Biz/FileOpen/ArchiveTestUtils.hpp"
+#include "Slic3r/TestUtils/DispatchUtils.hpp"
 #include "Slic3r/TestUtils/TestData.hpp"
 #include "Slic3r/Domain/ConfigContainer.hpp"
 #include "Slic3r/Domain/Model.hpp"
@@ -1580,6 +1582,242 @@ TEST_CASE_METHOD(
     CHECK(selected_preset().print.id == print_id);
     CHECK(selected_preset().has_tool_print_preset(0));
     CHECK_FALSE(selected_preset().has_tool_print_preset(1));
+}
+
+namespace {
+
+/// Loads a file with three filaments: the object is printed with the third one and one of its
+/// triangles is painted with the second one.
+struct ForeignColorsLoadFixture : EnabledExtrudersFixture
+{
+    ForeignColorsLoadFixture()
+    {
+        project_interactor->set_undo_provider(std::make_unique<Slic3r::Biz::NoopUndoProvider>());
+    }
+
+    fs::path foreign_file(const std::string& painted_color = "#0000FF")
+    {
+        return Slic3r::Biz::FileOpen::Tests::write_zip(
+            temp_dir / fs::unique_path("foreign-%%%%-%%%%.3mf"),
+            {{"3D/3dmodel.model",
+              R"(<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+ <resources><object id="1" type="model"><mesh>
+  <vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/>
+   <vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices>
+  <triangles><triangle v1="0" v2="2" v3="1" paint_color="8"/><triangle v1="0" v2="1" v3="3"/>
+   <triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles>
+ </mesh></object></resources>
+ <build><item objectid="1"/></build>
+</model>)"},
+             {"Metadata/project_settings.config",
+              R"({"filament_colour": ["#FFFFFF", ")" + painted_color + R"(", "#FF0000"]})"},
+             {"Metadata/model_settings.config",
+              R"(<config><object id="1"><metadata key="extruder" value="3"/></object></config>)"}}
+        );
+    }
+
+    void import(std::vector<fs::path> paths)
+    {
+        std::optional<Slic3r::Biz::FileOpen::FileLoadResult> result;
+        project_interactor->load_models_to_project(
+            std::move(paths),
+            false,
+            [&result](Slic3r::Biz::FileOpen::FileLoadResult r) { result = r; }
+        );
+        REQUIRE(Tests::dispatch_until(dispatcher, [&result] { return result.has_value(); }));
+        REQUIRE(*result == Slic3r::Biz::FileOpen::FileLoadResult::Loaded);
+    }
+
+    void set_extruder_color(int slot, const std::string& color)
+    {
+        project_interactor->project_settings_interactor().set_color_from_user(
+            project_interactor->selected_project_id(),
+            project_interactor->selected_config_container_id(),
+            slot,
+            color
+        );
+    }
+
+    std::string extruder_color(size_t slot)
+    {
+        return selected_config_container()
+            .project_settings()
+            .items.opt("extruder_colour")
+            .get<std::vector<std::string>>()
+            .at(slot);
+    }
+
+    const Slic3r::Domain::ModelVolume& loaded_volume()
+    {
+        return *project_interactor->selected_project().model().objects.back()->volumes.back();
+    }
+
+    /// Extruder of the volume, 0 without an own one.
+    int volume_extruder()
+    {
+        const auto item = loaded_volume().volume_settings.overrides.get("extruder");
+        return item.has_value() ? item->get<int>() : 0;
+    }
+
+    std::string painting()
+    {
+        return loaded_volume().mm_segmentation_facets.get_triangle_as_string(0);
+    }
+};
+
+} // namespace
+
+TEST_CASE_METHOD(
+    ForeignColorsLoadFixture,
+    "Opened foreign 3MF sets the extruders to its colors",
+    "[ProjectInteractor][foreign_colors]"
+)
+{
+    // The file is opened with the last printer picked by the user.
+    SECTION("the used colors get the first extruders")
+    {
+        presets().select_printer_config(multi_slot_id, {}, true);
+        load(foreign_file());
+
+        REQUIRE(selected_preset().materials.size() > 2);
+        CHECK(extruder_color(0) == "#0000FF");
+        CHECK(extruder_color(1) == "#FF0000");
+        CHECK(volume_extruder() == 2);
+        CHECK(painting() == "4");
+        CHECK(selected_preset().is_extruder_enabled(1));
+        CHECK_FALSE(selected_preset().is_extruder_enabled(2));
+    }
+
+    SECTION("a printer with one extruder prints all the colors with it")
+    {
+        presets().select_printer_config(single_slot_id, {}, true);
+        load(foreign_file());
+
+        REQUIRE(selected_preset().materials.size() == 1);
+        CHECK(extruder_color(0) == "#0000FF");
+        CHECK(volume_extruder() == 1);
+        CHECK_FALSE(loaded_volume().is_mm_painted());
+    }
+}
+
+TEST_CASE_METHOD(
+    ForeignColorsLoadFixture,
+    "Foreign 3MF imported into an empty project sets the extruders to its colors",
+    "[ProjectInteractor][foreign_colors]"
+)
+{
+    SECTION("the used colors get the first extruders")
+    {
+        const std::string unused_color = extruder_color(2);
+        import({foreign_file()});
+
+        CHECK(extruder_color(0) == "#0000FF");
+        CHECK(extruder_color(1) == "#FF0000");
+        CHECK(extruder_color(2) == unused_color);
+        CHECK(volume_extruder() == 2);
+        CHECK(painting() == "4");
+        CHECK(selected_preset().is_extruder_enabled(1));
+        CHECK_FALSE(selected_preset().is_extruder_enabled(2));
+    }
+
+    SECTION("the enabled extruders stay enabled")
+    {
+        std::vector<bool> enabled(selected_preset().materials.size());
+        enabled[2] = true;
+        presets().set_enabled_extruders(enabled);
+
+        import({foreign_file()});
+
+        CHECK(volume_extruder() == 2);
+        CHECK(painting() == "4");
+        enabled[0] = enabled[1] = true;
+        CHECK(selected_preset().enabled_extruders == enabled);
+    }
+
+    SECTION("a color of more files gets one extruder")
+    {
+        import({foreign_file(), foreign_file("#00FF00")});
+
+        CHECK(extruder_color(0) == "#0000FF");
+        CHECK(extruder_color(1) == "#FF0000");
+        CHECK(extruder_color(2) == "#00FF00");
+        CHECK(volume_extruder() == 2);
+        CHECK(painting() == "0C");
+    }
+
+    SECTION("a printer with one extruder prints all the colors with it")
+    {
+        presets().select_printer_config(single_slot_id);
+        import({foreign_file()});
+
+        CHECK(extruder_color(0) == "#0000FF");
+        CHECK(volume_extruder() == 1);
+        CHECK_FALSE(loaded_volume().is_mm_painted());
+        CHECK(selected_preset().enabled_extruders.empty());
+    }
+}
+
+TEST_CASE_METHOD(
+    ForeignColorsLoadFixture,
+    "Foreign 3MF imported next to other models uses the extruders of the most similar colors",
+    "[ProjectInteractor][foreign_colors]"
+)
+{
+    project_interactor->selected_project().model().add_object()->add_instance();
+    set_extruder_color(0, "#EE1111");
+    set_extruder_color(1, "#FFFFFF");
+    set_extruder_color(2, "#1111EE");
+
+    SECTION("all the extruders are available until the user chooses them")
+    {
+        import({foreign_file()});
+
+        CHECK(extruder_color(0) == "#EE1111");
+        CHECK(volume_extruder() == 1);
+        CHECK(painting() == "0C");
+        CHECK(selected_preset().is_extruder_enabled(2));
+    }
+
+    SECTION("only the enabled extruders are used")
+    {
+        std::vector<bool> enabled(selected_preset().materials.size());
+        enabled[0] = enabled[1] = true;
+        presets().set_enabled_extruders(enabled);
+
+        import({foreign_file()});
+
+        CHECK(volume_extruder() == 1);
+        CHECK(painting() == "8");
+        CHECK(selected_preset().enabled_extruders == enabled);
+    }
+}
+
+TEST_CASE_METHOD(
+    ForeignColorsLoadFixture,
+    "Foreign 3MF added as a part has no colors",
+    "[ProjectInteractor][foreign_colors]"
+)
+{
+    import({foreign_file()});
+    const Slic3r::Domain::ModelObject& object =
+        *project_interactor->selected_project().model().objects.front();
+    project_interactor->scene_interactor().set_object_selection(
+        {Slic3r::Biz::Scene::SelectionMode::Instance,
+         {Slic3r::Domain::ElementRef{object.id().id, object.instances.front()->id().id}}}
+    );
+
+    bool done = false;
+    project_interactor->load_volumes_to_selected_object(
+        {foreign_file()},
+        Slic3r::Domain::ModelVolumeType::MODEL_PART,
+        [&done](Slic3r::Biz::FileOpen::FileLoadResult) { done = true; }
+    );
+    REQUIRE(Tests::dispatch_until(dispatcher, [&done] { return done; }));
+
+    REQUIRE(object.volumes.size() == 2);
+    CHECK(volume_extruder() == 0);
+    CHECK_FALSE(loaded_volume().is_mm_painted());
 }
 
 TEST_CASE_METHOD(

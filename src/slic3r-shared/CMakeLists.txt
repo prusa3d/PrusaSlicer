@@ -1162,6 +1162,8 @@ set(SLIC3R_SHARED_FILES
         src/Slic3r/Biz/Format/3mf.cpp
         #src / Slic3r / Biz / Format / 3mf / BuildTicket.cpp
         #src / Slic3r / Biz / Format / 3mf / BuildTicket.hpp
+        src/Slic3r/Biz/Format/3mf/ForeignColors.cpp
+        src/Slic3r/Biz/Format/3mf/ForeignColors.hpp
         src/Slic3r/Biz/Format/3mf/Metadata.cpp
         src/Slic3r/Biz/Format/3mf/Model3mf.cpp
         src/Slic3r/Biz/Format/3mf/Model3mf.hpp
@@ -1848,6 +1850,7 @@ if(SLIC3R_BUILD_TESTS)
             test/Slic3r/Biz/PresetUpdater/TestPresetUpdaterListener.cpp
 
             test/Slic3r/Biz/Format/3MFTests.cpp
+            test/Slic3r/Biz/Format/ForeignColorsTests.cpp
             test/Slic3r/Biz/Format/STEPTests.cpp
 
             test/Slic3r/Biz/BundleCacheTests.cpp
