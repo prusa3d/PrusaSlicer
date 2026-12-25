@@ -2106,6 +2106,41 @@ void PrintConfigDef::init_fff_params()
     def->mode = comExpert;
     def->set_default_value(new ConfigOptionFloat(0.));
 
+    def = this->add("mmu_segmented_region_depth_percent", coPercent);
+    def->label = L("Paint depth");
+    def->tooltip = L("How deep side-surface color painting reaches into each island (0% - 100%). "
+                     "100% reaches the center (default).");
+    def->sidetext = "%";
+    def->min = 0;
+    def->max = 100;
+    def->category = L("Advanced");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionPercent(100.));
+
+    def = this->add("mmu_segmented_region_min_walls", coInt);
+    def->label = L("Paint minimum wall lines");
+    def->tooltip = L("Minimum number of wall lines across a painted side strip (even integer >= 2).");
+    def->min = 2;
+    def->max = 100;
+    def->category = L("Advanced");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionInt(2));
+
+    def = this->add("mmu_segmented_region_smooth_transition", coBool);
+    def->label = L("Smooth paint depth transition");
+    def->tooltip = L("Smoothly transitions painted depth across layers while preserving minimum wall thickness.");
+    def->category = L("Advanced");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(true));
+
+    def = this->add("mmu_segmented_region_base_filament", coInt);
+    def->label = L("Paint base extruder");
+    def->tooltip = L("Extruder used for the interior when Paint depth is below 100% (0 = follow object, 1+ = slot).");
+    def->min = 0;
+    def->category = L("Advanced");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionInt(0));
+
     def = this->add("ironing", coBool);
     def->label = L("Enable ironing");
     def->tooltip = L("Enable ironing of the top layers with the hot print head for smooth surface");

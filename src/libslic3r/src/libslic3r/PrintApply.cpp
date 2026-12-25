@@ -1179,11 +1179,23 @@ tl::expected<RegionsSyncResult, Errors> sync_regions(
     for (auto it_print_object = print_objects.begin(); it_print_object != print_objects.end();) {
         const PrintObject& print_object = *(*it_print_object);
 
-        const std::vector<unsigned int> painting_extruders{
+        std::vector<unsigned int> painting_extruders{
             num_extruders > 1 ?
                 get_painting_extruders(*print_object.model_object(), num_extruders, virtual_extruders) :
                 std::vector<unsigned int>{}
         };
+        if (num_extruders > 1 && print_object.is_mm_painted()) {
+            const bool   interlocking_beam = print_object.config().get<bool>("interlocking_beam");
+            const double depth_percent     = print_object.config().get<Domain::Percentage>("mmu_segmented_region_depth_percent").get_abs_value(100.0);
+            const int    base_filament     = print_object.config().get<int>("mmu_segmented_region_base_filament");
+            if (!interlocking_beam && depth_percent < 100.0 && base_filament > 0 && static_cast<unsigned int>(base_filament) <= num_extruders) {
+                const unsigned int base_ext = static_cast<unsigned int>(base_filament);
+                if (std::find(painting_extruders.begin(), painting_extruders.end(), base_ext) == painting_extruders.end()) {
+                    painting_extruders.emplace_back(base_ext);
+                    std::sort(painting_extruders.begin(), painting_extruders.end());
+                }
+            }
+        }
 
         const auto new_regions{generate_print_object_regions(
             nullptr,

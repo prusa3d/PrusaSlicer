@@ -363,8 +363,16 @@ void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* co
           "wipe_tower_deretraction_spread_ratio"})
         toggle_field(el, have_wipe_tower);
 
-    bool have_non_zero_mmu_segmented_region_max_width = config->opt_float("mmu_segmented_region_max_width") > 0.;
-    toggle_field("mmu_segmented_region_interlocking_depth", have_non_zero_mmu_segmented_region_max_width);
+    bool have_interlocking_beam = config->opt_bool("interlocking_beam");
+    bool use_paint_depth_limit = !have_interlocking_beam && config->opt_float("mmu_segmented_region_depth_percent") < 100.;
+    toggle_field("mmu_segmented_region_depth_percent", !have_interlocking_beam);
+    toggle_field("mmu_segmented_region_min_walls", use_paint_depth_limit);
+    toggle_field("mmu_segmented_region_smooth_transition", use_paint_depth_limit);
+    toggle_field("mmu_segmented_region_base_filament", use_paint_depth_limit);
+
+    bool have_non_zero_mmu_segmented_region_max_width = !have_interlocking_beam && !use_paint_depth_limit && config->opt_float("mmu_segmented_region_max_width") > 0.;
+    toggle_field("mmu_segmented_region_max_width", !have_interlocking_beam && !use_paint_depth_limit);
+    toggle_field("mmu_segmented_region_interlocking_depth", have_non_zero_mmu_segmented_region_max_width || use_paint_depth_limit);
 
     toggle_field("avoid_crossing_curled_overhangs", !config->opt_bool("avoid_crossing_perimeters"));
     toggle_field("avoid_crossing_perimeters", !config->opt_bool("avoid_crossing_curled_overhangs"));

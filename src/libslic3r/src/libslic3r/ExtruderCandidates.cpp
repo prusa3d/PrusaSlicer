@@ -287,6 +287,22 @@ std::set<unsigned> get_object_extruder_candidates(
         extruders.insert(extruder - 1);
     }
 
+    if (object.is_mm_painted()) {
+        auto resolve_opt = [&](const std::string& key) -> Domain::ConfigItem {
+            if (auto m = macro_override(config.get_macro_overrides(), key))
+                return *m;
+            if (auto o = object_settings.overrides.get(key))
+                return *o;
+            return config.get_print().items.opt(key);
+        };
+        const bool   interlocking_beam = resolve_opt("interlocking_beam").get<bool>();
+        const double depth_percent     = resolve_opt("mmu_segmented_region_depth_percent").get<Domain::Percentage>().get_abs_value(100.0);
+        const int    base_filament     = resolve_opt("mmu_segmented_region_base_filament").get<int>();
+        if (!interlocking_beam && depth_percent < 100.0 && base_filament > 0 && static_cast<size_t>(base_filament) <= config.filament_size()) {
+            extruders.insert(static_cast<unsigned>(base_filament - 1));
+        }
+    }
+
     std::set<unsigned> support_extruders{
         get_extra_support_extruders(object_settings, config.get_print(), config.get_macro_overrides())
     };
