@@ -2088,7 +2088,8 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("mmu_segmented_region_max_width", coFloat);
     def->label = L("Maximum width of a segmented region");
-    def->tooltip = L("Maximum width of a segmented region. Zero disables this feature.");
+    def->tooltip = L("Maximum width of a segmented region. Zero disables this feature. "
+                     "Ignored when Paint depth is set below 100%.");
     def->sidetext = L("mm (zero to disable)");
     def->min = 0;
     def->category = L("Advanced");
@@ -2097,9 +2098,10 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("mmu_segmented_region_interlocking_depth", coFloat);
     def->label = L("Interlocking depth of a segmented region");
-    def->tooltip = L("Interlocking depth of a segmented region. It will be ignored if "
-                       "\"mmu_segmented_region_max_width\" is zero or if \"mmu_segmented_region_interlocking_depth\""
-                       "is bigger then \"mmu_segmented_region_max_width\". Zero disables this feature.");
+    def->tooltip = L("Interlocking depth of a segmented region. Ignored when Paint depth is below 100%, "
+                     "beam interlocking is enabled, \"mmu_segmented_region_max_width\" is zero, or "
+                     "\"mmu_segmented_region_interlocking_depth\" is bigger than \"mmu_segmented_region_max_width\". "
+                     "Zero disables this feature.");
     def->sidetext = L("mm (zero to disable)");
     def->min = 0;
     def->category = L("Advanced");
@@ -2108,8 +2110,11 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("mmu_segmented_region_depth_percent", coPercent);
     def->label = L("Paint depth");
-    def->tooltip = L("How deep side-surface color painting reaches into each island (0% - 100%). "
-                     "100% reaches the center (default).");
+    def->tooltip = L("How deep side-surface color painting reaches into each island, measured as a percentage of local "
+                     "inscribed thickness via the 2D Voronoi medial axis. Set to 100% to let color reach the center "
+                     "(default behavior). Values below 15% are recommended to save colored filament and keep more of "
+                     "the interior in the base filament; for transparent or translucent prints, set directly to 0% "
+                     "to keep only the minimum paint wall lines.");
     def->sidetext = "%";
     def->min = 0;
     def->max = 100;
@@ -2119,7 +2124,9 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("mmu_segmented_region_min_walls", coInt);
     def->label = L("Paint minimum wall lines");
-    def->tooltip = L("Minimum number of wall lines across a painted side strip (even integer >= 2).");
+    def->tooltip = L("Minimum number of wall lines across the thickness of a painted side strip. "
+                     "Normalized to an even integer between 2 and 100 (each closed perimeter loop contributes 2 lines, "
+                     "so 2 equals 1 closed wall loop and 6 equals 3 closed wall loops).");
     def->min = 2;
     def->max = 100;
     def->category = L("Advanced");
@@ -2128,14 +2135,18 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("mmu_segmented_region_smooth_transition", coBool);
     def->label = L("Smooth paint depth transition");
-    def->tooltip = L("Smoothly transitions painted depth across layers while preserving minimum wall thickness.");
+    def->tooltip = L("Smoothly transitions the internal boundary between painted regions and the base filament across "
+                     "layers using shape-adaptive dual curves (capped at 32 layers), independently per painted color "
+                     "while always preserving minimum wall thickness and top/bottom paint penetration layers.");
     def->category = L("Advanced");
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionBool(true));
 
     def = this->add("mmu_segmented_region_base_filament", coInt);
     def->label = L("Paint base extruder");
-    def->tooltip = L("Extruder used for the interior when Paint depth is below 100% (0 = follow object, 1+ = slot).");
+    def->tooltip = L("Extruder used to fill the interior when Paint depth is below 100% "
+                     "(0 to follow the object's own extruder, 1+ to force a specific extruder slot). "
+                     "Useful when a painted model has a dark default extruder and a light or translucent surface color.");
     def->min = 0;
     def->category = L("Advanced");
     def->mode = comSimple;
@@ -5457,6 +5468,20 @@ void DynamicPrintConfig::normalize_fdm()
         int num_extruders = this->opt<ConfigOptionFloats>("nozzle_diameter")->size();
         if (extruder < 0 || extruder > num_extruders)
             this->option("wipe_tower_extruder")->setInt(0);
+    }
+
+    if (this->has("mmu_segmented_region_base_filament")) {
+        int extruder = this->opt<ConfigOptionInt>("mmu_segmented_region_base_filament")->value;
+        int num_extruders = this->opt<ConfigOptionFloats>("nozzle_diameter")->size();
+        if (extruder < 0 || extruder > num_extruders)
+            this->option("mmu_segmented_region_base_filament")->setInt(0);
+    }
+
+    if (this->has("mmu_segmented_region_min_walls")) {
+        int min_walls = this->opt<ConfigOptionInt>("mmu_segmented_region_min_walls")->value;
+        int normalized = (min_walls < 2) ? 2 : (min_walls >= 100 ? 100 : ((min_walls % 2 != 0) ? (min_walls + 1) : min_walls));
+        if (normalized != min_walls)
+            this->option("mmu_segmented_region_min_walls")->setInt(normalized);
     }
 
     if (!this->has("solid_infill_extruder") && this->has("infill_extruder"))

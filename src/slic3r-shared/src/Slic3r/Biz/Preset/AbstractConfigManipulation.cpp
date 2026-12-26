@@ -229,6 +229,18 @@ void AbstractConfigManipulation::update_print_fff_config(DynamicPrintConfig* con
             }
         }
     }
+
+    if (config->has("mmu_segmented_region_min_walls")) {
+        const int raw = config->opt_int("mmu_segmented_region_min_walls");
+        const int normalized = (raw < 2) ? 2 : (raw >= 100 ? 100 : ((raw % 2 != 0) ? (raw + 1) : raw));
+        if (normalized != raw) {
+            DynamicPrintConfig new_conf = *config;
+            new_conf.set_key_value("mmu_segmented_region_min_walls", new ConfigOptionInt(normalized));
+            apply(config, &new_conf);
+            if (cb_value_change)
+                cb_value_change("mmu_segmented_region_min_walls", normalized);
+        }
+    }
 }
 
 void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* config)
@@ -372,7 +384,7 @@ void AbstractConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* co
 
     bool have_non_zero_mmu_segmented_region_max_width = !have_interlocking_beam && !use_paint_depth_limit && config->opt_float("mmu_segmented_region_max_width") > 0.;
     toggle_field("mmu_segmented_region_max_width", !have_interlocking_beam && !use_paint_depth_limit);
-    toggle_field("mmu_segmented_region_interlocking_depth", have_non_zero_mmu_segmented_region_max_width || use_paint_depth_limit);
+    toggle_field("mmu_segmented_region_interlocking_depth", have_non_zero_mmu_segmented_region_max_width);
 
     toggle_field("avoid_crossing_curled_overhangs", !config->opt_bool("avoid_crossing_perimeters"));
     toggle_field("avoid_crossing_perimeters", !config->opt_bool("avoid_crossing_curled_overhangs"));

@@ -2459,7 +2459,7 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
     def->order = 8;
     def->tooltip = L("Minimum number of wall lines across the thickness of a painted side strip. "
-                     "Normalized to an even integer of at least 2 (each closed perimeter loop contributes 2 lines, "
+                     "Normalized to an even integer between 2 and 100 (each closed perimeter loop contributes 2 lines, "
                      "so 2 equals 1 closed wall loop and 6 equals 3 closed wall loops).");
     def->min = 2;
     def->max = 100;
@@ -2500,9 +2500,10 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
     def->order = 11;
-    def->tooltip = L("Interlocking depth of a segmented region. It will be ignored if "
-                       "\"mmu_segmented_region_max_width\" is zero or if \"mmu_segmented_region_interlocking_depth\""
-                       " is bigger than \"mmu_segmented_region_max_width\". Zero disables this feature.");
+    def->tooltip = L("Interlocking depth of a segmented region. Ignored when Paint depth is below 100%, "
+                     "beam interlocking is enabled, \"mmu_segmented_region_max_width\" is zero, or "
+                     "\"mmu_segmented_region_interlocking_depth\" is bigger than \"mmu_segmented_region_max_width\". "
+                     "Zero disables this feature.");
     def->units = {L("mm")};
     def->min = 0;
     def->gui_type = ConfigItemDef::GUIType::textfield;
