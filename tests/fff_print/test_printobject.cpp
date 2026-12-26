@@ -50,6 +50,16 @@ TEST_CASE("Intersection volumes clip printable slices", "[PrintObject][KeepInsid
         REQUIRE(print.objects().size() == 1);
         print.process();
     };
+    const auto check_error = [&](Biz::Slicing::ErrorCode expected)
+    {
+        try {
+            slice();
+            FAIL("Expected a slicing error");
+        } catch (const Biz::Slicing::Exception& error) {
+            CHECK(error.error().code == expected);
+            CHECK(error.error().model_object_id == object.id());
+        }
+    };
 
     SECTION("A partial overlap keeps the selected half and clears the upper layers")
     {
@@ -93,6 +103,22 @@ TEST_CASE("Intersection volumes clip printable slices", "[PrintObject][KeepInsid
         CHECK(polygons.front().holes.size() == 1);
         CHECK(area(polygons) * area_scale == Approx(184.));
     }
+    SECTION("A core through a closed cavity keeps both walls and the empty layers between them")
+    {
+        Domain::ModelVolume& cavity =
+            *add_volume(&object, make_cube(10., 10., 10.), ModelVolumeType::NEGATIVE_VOLUME);
+        cavity.set_offset(Vec3d{5., 5., 5.});
+        Domain::ModelVolume& core =
+            *add_volume(&object, make_cube(8., 8., 20.), ModelVolumeType::IntersectionVolume);
+        core.set_offset(Vec3d{6., 6., 0.});
+        slice();
+        const auto layers = print.objects().front()->layers();
+        REQUIRE(layers.size() == 100);
+        for (const Layer* layer : layers) {
+            const bool in_cavity = layer->slice_z > 5. && layer->slice_z < 15.;
+            CHECK(area(layer->lslices) * area_scale == Approx(in_cavity ? 0. : 64.));
+        }
+    }
     SECTION("Clipping retains an ordinary modifier's settings")
     {
         config.print.items.opt("perimeters").set(2);
@@ -133,12 +159,12 @@ TEST_CASE("Intersection volumes clip printable slices", "[PrintObject][KeepInsid
     SECTION("A mask that misses the object leaves no printable layers")
     {
         add_mask(5., 30., 0.);
-        CHECK_THROWS_AS(slice(), Biz::Slicing::Exception);
+        check_error(Biz::Slicing::ErrorCode::NoLayers);
     }
     SECTION("A mask above the bed cannot leave the object floating")
     {
         add_mask(10., 10., 5.);
-        CHECK_THROWS_AS(slice(), Biz::Slicing::Exception);
+        check_error(Biz::Slicing::ErrorCode::NoExtrusionInFirstLayer);
     }
 }
 

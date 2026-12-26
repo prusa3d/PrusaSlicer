@@ -14,6 +14,7 @@
 #include "Slic3r/App/Plater/ScaleWidget.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 
+#include <algorithm>
 #include <fmt/format.h>
 
 using Slic3r::Domain::SelectionId;
@@ -450,31 +451,37 @@ void SidebarObject::visible_updated_internal()
     }
 }
 
-static bool can_use_keep_inside(const Biz::ProjectInteractor& project)
+static std::vector<Domain::ModelVolumeType>
+available_volume_types(const Biz::ProjectInteractor& project)
 {
-    return project.selected_config_container_id() != Domain::INVALID_ID
-        && project.selected_config_container().print_technology() == Domain::PrinterTechnology::FFF;
+    using Domain::ModelVolumeType;
+    std::vector<ModelVolumeType> types{
+        ModelVolumeType::MODEL_PART,
+        ModelVolumeType::NEGATIVE_VOLUME,
+        ModelVolumeType::PARAMETER_MODIFIER,
+        ModelVolumeType::SUPPORT_BLOCKER,
+        ModelVolumeType::SUPPORT_ENFORCER
+    };
+    if (project.selected_config_container_id() != Domain::INVALID_ID
+        && project.selected_config_container().print_technology() == Domain::PrinterTechnology::FFF)
+    {
+        types.push_back(ModelVolumeType::IntersectionVolume);
+    }
+    return types;
 }
 
 void SidebarObject::add_volume_type_selector()
 {
     m_volume_type_selector =
-        m_scroll_area->emplace_back<ComboBox>(std::initializer_list<std::string>{
-            volume_type_name(Domain::ModelVolumeType::MODEL_PART),
-            volume_type_name(Domain::ModelVolumeType::NEGATIVE_VOLUME),
-            volume_type_name(Domain::ModelVolumeType::PARAMETER_MODIFIER),
-            volume_type_name(Domain::ModelVolumeType::SUPPORT_BLOCKER),
-            volume_type_name(Domain::ModelVolumeType::SUPPORT_ENFORCER)
-        });
+        m_scroll_area->emplace_back<ComboBox>(std::initializer_list<std::string>{});
     m_volume_type_selector->callbacks().selection_changed = [this](int index)
     {
-        const Domain::ModelVolumeType type = static_cast<Domain::ModelVolumeType>(index);
-        if (type == Domain::ModelVolumeType::IntersectionVolume
-            && !can_use_keep_inside(m_project_interactor))
-        {
+        const auto types = available_volume_types(m_project_interactor);
+        if (index < 0 || static_cast<size_t>(index) >= types.size()) {
             update_volume_type_selector();
             return;
         }
+        const Domain::ModelVolumeType type = types[index];
         m_project_interactor.scene_interactor().set_selected_volume_type(type);
         m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::ChangeVolumeType);
         m_volume_type_selector->set_override_label(std::string());
@@ -529,29 +536,21 @@ void SidebarObject::update_volume_type_selector()
         }
         ASSERT(sel_type);
 
-        const bool allow_keep_inside = can_use_keep_inside(m_project_interactor);
-        constexpr auto keep_inside_index =
-            static_cast<size_t>(Domain::ModelVolumeType::IntersectionVolume);
-        const bool has_keep_inside_option =
-            m_volume_type_selector->items().size() > keep_inside_index;
-        if (allow_keep_inside != has_keep_inside_option) {
-            std::vector<std::string> items = m_volume_type_selector->items();
-            if (allow_keep_inside) {
-                items.push_back(volume_type_name(Domain::ModelVolumeType::IntersectionVolume));
-            } else {
-                items.pop_back();
-            }
-            m_volume_type_selector->set_items(items);
+        const auto types = available_volume_types(m_project_interactor);
+        if (types.size() != m_volume_type_selector->items().size()) {
+            std::vector<std::string> labels;
+            labels.reserve(types.size());
+            for (const auto type : types)
+                labels.push_back(volume_type_name(type));
+            m_volume_type_selector->set_items(labels);
         }
-        const bool unsupported_crop =
-            !allow_keep_inside && sel_type.value() == Domain::ModelVolumeType::IntersectionVolume;
-        if (!unsupported_crop && sel_type.value() != Domain::ModelVolumeType::INVALID) {
-            m_volume_type_selector->set_current_index(static_cast<int>(sel_type.value()));
-        }
+        const auto selected = std::ranges::find(types, *sel_type);
         std::string override_label;
-        if (unsupported_crop) {
+        if (selected != types.end()) {
+            m_volume_type_selector->set_current_index(static_cast<int>(selected - types.begin()));
+        } else if (*sel_type == Domain::ModelVolumeType::IntersectionVolume) {
             override_label = Biz::_u8L("Keep inside (filament only)");
-        } else if (sel_type.value() == Domain::ModelVolumeType::INVALID) {
+        } else {
             override_label = Biz::_u8L("Mixed");
         }
         m_volume_type_selector->set_override_label(override_label);

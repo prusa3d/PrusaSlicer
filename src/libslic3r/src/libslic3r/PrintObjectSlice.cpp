@@ -3,6 +3,7 @@
 #include <oneapi/tbb/parallel_for.h>
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 #include <cassert>
@@ -523,6 +524,54 @@ std::string fix_slicing_errors(LayerPtrs &layers, const std::function<void()> &t
 }
 */
 
+// A missing volume type leaves the object untouched. An empty mesh keeps no material.
+static std::optional<std::vector<Polygons>> slice_matching_volumes(
+    const PrintObject& object,
+    Domain::ModelVolumeType type,
+    const std::vector<float>& zs,
+    const std::function<void()>& cancel
+)
+{
+    const auto& volumes = object.model_object()->volumes;
+    const auto matches  = [type](const Domain::ModelVolume* volume)
+    { return volume->type() == type; };
+    const auto first = std::ranges::find_if(volumes, matches);
+    if (first == volumes.end())
+        return std::nullopt;
+
+    MeshSlicingParamsEx params;
+    params.trafo = object.trafo_centered();
+    std::vector<Polygons> slices(zs.size());
+    std::vector<char> merge_layers;
+    for (auto it = first; it != volumes.end(); ++it) {
+        if (!matches(*it))
+            continue;
+        auto layers = slice_volume(**it, zs, params, cancel);
+        for (size_t i = 0; i < layers.size(); ++i) {
+            if (layers[i].empty())
+                continue;
+            if (!slices[i].empty()) {
+                if (merge_layers.empty())
+                    merge_layers.resize(zs.size());
+                merge_layers[i] = true;
+            }
+            append(slices[i], Algorithms::ExPolygon::to_polygons(std::move(layers[i])));
+        }
+    }
+    if (!merge_layers.empty()) {
+        tbb::parallel_for(
+            size_t{0},
+            zs.size(),
+            [&](size_t i)
+            {
+                if (merge_layers[i])
+                    slices[i] = union_(slices[i]);
+            }
+        );
+    }
+    return slices;
+}
+
 // Called by make_perimeters()
 // 1) Decides Z positions of the layers,
 // 2) Initializes layers and their regions
@@ -579,11 +628,6 @@ void PrintObject::slice()
                 Layer::build_up_down_graph(*m_layers[layer_idx - 1], *m_layers[layer_idx]);
             }
         });
-    if (m_layers.empty()) {
-        throw Biz::Slicing::Exception{
-            Biz::Slicing::Error{Biz::Slicing::ErrorCode::NoLayers}
-        };
-    }
     this->set_done(posSlice);
 }
 
@@ -892,28 +936,38 @@ void PrintObject::slice_volumes()
     }
 
     std::vector<float>                   slice_zs      = zs_from_layers(m_layers);
-    std::vector<std::vector<ExPolygons>> region_slices = slices_to_regions(this->model_object()->volumes, *m_shared_regions, slice_zs,
-        slice_volumes_inner(
-            print->config(), this->config(), this->trafo_centered(),
-            this->model_object()->volumes, m_shared_regions->layer_ranges, slice_zs, throw_on_cancel_callback),
-        throw_on_cancel_callback);
-
-    constexpr auto keep_volume_type = Domain::ModelVolumeType::IntersectionVolume;
-    const bool has_keep_volume      = std::ranges::any_of(
+    std::vector<std::vector<ExPolygons>> region_slices = slices_to_regions(
         this->model_object()->volumes,
-        [](const Domain::ModelVolume* volume) { return volume->type() == keep_volume_type; }
+        *m_shared_regions,
+        slice_zs,
+        slice_volumes_inner(
+            print->config(),
+            this->config(),
+            this->trafo_centered(),
+            this->model_object()->volumes,
+            m_shared_regions->layer_ranges,
+            slice_zs,
+            throw_on_cancel_callback
+        ),
+        throw_on_cancel_callback
     );
-    if (has_keep_volume) {
+
+    const auto keep_slices = slice_matching_volumes(
+        *this,
+        Domain::ModelVolumeType::IntersectionVolume,
+        slice_zs,
+        throw_on_cancel_callback
+    );
+    if (keep_slices) {
         // Apply the crop after ordinary modifiers have assigned settings to each region.
-        const std::vector<Polygons> keep_slices = this->slice_volumes_by_type(keep_volume_type);
         for (auto& by_layer : region_slices) {
             for (size_t layer_id = 0; layer_id < by_layer.size(); ++layer_id) {
                 throw_on_cancel_callback();
                 ExPolygons& polygons = by_layer[layer_id];
-                if (layer_id >= keep_slices.size() || keep_slices[layer_id].empty()) {
+                if ((*keep_slices)[layer_id].empty()) {
                     polygons.clear();
                 } else if (!polygons.empty()) {
-                    polygons = intersection_ex(polygons, keep_slices[layer_id]);
+                    polygons = intersection_ex(polygons, (*keep_slices)[layer_id]);
                 }
             }
         }
@@ -934,15 +988,17 @@ void PrintObject::slice_volumes()
         delete layer;
         m_layers.pop_back();
     }
-    if (! m_layers.empty())
-        m_layers.back()->upper_layer = nullptr;
-    if (has_keep_volume && (m_layers.empty() || m_layers.front()->empty())) {
-        using Biz::Slicing::ErrorCode;
-        throw Biz::Slicing::Exception{Biz::Slicing::Error{
-            m_layers.empty() ? ErrorCode::NoLayers : ErrorCode::NoExtrusionInFirstLayer,
-            {},
-            this->model_object()->id()
-        }};
+    using Biz::Slicing::ErrorCode;
+    if (m_layers.empty()) {
+        throw Biz::Slicing::Exception{
+            Biz::Slicing::Error{ErrorCode::NoLayers, {}, this->model_object()->id()}
+        };
+    }
+    m_layers.back()->upper_layer = nullptr;
+    if (keep_slices && m_layers.front()->empty()) {
+        throw Biz::Slicing::Exception{
+            Biz::Slicing::Error{ErrorCode::NoExtrusionInFirstLayer, {}, this->model_object()->id()}
+        };
     }
     m_print->throw_if_canceled();
 
@@ -1083,55 +1139,12 @@ void PrintObject::slice_volumes()
 
 std::vector<Polygons> PrintObject::slice_volumes_by_type(Domain::ModelVolumeType type) const
 {
-    auto it_volume     = this->model_object()->volumes.begin();
-    auto it_volume_end = this->model_object()->volumes.end();
-    for (; it_volume != it_volume_end && (*it_volume)->type() != type; ++it_volume)
-        ;
-    std::vector<Polygons> slices;
-    if (it_volume != it_volume_end) {
-        std::vector<float> zs = zs_from_layers(this->layers());
-        std::vector<char>  merge_layers;
-        bool               merge = false;
-        const Print       *print = this->print();
-        auto               throw_on_cancel_callback = std::function<void()>([print](){ print->throw_if_canceled(); });
-        MeshSlicingParamsEx params;
-        params.trafo = this->trafo_centered();
-        for (; it_volume != it_volume_end; ++ it_volume)
-            if ((*it_volume)->type() == type) {
-                std::vector<ExPolygons> slices2 = slice_volume(*(*it_volume), zs, params, throw_on_cancel_callback);
-                if (slices.empty()) {
-                    slices.reserve(slices2.size());
-                    for (ExPolygons &src : slices2)
-                        slices.emplace_back(Algorithms::ExPolygon::to_polygons(std::move(src)));
-                } else if (!slices2.empty()) {
-                    if (merge_layers.empty())
-                        merge_layers.assign(zs.size(), false);
-                    for (size_t i = 0; i < zs.size(); ++ i) {
-                        if (slices[i].empty())
-                            slices[i] = Algorithms::ExPolygon::to_polygons(std::move(slices2[i]));
-                        else if (! slices2[i].empty()) {
-                            append(slices[i], Algorithms::ExPolygon::to_polygons(std::move(slices2[i])));
-                            merge_layers[i] = true;
-                            merge = true;
-                        }
-                    }
-                }
-            }
-        if (merge) {
-            std::vector<Polygons*> to_merge;
-            to_merge.reserve(zs.size());
-            for (size_t i = 0; i < zs.size(); ++ i)
-                if (merge_layers[i])
-                    to_merge.emplace_back(&slices[i]);
-            tbb::parallel_for(
-                tbb::blocked_range<size_t>(0, to_merge.size()),
-                [&to_merge](const tbb::blocked_range<size_t> &range) {
-                    for (size_t i = range.begin(); i < range.end(); ++ i)
-                        *to_merge[i] = union_(*to_merge[i]);
-            });
-        }
-    }
-    return slices;
+    return slice_matching_volumes(
+               *this,
+               type,
+               zs_from_layers(this->layers()),
+               [this]() { this->print()->throw_if_canceled(); }
+    ).value_or(std::vector<Polygons>{});
 }
 
 } // namespace Slic3r
