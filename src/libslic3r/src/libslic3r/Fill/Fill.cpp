@@ -525,15 +525,8 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
         // calculate flow spacing for infill pattern generation
         bool using_internal_flow = ! surface_fill.surface.is_solid() && ! surface_fill.params.bridge;
         double link_max_length = 0.;
-        if (! surface_fill.params.bridge) {
-#if 0
-            link_max_length = layerm.region()->config().get_abs_value(surface.is_external() ? "external_fill_link_max_length" : "fill_link_max_length", flow.spacing());
-//            printf("flow spacing: %f,  is_external: %d, link_max_length: %lf\n", flow.spacing(), int(surface.is_external()), link_max_length);
-#else
-            if (surface_fill.params.density > 80.) // 80%
-                link_max_length = 3. * f->spacing;
-#endif
-        }
+        if (surface_fill.params.density > 80.) // 80%
+            link_max_length = 3. * surface_fill.params.spacing;
 
         // Maximum length of the perimeter segment linking two infill lines.
         f->link_max_length = (coord_t)scale_(link_max_length);
@@ -720,15 +713,8 @@ Polylines Layer::generate_sparse_infill_polylines_for_anchoring(FillAdaptive::Oc
 
         // calculate flow spacing for infill pattern generation
         double link_max_length = 0.;
-        if (!surface_fill.params.bridge) {
-#if 0
-            link_max_length = layerm.region()->config().get_abs_value(surface.is_external() ? "external_fill_link_max_length" : "fill_link_max_length", flow.spacing());
-//            printf("flow spacing: %f,  is_external: %d, link_max_length: %lf\n", flow.spacing(), int(surface.is_external()), link_max_length);
-#else
-            if (surface_fill.params.density > 80.) // 80%
-                link_max_length = 3. * f->spacing;
-#endif
-        }
+        if (surface_fill.params.density > 80.) // 80%
+            link_max_length = 3. * surface_fill.params.spacing;
 
         // Maximum length of the perimeter segment linking two infill lines.
         f->link_max_length = (coord_t) scale_(link_max_length);
