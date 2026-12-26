@@ -252,6 +252,45 @@ std::set<unsigned> get_object_extruder_candidates(
         ));
     }
 
+    const std::vector<unsigned> painting_extruders{
+        get_painting_extruders(object, config.filament_size(), virtual_extruders)
+    };
+
+    bool use_paint_depth_default_base = false;
+    if (object.is_mm_painted()) {
+        auto resolve_opt = [&](const std::string& key) -> Domain::ConfigItem {
+            if (auto m = macro_override(config.get_macro_overrides(), key))
+                return *m;
+            if (auto o = object_settings.overrides.get(key))
+                return *o;
+            return config.get_print().items.opt(key);
+        };
+        const bool   interlocking_beam = resolve_opt("interlocking_beam").get<bool>();
+        const double depth_percent     = resolve_opt("mmu_segmented_region_depth_percent").get<Domain::Percentage>().get_abs_value(100.0);
+        const int    base_filament     = resolve_opt("mmu_segmented_region_base_filament").get<int>();
+        if (!interlocking_beam && depth_percent < 100.0) {
+            if (base_filament > 0 && static_cast<size_t>(base_filament) <= config.filament_size()) {
+                extruders.insert(static_cast<unsigned>(base_filament - 1));
+            } else if (base_filament == 0) {
+                use_paint_depth_default_base = true;
+            }
+        }
+    }
+
+    auto resolve_volume_perimeter_extruder = [&](const Domain::VolumeSettings& volume_settings) -> unsigned {
+        if (const auto macro_ext = macro_override(config.get_macro_overrides(), "perimeter_extruder"); macro_ext && macro_ext->get<int>() > 0)
+            return static_cast<unsigned>(macro_ext->get<int>());
+        if (const auto vol_ext = volume_settings.overrides.get("perimeter_extruder"); vol_ext && vol_ext->get<int>() > 0)
+            return static_cast<unsigned>(vol_ext->get<int>());
+        if (const auto obj_ext = object_settings.overrides.get("perimeter_extruder"); obj_ext && obj_ext->get<int>() > 0)
+            return static_cast<unsigned>(obj_ext->get<int>());
+        if (const auto vol_def = volume_settings.overrides.get("extruder"); vol_def && vol_def->get<int>() > 0)
+            return static_cast<unsigned>(vol_def->get<int>());
+        if (const int obj_def = object_settings.items.opt("extruder").get<int>(); obj_def > 0)
+            return static_cast<unsigned>(obj_def);
+        return static_cast<unsigned>(print_settings.items.opt("perimeter_extruder").get<int>());
+    };
+
     for (const Domain::ModelVolume* volume : object.volumes) {
         using Domain::ModelVolumeType::MODEL_PART;
         using Domain::ModelVolumeType::PARAMETER_MODIFIER;
@@ -259,14 +298,20 @@ std::set<unsigned> get_object_extruder_candidates(
             continue;
         }
 
-        // A fully painted part doesn't use its default extruders, unless some painting extruder doesn't exist.
+        // A fully painted part doesn't use its default extruders, unless some painting extruder doesn't exist
+        // or paint depth limiting carves the interior back to the volume's own default region.
         const bool default_extruders_unused = volume->type() == MODEL_PART
             && volume->is_fully_mm_painted()
             && !has_paint_extruder_exceeding_extruder_count(
                                                   *volume,
                                                   config.filament_size(),
                                                   virtual_extruders
-            );
+            )
+            && !(use_paint_depth_default_base
+                 && std::find(painting_extruders.begin(),
+                              painting_extruders.end(),
+                              resolve_volume_perimeter_extruder(volume->volume_settings))
+                        != painting_extruders.end());
 
         if (default_extruders_unused) {
             continue;
@@ -280,9 +325,6 @@ std::set<unsigned> get_object_extruder_candidates(
             virtual_extruders
         ));
     }
-    const std::vector<unsigned> painting_extruders{
-        get_painting_extruders(object, config.filament_size(), virtual_extruders)
-    };
     for (unsigned extruder : painting_extruders) {
         extruders.insert(extruder - 1);
     }

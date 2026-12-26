@@ -2425,12 +2425,73 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Maximum width of a segmented region");
     def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
-    def->order = 8;
-    def->tooltip = L("Maximum width of a segmented region. Zero disables this feature.");
+    def->order = 12;
+    def->tooltip = L("Maximum width of a segmented region. Zero disables this feature. "
+                     "Ignored when Paint depth is set below 100%.");
     def->units = {L("mm")};
     def->min = 0;
     def->gui_type = ConfigItemDef::GUIType::textfield;
     def->init_fn = init_with(0.);
+
+    def = defs.add("mmu_segmented_region_depth_percent", typeid(Percentage));
+    def->location = Print;
+    def->overrides_in = Locations{ Object, MacroOverrides };
+    def->label = L("Paint depth");
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
+    def->category = ConfigItemDef::Category::Print_MultiMaterial;
+    def->order = 7;
+    def->tooltip = L("How deep side-surface color painting reaches into each island, measured as a percentage of local "
+                     "inscribed thickness via the 2D Voronoi medial axis. Set to 100% to let color reach the center "
+                     "(default behavior). Values below 15% are recommended to save colored filament and keep more of "
+                     "the interior in the base filament; for transparent or translucent prints, set directly to 0% "
+                     "to keep only the minimum paint wall lines.");
+    def->units = {L("%")};
+    def->min = 0;
+    def->max = 100;
+    def->gui_type = ConfigItemDef::GUIType::textfield;
+    def->init_fn = init_with(Percentage{100.});
+
+    def = defs.add("mmu_segmented_region_min_walls", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Object, MacroOverrides };
+    def->label = L("Paint minimum wall lines");
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
+    def->category = ConfigItemDef::Category::Print_MultiMaterial;
+    def->order = 8;
+    def->tooltip = L("Minimum number of wall lines across the thickness of a painted side strip. "
+                     "Normalized to an even integer between 2 and 100 (each closed perimeter loop contributes 2 lines, "
+                     "so 2 equals 1 closed wall loop and 6 equals 3 closed wall loops).");
+    def->min = 2;
+    def->max = 100;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->init_fn = init_with(2);
+
+    def = defs.add("mmu_segmented_region_smooth_transition", typeid(bool));
+    def->location = Print;
+    def->overrides_in = Locations{ Object, MacroOverrides };
+    def->label = L("Smooth paint depth transition");
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
+    def->category = ConfigItemDef::Category::Print_MultiMaterial;
+    def->order = 9;
+    def->tooltip = L("Smoothly transitions the internal boundary between painted regions and the base filament across "
+                     "layers using shape-adaptive dual curves (capped at 32 layers), independently per painted color "
+                     "while always preserving minimum wall thickness and top/bottom paint penetration layers.");
+    def->gui_type = ConfigItemDef::GUIType::checkbox;
+    def->init_fn = init_with(true);
+
+    def = defs.add("mmu_segmented_region_base_filament", typeid(int));
+    def->location = Print;
+    def->overrides_in = Locations{ Object, MacroOverrides };
+    def->label = L("Paint base extruder");
+    def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
+    def->category = ConfigItemDef::Category::Print_MultiMaterial;
+    def->order = 10;
+    def->tooltip = L("Extruder used to fill the interior when Paint depth is below 100% "
+                     "(0 to follow the object's own extruder, 1+ to force a specific extruder slot). "
+                     "Useful when a painted model has a dark default extruder and a light or translucent surface color.");
+    def->min = 0;
+    def->gui_type = ConfigItemDef::GUIType::spinbox;
+    def->init_fn = init_with(0);
 
     def = defs.add("mmu_segmented_region_interlocking_depth", typeid(double));
     def->location = Print;
@@ -2438,10 +2499,11 @@ void fdm_config_init_fn(ConfigDefinitions& defs)
     def->label = L("Interlocking depth of a segmented region");
     def->option_group = ConfigItemDef::OptionGroup::Print_MultiMaterial_BondingInterlocking;
     def->category = ConfigItemDef::Category::Print_MultiMaterial;
-    def->order = 7;
-    def->tooltip = L("Interlocking depth of a segmented region. It will be ignored if "
-                       "\"mmu_segmented_region_max_width\" is zero or if \"mmu_segmented_region_interlocking_depth\""
-                       " is bigger than \"mmu_segmented_region_max_width\". Zero disables this feature.");
+    def->order = 11;
+    def->tooltip = L("Interlocking depth of a segmented region. Ignored when Paint depth is below 100%, "
+                     "beam interlocking is enabled, \"mmu_segmented_region_max_width\" is zero, or "
+                     "\"mmu_segmented_region_interlocking_depth\" is bigger than \"mmu_segmented_region_max_width\". "
+                     "Zero disables this feature.");
     def->units = {L("mm")};
     def->min = 0;
     def->gui_type = ConfigItemDef::GUIType::textfield;

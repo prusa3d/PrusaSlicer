@@ -327,7 +327,9 @@ static std::optional<Biz::Slicing::Error> check_extruders(
         result.push_back("wipe_tower_extruder");
     }
 
-    for (const char* key : {"support_material_extruder", "support_material_interface_extruder"}) {
+    for (const char* key : {"support_material_extruder",
+                            "support_material_interface_extruder",
+                            "mmu_segmented_region_base_filament"}) {
         if (!in_range(config.print.items.opt(key), 0, slot_count)) {
             result.push_back(key);
         }
@@ -341,7 +343,8 @@ static std::optional<Biz::Slicing::Error> check_extruders(
 
     for (const char* key : {"wipe_tower_extruder",
                             "support_material_extruder",
-                            "support_material_interface_extruder"})
+                            "support_material_interface_extruder",
+                            "mmu_segmented_region_base_filament"})
     {
         for (const Domain::MacroOverridesLayerFDM& macro : config.macro_overrides | std::views::values) {
             const auto macro_extruder{macro.overrides.overrides.get(key)};
