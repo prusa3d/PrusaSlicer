@@ -875,7 +875,8 @@ bool get_solid_or_modifier_differ(
     const std::initializer_list<Domain::ModelVolumeType> solid_or_modifier_types{
         Domain::ModelVolumeType::MODEL_PART,
         Domain::ModelVolumeType::NEGATIVE_VOLUME,
-        Domain::ModelVolumeType::PARAMETER_MODIFIER
+        Domain::ModelVolumeType::PARAMETER_MODIFIER,
+        Domain::ModelVolumeType::IntersectionVolume
     };
     if (model_volume_list_changed(model_object, model_object_new, solid_or_modifier_types)) {
         return true;

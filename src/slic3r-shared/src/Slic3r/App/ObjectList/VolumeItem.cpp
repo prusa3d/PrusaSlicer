@@ -148,6 +148,7 @@ static Render::Icon icon(Domain::ModelVolumeType type, bool is_text, bool is_svg
         case Domain::ModelVolumeType::NEGATIVE_VOLUME:
             return Render::Icon::TextNegativeVolume;
         case Domain::ModelVolumeType::PARAMETER_MODIFIER:
+        case Domain::ModelVolumeType::IntersectionVolume:
             return Render::Icon::TextModifierVolume;
         default:
             break;
@@ -161,6 +162,7 @@ static Render::Icon icon(Domain::ModelVolumeType type, bool is_text, bool is_svg
         case Domain::ModelVolumeType::NEGATIVE_VOLUME:
             return Render::Icon::SvgNegativeVolume;
         case Domain::ModelVolumeType::PARAMETER_MODIFIER:
+        case Domain::ModelVolumeType::IntersectionVolume:
             return Render::Icon::SvgModifierVolume;
         default:
             break;
@@ -174,6 +176,7 @@ static Render::Icon icon(Domain::ModelVolumeType type, bool is_text, bool is_svg
     case Domain::ModelVolumeType::NEGATIVE_VOLUME:
         return Render::Icon::NegativeVolume;
     case Domain::ModelVolumeType::PARAMETER_MODIFIER:
+    case Domain::ModelVolumeType::IntersectionVolume:
         return Render::Icon::ModifierVolume;
     case Domain::ModelVolumeType::SUPPORT_BLOCKER:
         return Render::Icon::SupportBlocker;

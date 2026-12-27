@@ -18,6 +18,7 @@ static const std::unordered_map<Domain::ModelVolumeType, Domain::ColorRGBA> VOLU
     {Domain::ModelVolumeType::SUPPORT_BLOCKER, {1.0f, 0.2f, 0.2f, 0.5f}},
     {Domain::ModelVolumeType::SUPPORT_ENFORCER, {0.2f, 0.2f, 1.0f, 0.5f}},
     {Domain::ModelVolumeType::PARAMETER_MODIFIER, {1.0f, 1.0f, 0.2f, 0.5f}},
+    {Domain::ModelVolumeType::IntersectionVolume, {0.2f, 0.75f, 0.55f, 0.5f}},
     {Domain::ModelVolumeType::INVALID, {1.0f, 0.2f, 0.2f, 0.5f}},
 };
 

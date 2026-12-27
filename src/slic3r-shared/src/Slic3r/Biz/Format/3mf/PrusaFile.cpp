@@ -1,4 +1,5 @@
 ﻿#include "PrusaFile.hpp"
+#include "Model3mf.hpp"
 #include <string_view>
 #include <set>
 #include <type_traits> // enable_if
@@ -1114,6 +1115,8 @@ constexpr std::string_view ID                 = "id";                // Object_i
 constexpr std::string_view VOLUME_UUID        = "object_uuid";       // 3mf Object uuid
 constexpr std::string_view VOLUME_TYPE        = "type";              // Slic3r specification of volume type
 constexpr std::string_view VOLUME_SETTINGS    = "volume_settings";   // volume specific configuration
+constexpr std::string_view KEEP_INSIDE          = "keepInside";
+constexpr std::string_view KEEP_INSIDE_SETTINGS = "keepInsideSettings";
 constexpr std::string_view TEXT_CONFIGURATION = "textConfiguration"; // more in TextConfigurationSerialization
 constexpr std::string_view SHAPE              = "shape";             // more in EmbossShapeSerialization
 constexpr std::string_view SOURCE             = "source";            // more in SourceSerialization
@@ -1122,8 +1125,21 @@ constexpr std::string_view SLA_SUPPORT_POINTS = "slaSupportPoints";  // in mesh 
 constexpr std::string_view SLA_DRAIN_HOLES    = "slaDrainHoles";     // in mesh coordinates, more in SlaDrainHolesSerialization
 constexpr std::string_view MIRROR             = "mirror";            // local axes the user mirrored, subset of "xyz"
 
-NamesType VOLUME_NAMES{{ID, VOLUME_UUID, VOLUME_TYPE, VOLUME_SETTINGS, SOURCE,
-                        TEXT_CONFIGURATION, SHAPE, CUT_INFO, SLA_SUPPORT_POINTS, SLA_DRAIN_HOLES, MIRROR}};
+NamesType VOLUME_NAMES{
+    {ID,
+     VOLUME_UUID,
+     VOLUME_TYPE,
+     VOLUME_SETTINGS,
+     SOURCE,
+     TEXT_CONFIGURATION,
+     SHAPE,
+     CUT_INFO,
+     SLA_SUPPORT_POINTS,
+     SLA_DRAIN_HOLES,
+     MIRROR,
+     KEEP_INSIDE,
+     KEEP_INSIDE_SETTINGS}
+};
 
 constexpr std::string_view MIRROR_AXIS_NAMES = "xyz";
 
@@ -1153,12 +1169,15 @@ bool mirror_axes_from_json(const json& volume_json, Domain::MirrorAxes& mirror_a
 }
 
 using VolumeTypeToName = boost::bimap<ModelVolumeType, std::string_view>;
+// clang-format off
 const VolumeTypeToName volume_type_to_name = boost::assign::list_of<VolumeTypeToName::relation>
     (ModelVolumeType::MODEL_PART,         "ModelPart") // default value
     (ModelVolumeType::NEGATIVE_VOLUME,    "NegativeVolume")
     (ModelVolumeType::PARAMETER_MODIFIER, "ParameterModifier")
+    (ModelVolumeType::IntersectionVolume, "IntersectionVolume")
     (ModelVolumeType::SUPPORT_BLOCKER,    "SupportBlocker")
     (ModelVolumeType::SUPPORT_ENFORCER,   "SupportEnforcer");
+// clang-format on
 
 json volumes_to_json(const ModelVolumePtrs &volumes, const VolumeToObjectid &v2id) {
     json volumes_json = json::array();
@@ -1177,7 +1196,7 @@ json volumes_to_json(const ModelVolumePtrs &volumes, const VolumeToObjectid &v2i
         //    volume_uuid_it != volumes_uuid.cend())
         //    volume_json[VOLUME_UUID] = volume_uuid_it->object_uuid;
 
-        volume_json[VOLUME_TYPE] = to_json(volume.type(), volume_type_to_name);        
+        volume_json[VOLUME_TYPE] = to_json(volume.type(), volume_type_to_name);
         if (volume.text_configuration.has_value())
             add(volume_json, TEXT_CONFIGURATION,
                 TextConfigurationSerialization::to_json(*volume.text_configuration));
@@ -1216,6 +1235,7 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
     }
 
     ModelVolumePtrs mvs = it->second;
+    bool legacy_keep_inside = false;
     if (auto volume_type_it = volume_json.find(VOLUME_TYPE);
         volume_type_it != volume_json.end()){
         std::string volume_type_str = static_cast<std::string>(*volume_type_it);
@@ -1228,26 +1248,35 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
             collected_issues.add_issue(Read3mfIssue(RT::project_volume_unknown_type, volume_type_str));
         } else {
             ModelVolumeType type = type_it->second;
+            // Earlier projects stored the crop as a parameter modifier with a separate flag.
+            legacy_keep_inside = type == ModelVolumeType::PARAMETER_MODIFIER
+                && volume_json.contains(KEEP_INSIDE)
+                && volume_json[KEEP_INSIDE] == true;
+            if (legacy_keep_inside)
+                type = ModelVolumeType::IntersectionVolume;
             for (ModelVolume *mv : mvs)
                 mv->set_type(type);
         }
     }
 
-    
     // Volume settings without any override are serialized as an empty object, which is not stored.
-    if (const auto settings_it = volume_json.find(VOLUME_SETTINGS);
-        settings_it != volume_json.end() && settings_it->is_object()) {
+    const auto settings_key = legacy_keep_inside && volume_json.contains(KEEP_INSIDE_SETTINGS) ?
+        KEEP_INSIDE_SETTINGS :
+        VOLUME_SETTINGS;
+    if (const auto settings_it = volume_json.find(settings_key);
+        settings_it != volume_json.end() && settings_it->is_object())
+    {
         for (ModelVolume* mv : mvs) {
             Domain::VolumeSettings volume_settings;
-            auto issues = Biz::Config::load_box(*settings_it, volume_settings);
+            auto issues         = Biz::Config::load_box(*settings_it, volume_settings);
             mv->volume_settings = volume_settings;
-            if (! issues.empty()) {
+            if (!issues.empty()) {
                 // TODO Handle errors.
                 // RT issue = RT::project_volume_config_issue;
             }
         }
     }
-  
+
     if (auto source_json_it = volume_json.find(SOURCE);
         source_json_it != volume_json.end()){
         // Volumes in mvs may share the same underlying TriangleMesh via shared_ptr.
@@ -1393,17 +1422,17 @@ namespace InstanceSerialization{
 // identify instance --> .3mf/3D/3dmodel.model/model/build/item
 // zero started indexed order of <item> tag inside <build>
 constexpr std::string_view ORD = "ord";
-constexpr std::string_view ITEM_UUID = "item_uuid"; 
-constexpr std::string_view PRINTABLE = "printable"; // true is default and it is not written into 3mf
-const NamesType NAMES{{ORD, ITEM_UUID, PRINTABLE}};
+constexpr std::string_view ITEM_UUID             = "item_uuid";
+constexpr std::string_view PRINTABLE             = "printable";
+constexpr std::string_view KEEP_INSIDE_PRINTABLE = "keepInsidePrintable";
+const NamesType NAMES{{ORD, ITEM_UUID, PRINTABLE, KEEP_INSIDE_PRINTABLE}};
 
 json instance_to_json(
     const ModelInstance &instance,
     const InstanceToBuildOrder &instances_map
     //const ItemsWithUUID &items_uuid
 ) {
-    // fast skip til the instance keep only printability state
-    if (instance.is_printable())
+    if (instance.printable && !has_keep_inside(*instance.get_object()))
         return {};
     auto it = instances_map.find(instance.id().id);
     assert(it != instances_map.end()); // must be known 
@@ -1415,8 +1444,10 @@ json instance_to_json(
     //if (auto item_uuid_it = find_by_id(items_uuid, instance.id().id);
     //    item_uuid_it != items_uuid.cend())
     //    instances_json[ITEM_UUID] = item_uuid_it->item_uuid;
-    assert(!instance.is_printable());
+    // Older readers must skip the full mesh. Only mark instances the user enabled.
     instances_json[PRINTABLE] = false;
+    if (instance.printable)
+        instances_json[KEEP_INSIDE_PRINTABLE] = true;
     return instances_json;
 }
 
@@ -1434,7 +1465,18 @@ void load_instance(const json &instance_json, const InstanceMap& instances, Read
     }
 
     ModelInstance *mi = instances[ord];
-    from_json(instance_json, PRINTABLE, mi->printable, collected_issues, RT::project_instance_order_issue);
+    if (from_json(
+            instance_json,
+            PRINTABLE,
+            mi->printable,
+            collected_issues,
+            RT::project_instance_order_issue
+        )
+        && !mi->printable
+        && instance_json.contains(KEEP_INSIDE_PRINTABLE)
+        && instance_json.at(KEEP_INSIDE_PRINTABLE) == true
+        && has_keep_inside(*mi->get_object()))
+        mi->printable = true;
 }
 
 json instances_to_json(

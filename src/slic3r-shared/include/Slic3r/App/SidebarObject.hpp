@@ -44,6 +44,17 @@ public:
         const Biz::Scene::ObjectSelection& selection
     ) override;
 
+    void on_preset_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id,
+        Biz::Preset::PresetItemType type
+    ) override;
+
+    void on_config_container_selection_changed(
+        Domain::SelectionId project_id,
+        Domain::SelectionId config_container_id
+    ) override;
+
     void on_reset() override;
 
     void active_tool_changed(Scene::IToolGizmo* active_tool) override;

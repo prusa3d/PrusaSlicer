@@ -105,6 +105,7 @@ enum class ErrorCode
     NoPadGenerated,
     UnprintableObjects,
     UnsupportedOutputFormat,
+    KeepInsideRequiresFilament,
 };
 
 using PlaceholderParserErrorPayload = std::map<std::string, std::string>;

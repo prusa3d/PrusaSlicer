@@ -14,6 +14,7 @@
 #include "Slic3r/App/Plater/ScaleWidget.hpp"
 #include "Slic3r/App/Yoga/Separator.hpp"
 
+#include <algorithm>
 #include <fmt/format.h>
 
 using Slic3r::Domain::SelectionId;
@@ -35,6 +36,8 @@ static std::string volume_type_name(Domain::ModelVolumeType type)
         return Biz::_u8L("Support blocker");
     case Domain::ModelVolumeType::SUPPORT_ENFORCER:
         return Biz::_u8L("Support modifier");
+    case Domain::ModelVolumeType::IntersectionVolume:
+        return Biz::_u8L("Keep inside");
     default:
         return "";
     }
@@ -404,6 +407,26 @@ void SidebarObject::on_scene_selection_changed(
     update_enable_modifiers();
 }
 
+void SidebarObject::on_preset_selection_changed(
+    SelectionId project_id,
+    SelectionId config_container_id,
+    Biz::Preset::PresetItemType
+)
+{
+    on_config_container_selection_changed(project_id, config_container_id);
+}
+
+void SidebarObject::
+    on_config_container_selection_changed(SelectionId project_id, SelectionId config_container_id)
+{
+    if (m_volume_type_selector
+        && project_id == m_project_interactor.selected_project_id()
+        && config_container_id == m_project_interactor.selected_config_container_id())
+    {
+        update_volume_type_selector();
+    }
+}
+
 void SidebarObject::on_reset()
 {
     // Some of the volumes may have been recreated
@@ -428,21 +451,38 @@ void SidebarObject::visible_updated_internal()
     }
 }
 
+static std::vector<Domain::ModelVolumeType>
+available_volume_types(const Biz::ProjectInteractor& project)
+{
+    using Domain::ModelVolumeType;
+    std::vector<ModelVolumeType> types{
+        ModelVolumeType::MODEL_PART,
+        ModelVolumeType::NEGATIVE_VOLUME,
+        ModelVolumeType::PARAMETER_MODIFIER,
+        ModelVolumeType::SUPPORT_BLOCKER,
+        ModelVolumeType::SUPPORT_ENFORCER
+    };
+    if (project.selected_config_container_id() != Domain::INVALID_ID
+        && project.selected_config_container().print_technology() == Domain::PrinterTechnology::FFF)
+    {
+        types.push_back(ModelVolumeType::IntersectionVolume);
+    }
+    return types;
+}
+
 void SidebarObject::add_volume_type_selector()
 {
     m_volume_type_selector =
-        m_scroll_area->emplace_back<ComboBox>(std::initializer_list<std::string>{
-            volume_type_name(Domain::ModelVolumeType::MODEL_PART),
-            volume_type_name(Domain::ModelVolumeType::NEGATIVE_VOLUME),
-            volume_type_name(Domain::ModelVolumeType::PARAMETER_MODIFIER),
-            volume_type_name(Domain::ModelVolumeType::SUPPORT_BLOCKER),
-            volume_type_name(Domain::ModelVolumeType::SUPPORT_ENFORCER)
-        });
+        m_scroll_area->emplace_back<ComboBox>(std::initializer_list<std::string>{});
     m_volume_type_selector->callbacks().selection_changed = [this](int index)
     {
-        m_project_interactor.scene_interactor().set_selected_volume_type(
-            static_cast<Domain::ModelVolumeType>(index)
-        );
+        const auto types = available_volume_types(m_project_interactor);
+        if (index < 0 || static_cast<size_t>(index) >= types.size()) {
+            update_volume_type_selector();
+            return;
+        }
+        const Domain::ModelVolumeType type = types[index];
+        m_project_interactor.scene_interactor().set_selected_volume_type(type);
         m_project_interactor.undo_provider().take_snapshot(Biz::UndoSnapshotType::ChangeVolumeType);
         m_volume_type_selector->set_override_label(std::string());
 
@@ -458,17 +498,19 @@ void SidebarObject::add_volume_type_selector()
 
 void SidebarObject::update_volume_type_selector()
 {
+    // Preset notifications can precede the sidebar's selection update on a project switch.
+    const auto& selection = m_project_interactor.scene_interactor().object_selection();
     bool show_warning{false};
-    if (m_selection.mode == Biz::Scene::SelectionMode::Volume && !m_selection.empty()) {
+    if (selection.mode == Biz::Scene::SelectionMode::Volume && !selection.empty()) {
         Domain::ModelObject* object = m_project_interactor.selected_project().find_object_by_id(
-            m_selection.elements.front().object_id
+            selection.elements.front().object_id
         );
         ASSERT(object);
         const size_t solid_parts_count = object->parts_count();
         size_t selected_solid_parts_cnt{0};
 
         std::optional<Domain::ModelVolumeType> sel_type = std::nullopt;
-        for (const Domain::ElementRef& el : m_selection.elements) {
+        for (const Domain::ElementRef& el : selection.elements) {
             Domain::ModelVolume* volume = m_project_interactor.selected_project().find_volume_by_id(
                 el.object_id,
                 el.volume_id
@@ -494,16 +536,27 @@ void SidebarObject::update_volume_type_selector()
         }
         ASSERT(sel_type);
 
-        if (sel_type.value() != Domain::ModelVolumeType::INVALID) {
-            m_volume_type_selector->set_current_index(static_cast<int>(sel_type.value()));
+        const auto types = available_volume_types(m_project_interactor);
+        if (types.size() != m_volume_type_selector->items().size()) {
+            std::vector<std::string> labels;
+            labels.reserve(types.size());
+            for (const auto type : types)
+                labels.push_back(volume_type_name(type));
+            m_volume_type_selector->set_items(labels);
         }
-        m_volume_type_selector->set_override_label(
-            sel_type.value() == Domain::ModelVolumeType::INVALID ? Biz::_u8L("Mixed") :
-                                                                   std::string()
-        );
+        const auto selected = std::ranges::find(types, *sel_type);
+        std::string override_label;
+        if (selected != types.end()) {
+            m_volume_type_selector->set_current_index(static_cast<int>(selected - types.begin()));
+        } else if (*sel_type == Domain::ModelVolumeType::IntersectionVolume) {
+            override_label = Biz::_u8L("Keep inside (filament only)");
+        } else {
+            override_label = Biz::_u8L("Mixed");
+        }
+        m_volume_type_selector->set_override_label(override_label);
     }
 
-    m_volume_type_selector->set_visible(m_selection.mode == Biz::Scene::SelectionMode::Volume);
+    m_volume_type_selector->set_visible(selection.mode == Biz::Scene::SelectionMode::Volume);
     m_volume_type_selector->set_enabled(!show_warning);
     m_volume_type_selector_warning->set_visible(show_warning);
 }
