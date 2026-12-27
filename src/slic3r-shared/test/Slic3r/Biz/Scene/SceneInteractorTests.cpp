@@ -4,7 +4,7 @@
 
 #include "Slic3r/App/Plater/ThumbnailImageGenerator.hpp"
 #include "Slic3r/App/SidebarObject.hpp"
-#include "../../App/Yoga/ImGuiFixture.hpp"
+#include <Slic3r/App/Yoga/TestUtils/ImGuiFixture.hpp>
 #include "Slic3r/App/Platform/StdMainThreadDispatcher.hpp"
 #include "Slic3r/TestUtils/AppInstanceMessageHandlerScope.hpp"
 #include "Slic3r/TestUtils/JobManagerScope.hpp"

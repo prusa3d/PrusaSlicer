@@ -1264,18 +1264,19 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
         KEEP_INSIDE_SETTINGS :
         VOLUME_SETTINGS;
     if (const auto settings_it = volume_json.find(settings_key);
-        settings_it != volume_json.end() && settings_it->is_object()) {
+        settings_it != volume_json.end() && settings_it->is_object())
+    {
         for (ModelVolume* mv : mvs) {
             Domain::VolumeSettings volume_settings;
-            auto issues = Biz::Config::load_box(*settings_it, volume_settings);
+            auto issues         = Biz::Config::load_box(*settings_it, volume_settings);
             mv->volume_settings = volume_settings;
-            if (! issues.empty()) {
+            if (!issues.empty()) {
                 // TODO Handle errors.
                 // RT issue = RT::project_volume_config_issue;
             }
         }
     }
-  
+
     if (auto source_json_it = volume_json.find(SOURCE);
         source_json_it != volume_json.end()){
         // Volumes in mvs may share the same underlying TriangleMesh via shared_ptr.

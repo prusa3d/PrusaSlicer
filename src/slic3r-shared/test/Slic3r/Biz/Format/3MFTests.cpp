@@ -739,7 +739,7 @@ TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][
 {
     using Domain::ModelVolumeType;
     Project project;
-    project.model()                  = Test::generate_cubes(1, 1);
+    project.model()                  = Test::generate_cubes(2, 2);
     Domain::ModelObject& object      = *project.model().objects.front();
     object.add_instance()->printable = false;
     ModelVolume& mask =
@@ -777,7 +777,10 @@ TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][
     CHECK_FALSE(instances.at(1).contains("keepInsidePrintable"));
     const auto first = model_xml.find("printable=\"0\"");
     REQUIRE(first != std::string::npos);
-    CHECK(model_xml.find("printable=\"0\"", first + 1) != std::string::npos);
+    const auto second = model_xml.find("printable=\"0\"", first + 1);
+    REQUIRE(second != std::string::npos);
+    CHECK(model_xml.find("printable=\"0\"", second + 1) == std::string::npos);
+    CHECK_FALSE(project_metadata.at("objects").at(1).contains("instances"));
 
     CHECK_FALSE(saved_volumes.at(0).contains("keepInside"));
     const nlohmann::json& saved_mask = saved_volumes.at(1);
@@ -786,7 +789,9 @@ TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][
     CHECK_FALSE(saved_mask.contains("keepInsideSettings"));
     CHECK(saved_mask.at("volume_settings").at("perimeters") == 7);
 
-    REQUIRE(loaded.model.objects.size() == 1);
+    REQUIRE(loaded.model.objects.size() == 2);
+    REQUIRE(loaded.model.objects.at(1)->instances.size() == 1);
+    CHECK(loaded.model.objects.at(1)->instances.front()->is_printable());
     REQUIRE(loaded.model.objects.front()->volumes.size() == 2);
     REQUIRE(loaded.model.objects.front()->instances.size() == 2);
     CHECK(loaded.model.objects.front()->instances.at(0)->is_printable());
