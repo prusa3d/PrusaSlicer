@@ -1806,6 +1806,7 @@ InstanceToBuildOrder write_instances(std::stringstream &stream, const Slic3r::Do
         if (it == stored_objects.end())
             continue;
         unsigned instance_id = it->second;
+        const bool keep_inside = has_keep_inside(*object_ptr);
         for (const ModelInstance *instance_ptr : object_ptr->instances) {
             // NOTE: items MUST NOT reference objects of type "other", either directly or recursively
             //auto item_uuid_it = std::find_if(items_uuid.begin(), items_uuid.end(), 
@@ -1820,6 +1821,9 @@ InstanceToBuildOrder write_instances(std::stringstream &stream, const Slic3r::Do
                 OBJECTID_ATTR << "=\"" << instance_id << "\" ";
                 //PROD_NS << UUID_ATTR << "=\"" << item_uuid_it->item_uuid << "\" ";
             add_transformation_attr(stream, instance_ptr->get_matrix());
+            // PrusaSlicer 2.x reads printability from the build item.
+            if (keep_inside)
+                stream << " printable=\"0\"";
             stream << "/>\n";
             stored_instances[instance_ptr->id().id] = {stored_instance_index};
             ++stored_instance_index;
@@ -1962,4 +1966,11 @@ StoredStructure Slic3r::store_model3mf(ZipArchive &archive, const Domain::Model 
     context.commit();
 
     return result;
+}
+
+bool Slic3r::has_keep_inside(const Domain::ModelObject& object)
+{
+    return std::any_of(object.volumes.begin(), object.volumes.end(), [](const ModelVolume* volume) {
+        return volume->type() == ModelVolumeType::IntersectionVolume;
+    });
 }

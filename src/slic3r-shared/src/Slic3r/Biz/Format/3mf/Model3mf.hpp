@@ -443,6 +443,8 @@ namespace Slic3r::Domain { class ModelVolume; }
 
 namespace Slic3r {
 
+bool has_keep_inside(const Domain::ModelObject& object);
+
 struct LoadedModel {
     // loaded root model file
     std::optional<format_3MF::Model> model;

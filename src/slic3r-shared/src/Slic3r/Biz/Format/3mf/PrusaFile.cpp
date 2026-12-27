@@ -1,4 +1,5 @@
 ﻿#include "PrusaFile.hpp"
+#include "Model3mf.hpp"
 #include <string_view>
 #include <set>
 #include <type_traits> // enable_if
@@ -1172,6 +1173,7 @@ const VolumeTypeToName volume_type_to_name = boost::assign::list_of<VolumeTypeTo
     (ModelVolumeType::MODEL_PART,         "ModelPart") // default value
     (ModelVolumeType::NEGATIVE_VOLUME,    "NegativeVolume")
     (ModelVolumeType::PARAMETER_MODIFIER, "ParameterModifier")
+    (ModelVolumeType::IntersectionVolume, "IntersectionVolume")
     (ModelVolumeType::SUPPORT_BLOCKER,    "SupportBlocker")
     (ModelVolumeType::SUPPORT_ENFORCER,   "SupportEnforcer");
 
@@ -1192,25 +1194,14 @@ json volumes_to_json(const ModelVolumePtrs &volumes, const VolumeToObjectid &v2i
         //    volume_uuid_it != volumes_uuid.cend())
         //    volume_json[VOLUME_UUID] = volume_uuid_it->object_uuid;
 
-        const bool keep_inside = volume.type() == ModelVolumeType::IntersectionVolume;
-        // Older readers see a parameter modifier with no active overrides.
-        volume_json[VOLUME_TYPE] = to_json(
-            keep_inside ? ModelVolumeType::PARAMETER_MODIFIER : volume.type(),
-            volume_type_to_name
-        );
+        volume_json[VOLUME_TYPE] = to_json(volume.type(), volume_type_to_name);
         if (volume.text_configuration.has_value())
             add(volume_json, TEXT_CONFIGURATION,
                 TextConfigurationSerialization::to_json(*volume.text_configuration));
         if (volume.emboss_shape.has_value())
             add(volume_json, SHAPE, EmbossShapeSerialization::to_json(*volume.emboss_shape));
         add(volume_json, SOURCE, SourceSerialization::to_json(volume.source, volume.mesh().stats()));
-        if (keep_inside) {
-            volume_json[KEEP_INSIDE]     = true;
-            volume_json[VOLUME_SETTINGS] = json::object();
-            add(volume_json, KEEP_INSIDE_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
-        } else {
-            add(volume_json, VOLUME_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
-        }
+        add(volume_json, VOLUME_SETTINGS, nlohmann::ordered_json(volume.volume_settings));
         if (volume.is_cut_connector())
             add(volume_json, CUT_INFO, CutSerialization::cut_to_json(volume.cut_info));
         if (!volume.sla_support_points.empty())
@@ -1242,7 +1233,7 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
     }
 
     ModelVolumePtrs mvs = it->second;
-    bool keep_inside    = false;
+    bool legacy_keep_inside = false;
     if (auto volume_type_it = volume_json.find(VOLUME_TYPE);
         volume_type_it != volume_json.end()){
         std::string volume_type_str = static_cast<std::string>(*volume_type_it);
@@ -1255,19 +1246,19 @@ void load_volume(const json &volume_json, const VolumeMap &volume_map, Read3mfIs
             collected_issues.add_issue(Read3mfIssue(RT::project_volume_unknown_type, volume_type_str));
         } else {
             ModelVolumeType type = type_it->second;
-            keep_inside          = type == ModelVolumeType::PARAMETER_MODIFIER
+            // Earlier projects stored the crop as a parameter modifier with a separate flag.
+            legacy_keep_inside = type == ModelVolumeType::PARAMETER_MODIFIER
                 && volume_json.contains(KEEP_INSIDE)
                 && volume_json[KEEP_INSIDE] == true;
-            if (keep_inside)
+            if (legacy_keep_inside)
                 type = ModelVolumeType::IntersectionVolume;
             for (ModelVolume *mv : mvs)
                 mv->set_type(type);
         }
     }
 
-    
     // Volume settings without any override are serialized as an empty object, which is not stored.
-    const auto settings_key = keep_inside && volume_json.contains(KEEP_INSIDE_SETTINGS) ?
+    const auto settings_key = legacy_keep_inside && volume_json.contains(KEEP_INSIDE_SETTINGS) ?
         KEEP_INSIDE_SETTINGS :
         VOLUME_SETTINGS;
     if (const auto settings_it = volume_json.find(settings_key);
@@ -1429,16 +1420,16 @@ namespace InstanceSerialization{
 // zero started indexed order of <item> tag inside <build>
 constexpr std::string_view ORD = "ord";
 constexpr std::string_view ITEM_UUID = "item_uuid"; 
-constexpr std::string_view PRINTABLE = "printable"; // true is default and it is not written into 3mf
-const NamesType NAMES{{ORD, ITEM_UUID, PRINTABLE}};
+constexpr std::string_view PRINTABLE = "printable";
+constexpr std::string_view KEEP_INSIDE_PRINTABLE = "keepInsidePrintable";
+const NamesType NAMES{{ORD, ITEM_UUID, PRINTABLE, KEEP_INSIDE_PRINTABLE}};
 
 json instance_to_json(
     const ModelInstance &instance,
     const InstanceToBuildOrder &instances_map
     //const ItemsWithUUID &items_uuid
 ) {
-    // fast skip til the instance keep only printability state
-    if (instance.is_printable())
+    if (instance.printable && !has_keep_inside(*instance.get_object()))
         return {};
     auto it = instances_map.find(instance.id().id);
     assert(it != instances_map.end()); // must be known 
@@ -1450,8 +1441,10 @@ json instance_to_json(
     //if (auto item_uuid_it = find_by_id(items_uuid, instance.id().id);
     //    item_uuid_it != items_uuid.cend())
     //    instances_json[ITEM_UUID] = item_uuid_it->item_uuid;
-    assert(!instance.is_printable());
+    // Older readers must skip the full mesh. Only mark instances the user enabled.
     instances_json[PRINTABLE] = false;
+    if (instance.printable)
+        instances_json[KEEP_INSIDE_PRINTABLE] = true;
     return instances_json;
 }
 
@@ -1469,7 +1462,10 @@ void load_instance(const json &instance_json, const InstanceMap& instances, Read
     }
 
     ModelInstance *mi = instances[ord];
-    from_json(instance_json, PRINTABLE, mi->printable, collected_issues, RT::project_instance_order_issue);
+    if (from_json(instance_json, PRINTABLE, mi->printable, collected_issues, RT::project_instance_order_issue) &&
+        !mi->printable && instance_json.contains(KEEP_INSIDE_PRINTABLE) &&
+        instance_json.at(KEEP_INSIDE_PRINTABLE) == true && has_keep_inside(*mi->get_object()))
+        mi->printable = true;
 }
 
 json instances_to_json(
