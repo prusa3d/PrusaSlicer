@@ -1279,6 +1279,10 @@ ImportToSceneResult add_imported_files_to_scene(
         ElementRefs new_instances;
         using namespace Biz::Algorithms;
         if (file_data.mesh) {
+            // Center the mesh around the origin so downstream 2D projections (e.g. arrange)
+            // do not overflow scaled coord_t when source coordinates exceed ~2147 mm.
+            const Domain::Vec3d center = BoundingBox::center(file_data.mesh->bounding_box());
+            file_data.mesh->translate((-center).cast<float>());
             bbox          = file_data.mesh->bounding_box();
             new_instances = scene_interactor.new_object_from_mesh(
                 std::move(file_data.mesh.value()),
