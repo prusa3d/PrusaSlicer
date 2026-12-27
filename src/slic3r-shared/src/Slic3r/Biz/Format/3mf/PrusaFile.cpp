@@ -1169,6 +1169,7 @@ bool mirror_axes_from_json(const json& volume_json, Domain::MirrorAxes& mirror_a
 }
 
 using VolumeTypeToName = boost::bimap<ModelVolumeType, std::string_view>;
+// clang-format off
 const VolumeTypeToName volume_type_to_name = boost::assign::list_of<VolumeTypeToName::relation>
     (ModelVolumeType::MODEL_PART,         "ModelPart") // default value
     (ModelVolumeType::NEGATIVE_VOLUME,    "NegativeVolume")
@@ -1176,6 +1177,7 @@ const VolumeTypeToName volume_type_to_name = boost::assign::list_of<VolumeTypeTo
     (ModelVolumeType::IntersectionVolume, "IntersectionVolume")
     (ModelVolumeType::SUPPORT_BLOCKER,    "SupportBlocker")
     (ModelVolumeType::SUPPORT_ENFORCER,   "SupportEnforcer");
+// clang-format on
 
 json volumes_to_json(const ModelVolumePtrs &volumes, const VolumeToObjectid &v2id) {
     json volumes_json = json::array();
@@ -1419,8 +1421,8 @@ namespace InstanceSerialization{
 // identify instance --> .3mf/3D/3dmodel.model/model/build/item
 // zero started indexed order of <item> tag inside <build>
 constexpr std::string_view ORD = "ord";
-constexpr std::string_view ITEM_UUID = "item_uuid"; 
-constexpr std::string_view PRINTABLE = "printable";
+constexpr std::string_view ITEM_UUID             = "item_uuid";
+constexpr std::string_view PRINTABLE             = "printable";
 constexpr std::string_view KEEP_INSIDE_PRINTABLE = "keepInsidePrintable";
 const NamesType NAMES{{ORD, ITEM_UUID, PRINTABLE, KEEP_INSIDE_PRINTABLE}};
 
@@ -1462,9 +1464,17 @@ void load_instance(const json &instance_json, const InstanceMap& instances, Read
     }
 
     ModelInstance *mi = instances[ord];
-    if (from_json(instance_json, PRINTABLE, mi->printable, collected_issues, RT::project_instance_order_issue) &&
-        !mi->printable && instance_json.contains(KEEP_INSIDE_PRINTABLE) &&
-        instance_json.at(KEEP_INSIDE_PRINTABLE) == true && has_keep_inside(*mi->get_object()))
+    if (from_json(
+            instance_json,
+            PRINTABLE,
+            mi->printable,
+            collected_issues,
+            RT::project_instance_order_issue
+        )
+        && !mi->printable
+        && instance_json.contains(KEEP_INSIDE_PRINTABLE)
+        && instance_json.at(KEEP_INSIDE_PRINTABLE) == true
+        && has_keep_inside(*mi->get_object()))
         mi->printable = true;
 }
 

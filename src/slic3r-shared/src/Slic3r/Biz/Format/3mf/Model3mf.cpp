@@ -1970,7 +1970,10 @@ StoredStructure Slic3r::store_model3mf(ZipArchive &archive, const Domain::Model 
 
 bool Slic3r::has_keep_inside(const Domain::ModelObject& object)
 {
-    return std::any_of(object.volumes.begin(), object.volumes.end(), [](const ModelVolume* volume) {
-        return volume->type() == ModelVolumeType::IntersectionVolume;
-    });
+    return std::any_of(
+        object.volumes.begin(),
+        object.volumes.end(),
+        [](const ModelVolume* volume)
+        { return volume->type() == ModelVolumeType::IntersectionVolume; }
+    );
 }

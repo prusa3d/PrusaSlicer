@@ -739,8 +739,8 @@ TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][
 {
     using Domain::ModelVolumeType;
     Project project;
-    project.model()             = Test::generate_cubes(1, 1);
-    Domain::ModelObject& object = *project.model().objects.front();
+    project.model()                  = Test::generate_cubes(1, 1);
+    Domain::ModelObject& object      = *project.model().objects.front();
     object.add_instance()->printable = false;
     ModelVolume& mask =
         *Algorithms::ModelObject::add_volume(&object, object.volumes.front()->mesh());
@@ -769,7 +769,7 @@ TEST_CASE("3MF keeps intersection volume geometry and dormant settings", "[3mf][
 
     const nlohmann::json project_metadata = nlohmann::json::parse(metadata);
     const nlohmann::json& saved_volumes   = project_metadata.at("objects").at(0).at("volumes");
-    const auto& instances = project_metadata.at("objects").at(0).at("instances");
+    const auto& instances                 = project_metadata.at("objects").at(0).at("instances");
     REQUIRE(instances.size() == 2);
     CHECK(instances.at(0).at("printable") == false);
     CHECK(instances.at(0).at("keepInsidePrintable") == true);
