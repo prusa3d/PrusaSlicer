@@ -738,11 +738,29 @@ void DesktopApp::finish_init()
 
     m_project_interactor->backup_store().start_crash_detection();
 
-    for (int i = 0; i < m_init_params.argc; ++i) {
-        std::string arg(m_init_params.argv[i]);
-        if (boost::starts_with(arg, "prusaslicer://open")) {
-            m_project_interactor->on_download_models({std::move(arg)});
+    std::vector<boost::filesystem::path> files_to_open;
+    for (const std::string& input_file : m_init_params.input.input_files) {
+        if (boost::starts_with(input_file, "prusaslicer://")) {
+            if (boost::starts_with(input_file, "prusaslicer://open")) {
+                m_project_interactor->on_download_models({input_file});
+            }
+        } else {
+            files_to_open.emplace_back(input_file);
         }
+    }
+    if (!files_to_open.empty()) {
+        m_project_interactor->file_opening_interactor().open(std::move(files_to_open));
+    }
+
+    const auto& import_files = m_init_params.input.import_files;
+    if (!import_files.empty()) {
+        std::vector<boost::filesystem::path> files_to_import(
+            import_files.begin(), import_files.end()
+        );
+        m_project_interactor->file_opening_interactor().open(
+            std::move(files_to_import),
+            {.as_geometry = true}
+        );
     }
 
     m_mcp_server_controller = std::make_unique<Mcp::McpServerController>(

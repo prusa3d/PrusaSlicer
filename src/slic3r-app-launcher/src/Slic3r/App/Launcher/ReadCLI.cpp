@@ -183,6 +183,13 @@ void add_input_options(CLI::App& app, App::InitParams& params)
         ->option_text("FILE");
 
     app.add_option(
+       "--import",
+       params.input.import_files,
+       "Import files as geometry only (ignoring project configuration)."
+    )
+        ->option_text("FILES");
+
+    app.add_option(
            "--material-profile",
            params.input.material_profile_presets,
            "Name(s) of the material preset(s) used for slicing. Could be filaments or sla_material preset name(s) depending on printer technology."
