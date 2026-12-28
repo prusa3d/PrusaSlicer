@@ -31,16 +31,20 @@ struct ProjectToolGroupFixture : Slic3r::App::Mcp::Test::ToolGroupFixture
         return project_interactor.selected_project().model().objects.size();
     }
 
-    boost::filesystem::path write_cube(const double edge)
+    boost::filesystem::path write_cube(const double edge, const double offset_x = 0.0, const double offset_y = 0.0)
     {
         const boost::filesystem::path cube_file =
-            temporary_directory.path() / fmt::format("cube_{}.obj", edge);
+            temporary_directory.path() / fmt::format("cube_{}_{}_{}.obj", edge, offset_x, offset_y);
         boost::nowide::ofstream cube(cube_file);
         cube << fmt::format(
-            "v {0} {0} 0\nv {0} 0 0\nv 0 0 0\nv 0 {0} 0\n"
-            "v {0} {0} {0}\nv 0 {0} {0}\nv 0 0 {0}\nv {0} 0 {0}\n"
+            "v {1} {2} 0\nv {1} {3} 0\nv {0} {3} 0\nv {0} {2} 0\n"
+            "v {1} {2} {4}\nv {0} {2} {4}\nv {0} {3} {4}\nv {1} {3} {4}\n"
             "f 1 2 3\nf 1 3 4\nf 5 6 7\nf 5 7 8\nf 1 5 8\nf 1 8 2\n"
             "f 2 8 7\nf 2 7 3\nf 3 7 6\nf 3 6 4\nf 5 1 4\nf 5 4 6\n",
+            offset_x,
+            offset_x + edge,
+            offset_y + edge,
+            offset_y,
             edge
         );
         return cube_file;
@@ -89,6 +93,20 @@ TEST_CASE_METHOD(ProjectToolGroupFixture, "MCP import_models adds the models of 
         undo_provider->snapshot_types
         == std::vector<Slic3r::Biz::UndoSnapshotType>{Slic3r::Biz::UndoSnapshotType::AddObject}
     );
+}
+
+TEST_CASE_METHOD(
+    ProjectToolGroupFixture,
+    "MCP import_models handles meshes with coordinates exceeding scaled int32 range",
+    "[Mcp]"
+)
+{
+    const std::string far_model = write_cube(20., 2150., 350.).string();
+    const nlohmann::json imported_models =
+        call_tool_for_json("import_models", {{"paths", {far_model}}});
+
+    CHECK(imported_models["object_ids"].size() == 1);
+    CHECK(object_count() == 1);
 }
 
 TEST_CASE_METHOD(
