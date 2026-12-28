@@ -1372,7 +1372,7 @@ static bool is_contained_in_bed(const SLAPrintObject& object, const BuildVolume&
 void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
     initialize_printer_input();
-    const auto &printer_input    = m_print->m_printer_input;
+    auto &printer_input = m_print->m_printer_input;
 
     const SLAPrintConfigView& config{m_print->print_config()};
     const double area_fill = config.get<double>("area_fill")*0.01;// 0.5 (50%);
@@ -1533,6 +1533,11 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
     // for(size_t i = 0; i < printer_input.size(); ++i) printlayerfn(i);
     execution::for_each(execution::ex_tbb, size_t(0), printer_input.size(), printlayerfn,
                         execution::max_concurrency(execution::ex_tbb));
+
+    // A negative volume can remove the top of the model. Keep gaps between exposures.
+    while (!printer_input.empty() && printer_input.back().transformed_slices().empty())
+        printer_input.pop_back();
+    layers_info.resize(printer_input.size());
 
     auto& print_statistics = m_print->m_print_statistics;
     print_statistics = create_stats(layers_info, is_prusa_print);
