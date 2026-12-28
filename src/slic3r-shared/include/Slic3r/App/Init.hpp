@@ -117,6 +117,7 @@ struct ActionParams
 struct InputParams
 {
     std::vector<std::string> input_files; // Input files or URLs
+    std::vector<std::string> import_files; // Files to import as geometry only
     std::optional<std::string> config_file;
     std::vector<std::string> material_profile_presets;
     std::vector<std::string> tool_profile_presets;
