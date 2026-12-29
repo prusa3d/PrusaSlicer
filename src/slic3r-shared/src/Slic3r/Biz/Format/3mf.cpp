@@ -1,6 +1,11 @@
 #include "Slic3r/Biz/Format/3mf.hpp"
 
+#include <algorithm>
+#include <array>
 #include <memory>
+#include <optional>
+#include <tuple>
+#include <unordered_map>
 #include <set>
 
 #include <boost/algorithm/string/predicate.hpp> // iends_with
@@ -613,6 +618,154 @@ ModelMap move_model(/*const*/ LoadedModel& from,
     return model_map;
 }
 
+using FaceColorsByObject = std::unordered_map<PathId, std::vector<Loaded3MF::FaceColor>>;
+
+Loaded3MF::Rgb8 to_rgb8(const ST_ColorValue& color)
+{
+    return {color[0], color[1], color[2]};
+}
+
+/// Color of the triangle's corners in one property group: a base material gives its material color,
+/// a color group the color of each corner. Nothing if the references do not resolve.
+std::optional<Loaded3MF::FaceColor> property_group_color(
+    const CT_Resource& resource,
+    ST_ResourceID pid,
+    const std::array<ST_ResourceIndex, 3>& p
+)
+{
+    Loaded3MF::FaceColor face;
+    if (const auto group = std::ranges::find(resource.base_materials, pid, &CT_BaseMaterial::id);
+        group != resource.base_materials.end())
+    {
+        if (p[0] >= group->base.size())
+            return std::nullopt;
+        face.material = to_rgb8(group->base[p[0]].display_color);
+        return face;
+    }
+    if (const auto group = std::ranges::find(resource.color_groups, pid, &CT_ColorGroup::id);
+        group != resource.color_groups.end())
+    {
+        if (std::ranges::any_of(p, [&](ST_ResourceIndex i) { return i >= group->colors.size(); }))
+            return std::nullopt;
+        face.vertex = std::array<Loaded3MF::Rgb8, 3>{
+            to_rgb8(group->colors[p[0]]),
+            to_rgb8(group->colors[p[1]]),
+            to_rgb8(group->colors[p[2]])
+        };
+        return face;
+    }
+    return std::nullopt;
+}
+
+/// Color of the triangle's corners in @p resource. Multiproperties can give both a material
+/// color and vertex colors; their other layers, such as textures, are not read.
+std::optional<Loaded3MF::FaceColor> triangle_color(
+    const CT_Resource& resource,
+    ST_ResourceID pid,
+    const std::array<ST_ResourceIndex, 3>& p
+)
+{
+    const auto multi = std::ranges::find(resource.multiproperties, pid, &CT_Multiproperties::id);
+    if (multi == resource.multiproperties.end())
+        return property_group_color(resource, pid, p);
+    if (std::ranges::any_of(p, [&](ST_ResourceIndex i) { return i >= multi->multis.size(); }))
+        return std::nullopt;
+
+    Loaded3MF::FaceColor face;
+    for (size_t layer = 0; layer < multi->pids.size(); ++layer) {
+        std::array<ST_ResourceIndex, 3> layer_p{0, 0, 0};
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const std::vector<ST_ResourceIndex>& indices = multi->multis[p[corner]];
+            if (layer < indices.size())
+                layer_p[corner] = indices[layer];
+        }
+        const auto color = property_group_color(resource, multi->pids[layer], layer_p);
+        if (!color)
+            continue;
+        if (color->material)
+            face.material = color->material;
+        if (color->vertex)
+            face.vertex = color->vertex;
+    }
+    return face;
+}
+
+/// Reads the colors of the meshes of @p resource, before their triangles are moved into the model.
+/// Triangles with no resolvable property reference have no color; objects with none are skipped.
+void collect_face_colors(
+    const CT_Resource& resource,
+    const std::string& path,
+    FaceColorsByObject& colors
+)
+{
+    if (resource.base_materials.empty() && resource.color_groups.empty())
+        return;
+    for (const CT_Object& object : resource.objects) {
+        const size_t triangle_count = object.mesh.its.indices.size();
+        if (triangle_count == 0)
+            continue;
+        std::vector<Loaded3MF::FaceColor> face_colors(triangle_count);
+        bool any_color = false;
+        for (size_t i = 0; i < triangle_count; ++i) {
+            const bool has_own = i < object.mesh.triangle_properties.size()
+                && object.mesh.triangle_properties[i].pid != 0;
+            std::optional<Loaded3MF::FaceColor> face;
+            if (has_own) {
+                const CT_TriangleProperties& props = object.mesh.triangle_properties[i];
+                face                               = triangle_color(resource, props.pid, props.p);
+            } else if (object.pid != 0) {
+                // the object's own property applies to every triangle without one
+                const ST_ResourceIndex index = object.pindex;
+                face = triangle_color(resource, object.pid, {index, index, index});
+            }
+            if (face && face->has_color()) {
+                face_colors[i] = *face;
+                any_color      = true;
+            }
+        }
+        if (any_color)
+            colors.emplace(PathId{object.id, path}, std::move(face_colors));
+    }
+}
+
+std::vector<Loaded3MF::VolumeFaceColors> volume_colors_of(
+    const FaceColorsByObject& colors,
+    const ModelMap& model_map,
+    const Domain::Model& model
+)
+{
+    std::vector<Loaded3MF::VolumeFaceColors> result;
+    for (const auto& [path_id, face_colors] : colors) {
+        const auto volumes = model_map.volumes.find(path_id);
+        if (volumes == model_map.volumes.end())
+            continue;
+        for (const ModelVolume* volume : volumes->second) {
+            if (volume->mesh().its.indices.size() != face_colors.size())
+                continue; // the volume got another mesh than the one the colors belong to
+            for (size_t object_index = 0; object_index < model.objects.size(); ++object_index) {
+                const auto& object_volumes = model.objects[object_index]->volumes;
+                const auto it              = std::ranges::find(object_volumes, volume);
+                if (it != object_volumes.end()) {
+                    result.push_back(
+                        {object_index, size_t(it - object_volumes.begin()), face_colors}
+                    );
+                    break;
+                }
+            }
+        }
+    }
+    // The map is unordered, keep the result the same from run to run.
+    std::ranges::sort(
+        result,
+        [](const auto& a, const auto& b)
+        {
+            return std::tie(a.object_index, a.volume_index)
+                < std::tie(b.object_index, b.volume_index);
+        }
+    );
+    return result;
+}
+
 const CT_Object* get_object(const PathId& path_id, const LoadedModel& loaded_model)
 {
     const format_3MF::Model* model_3mf_ptr = &(*loaded_model.model);
@@ -669,12 +822,18 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
 
     ModelMap model_map;
     Domain::Model model;
+    FaceColorsByObject face_colors;
 
     if (!loaded_model.model.has_value()) {
         // model is not loaded
         // Is it necessary to do anything?
         // return set_result(model, filepath_3mf, std::move(result));
     } else {
+        // The triangles are moved into the model below, so the colors are read first.
+        collect_face_colors(loaded_model.model->resource, std::string(), face_colors);
+        for (const auto& [path, sub_model] : loaded_model.sub_models)
+            collect_face_colors(sub_model.resource, path, face_colors);
+
         // When not PS 3mf convert model_3mf into model by general rules
         model_map = move_model(loaded_model, model, collected_issues);
 
@@ -765,6 +924,8 @@ Loaded3MF load_3mf(const std::string& filepath_3mf)
         collected_issues.add_issue(Read3mfIssue(Read3mfIssueType::content_types_file_missing, std::string(CONTENT_TYPES_FILE)));
 
     Loaded3MF loaded_3mf;
+    if (!is_prusaslicer_project)
+        loaded_3mf.volume_colors = volume_colors_of(face_colors, model_map, model);
     loaded_3mf.metadata               = prusa_files_result.project_metadata;
     loaded_3mf.model                  = std::move(model);
     loaded_3mf.filepath_3mf           = filepath_3mf;

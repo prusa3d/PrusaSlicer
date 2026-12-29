@@ -2,6 +2,9 @@
 #pragma once
 
 #include <map>
+#include <array>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -290,8 +293,37 @@ struct Loaded3MF {
         Domain::PhysicalPrinterSelection physical_printer;
     };
 
+    using Rgb8 = std::array<std::uint8_t, 3>;
+
+    /// Colors of one triangle. Both are set when the 3MF layers them with <m:multiproperties>.
+    struct FaceColor
+    {
+        std::optional<Rgb8> material; ///< Display color of its base material.
+        std::optional<std::array<Rgb8, 3>>
+            vertex; ///< Color of each corner, in triangle index order.
+
+        bool has_color() const
+        {
+            return material.has_value() || vertex.has_value();
+        }
+    };
+
+    /**
+     * @brief Colors a 3MF assigns to the triangles of a volume, from <basematerials> (material) and
+     * <m:colorgroup> (vertex).
+     */
+    struct VolumeFaceColors
+    {
+        size_t object_index = 0; ///< Index into model.objects.
+        size_t volume_index = 0; ///< Index into model.objects[object_index]->volumes.
+        /// One entry per triangle of the volume's mesh, in the same order.
+        std::vector<FaceColor> face_colors;
+    };
+
     Domain::ProjectMetadata metadata;
     Domain::Model model;
+    /// Colored volumes of a 3MF that is not a PrusaSlicer project; empty for a project.
+    std::vector<VolumeFaceColors> volume_colors;
     Domain::Preset::VendorBundles vendor_bundles;
     std::string filepath_3mf;
     std::vector<Loaded3MF::ConfigContainerData> config_containers_data;
