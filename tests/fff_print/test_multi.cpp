@@ -9,6 +9,7 @@
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
+#include "libslic3r/GCode/WipeTower.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/libslic3r.h"
 #include "Slic3r/Biz/GCodeReader/GCodeReader.hpp"
@@ -413,5 +414,100 @@ TEST_CASE(
         REQUIRE(
             tool_change.position_at_tool_change.y() == tool_change.previous_layer_last_extrusion.y()
         );
+    }
+}
+
+namespace {
+
+// Purge volume of the pair `from` -> `to` in a stored matrix of `size` x `size` values.
+std::vector<double> numbered_purge_matrix(const size_t size)
+{
+    std::vector<double> matrix;
+    for (size_t from = 0; from < size; ++from) {
+        for (size_t to = 0; to < size; ++to) {
+            matrix.push_back(from == to ? 0. : 100. * (from + 1) + to);
+        }
+    }
+    return matrix;
+}
+
+} // namespace
+
+TEST_CASE("Purge volumes are defined for every pair of tools", "[Multi][WipeTower]")
+{
+    constexpr float minimal_purge = 15.f;
+    constexpr float printer_purge = 140.f;
+    constexpr size_t stored_extruders = 5;
+    constexpr size_t tool_count = 8;
+
+    const auto make_config = [&](const size_t extruder_count)
+    {
+        TestConfig config{static_cast<int>(extruder_count)};
+        config.printer.items.opt("multimaterial_purging").set(double{printer_purge});
+        for (Domain::FilamentSettings& filament : config.filament) {
+            filament.items.opt("filament_minimal_purge_on_wipe_tower").set(double{minimal_purge});
+            filament.items.opt("filament_purge_multiplier").set(Percentage{100.});
+        }
+        return config;
+    };
+
+    SECTION("A toolchanger with more tools than the stored matrix purges the minimal volume")
+    {
+        TestConfig config{make_config(tool_count)};
+        config.printer.items.opt("single_extruder_multi_material").set(false);
+        REQUIRE(config.project.items.opt("wiping_volumes_matrix").get<std::vector<double>>().size() == stored_extruders * stored_extruders);
+
+        const std::vector<std::vector<float>> volumes{
+            WipeTower::extract_wipe_volumes(config.get_view())
+        };
+
+        REQUIRE(volumes.size() == tool_count);
+        for (const std::vector<float>& row : volumes) {
+            REQUIRE(row == std::vector<float>(tool_count, minimal_purge));
+        }
+    }
+
+    SECTION("A custom matrix keeps its pairs and new slots get the printer default")
+    {
+        TestConfig config{make_config(tool_count)};
+        config.printer.items.opt("single_extruder_multi_material").set(true);
+        config.project.items.opt("wiping_volumes_use_custom_matrix").set(true);
+        config.project.items.opt("wiping_volumes_matrix").set(numbered_purge_matrix(stored_extruders));
+
+        const std::vector<std::vector<float>> volumes{
+            WipeTower::extract_wipe_volumes(config.get_view())
+        };
+
+        REQUIRE(volumes.size() == tool_count);
+        for (size_t from = 0; from < tool_count; ++from) {
+            REQUIRE(volumes[from].size() == tool_count);
+            for (size_t to = 0; to < tool_count; ++to) {
+                CAPTURE(from, to);
+                if (from == to) {
+                    REQUIRE(volumes[from][to] == minimal_purge);
+                } else if (from < stored_extruders && to < stored_extruders) {
+                    REQUIRE(volumes[from][to] == 100.f * (from + 1) + to);
+                } else {
+                    REQUIRE(volumes[from][to] == printer_purge);
+                }
+            }
+        }
+    }
+
+    SECTION("A custom matrix with more slots than the printer keeps its pairs")
+    {
+        TestConfig config{make_config(3)};
+        config.printer.items.opt("single_extruder_multi_material").set(true);
+        config.project.items.opt("wiping_volumes_use_custom_matrix").set(true);
+        config.project.items.opt("wiping_volumes_matrix").set(numbered_purge_matrix(stored_extruders));
+
+        const std::vector<std::vector<float>> volumes{
+            WipeTower::extract_wipe_volumes(config.get_view())
+        };
+
+        REQUIRE(volumes.size() == 3);
+        REQUIRE(volumes[0] == std::vector<float>{minimal_purge, 101.f, 102.f});
+        REQUIRE(volumes[1] == std::vector<float>{200.f, minimal_purge, 202.f});
+        REQUIRE(volumes[2] == std::vector<float>{300.f, 301.f, minimal_purge});
     }
 }

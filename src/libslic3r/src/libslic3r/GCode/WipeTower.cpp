@@ -3,6 +3,7 @@
 #include <LocalesUtils.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <cassert>
+#include <cmath>
 #include <vector>
 #include <numeric>
 #include <memory>
@@ -1695,27 +1696,27 @@ std::pair<double, double> WipeTower::get_wipe_tower_cone_base(double width, doub
 // Static method to extract wipe_volumes[from][to] from the configuration.
 std::vector<std::vector<float>> WipeTower::extract_wipe_volumes(const PrintConfigView& config)
 {
-    // Get wiping matrix to get number of extruders and convert vector<double> to vector<float>:
-    std::vector<float> wiping_matrix(cast<float>(config.get<std::vector<double>>("wiping_volumes_matrix")));
-
-    // The values shall only be used when SEMM is enabled. The purging for other printers
-    // is determined by filament_minimal_purge_on_wipe_tower.
-    if (! config.get<bool>("single_extruder_multi_material"))
-        std::fill(wiping_matrix.begin(), wiping_matrix.end(), 0.f);
-
-    // Extract purging volumes for each extruder pair:
-    std::vector<std::vector<float>> wipe_volumes;
     const unsigned int number_of_extruders = config.hw_config().material_slot_count();
-    for (size_t i = 0; i<number_of_extruders; ++i)
-        wipe_volumes.push_back(std::vector<float>(wiping_matrix.begin()+i*number_of_extruders, wiping_matrix.begin()+(i+1)*number_of_extruders));
 
-    // For SEMM printers, the project can be configured to use defaults from configuration,
-    // in which case the custom matrix shall be ignored. We will overwrite the values.
-    if (config.get<bool>("single_extruder_multi_material") && ! config.get<bool>("wiping_volumes_use_custom_matrix")) {
+    // The purging for printers without SEMM is determined by filament_minimal_purge_on_wipe_tower only.
+    std::vector<std::vector<float>> wipe_volumes(number_of_extruders, std::vector<float>(number_of_extruders, 0.f));
+
+    if (config.get<bool>("single_extruder_multi_material")) {
+        // The stored matrix is square. It has the extruder count of the time when it was last edited,
+        // which can differ from the current count. Pairs that it does not hold use the defaults.
+        const std::vector<double>& wiping_matrix = config.get<std::vector<double>>("wiping_volumes_matrix");
+        const size_t matrix_extruders = size_t(std::sqrt(wiping_matrix.size()) + EPSILON);
+        const bool   use_custom_matrix = config.get<bool>("wiping_volumes_use_custom_matrix");
+        const double default_purge = config.get<double>("multimaterial_purging");
+        const std::vector<Domain::Percentage>& purge_multipliers = config.get<std::vector<Domain::Percentage>>("filament_purge_multiplier");
+
         for (size_t i = 0; i < number_of_extruders; ++i) {
             for (size_t j = 0; j < number_of_extruders; ++j) {
-                if (i != j)
-                wipe_volumes[i][j] = (i == j ? 0.f : config.get<std::vector<Domain::Percentage>>("filament_purge_multiplier").at(j).get_abs_value(config.get<double>("multimaterial_purging")));
+                if (i == j)
+                    continue;
+                wipe_volumes[i][j] = use_custom_matrix && i < matrix_extruders && j < matrix_extruders
+                    ? float(wiping_matrix[i * matrix_extruders + j])
+                    : float(purge_multipliers.at(j).get_abs_value(default_purge));
             }
         }
     }
