@@ -1782,6 +1782,12 @@ tl::expected<void, std::string> PresetInteractor::select_external_printer_config
         if (duplicate_hw_config_if_needed_and_update(hw_config, bag)) {
             update_changed_printer_configs_internal({hw_config}, false, bag);
         }
+        if (user) {
+            enable_extruders_of_added_tools(
+                hw_config.id,
+                printer_preset_id_for_hw_config(hw_config.id)
+            );
+        }
         select_printer_config_internal(hw_config.id, false, bag, material_types);
     } else {
         // create new config
@@ -1800,6 +1806,12 @@ tl::expected<void, std::string> PresetInteractor::select_external_printer_config
             return tl::unexpected{
                 fmt::format("No printer presets available for printer config '{}'", hw_config.name)
             };
+        }
+        if (user) {
+            enable_extruders_of_added_tools(
+                hw_config.id,
+                printer_preset_id_for_hw_config(hw_config.id)
+            );
         }
         select_printer_config_internal(hw_config.id, false, bag, material_types);
     }
@@ -2372,6 +2384,17 @@ void resize_tool_dependant_presets(
         presets.push_back(presets.empty() ? T{} : presets.back());
 }
 
+/// @brief Returns all extruders as enabled, except the ones which share no print preset.
+std::vector<bool> all_combinable_extruders(
+    const PrintCoverageProjectView& coverage,
+    const Domain::Preset::HwPrinterConfig& hw_config,
+    const std::string& preferred_print_id
+)
+{
+    const std::vector<bool> all(hw_config.material_slot_count(), true);
+    return coverage.combinable(all, preferred_print_id);
+}
+
 } // namespace
 
 void PresetInteractor::fill_config_container_with_selected_preset(
@@ -2502,6 +2525,13 @@ void PresetInteractor::fill_config_container_with_selected_preset(
     process_operation_from_unsaved_changes(selected_preset, PresetDiffOperation::Transfer, bag);
 
     update_hw_config_tools_and_materials_features_from_preset(selected_preset);
+
+    if (preferred != nullptr
+        && hw_config.tool_count > 1
+        && selected_preset.enabled_extruders.empty())
+    {
+        selected_preset.enabled_extruders = all_combinable_extruders(coverage, hw_config, print_id);
+    }
 }
 
 namespace {
@@ -3309,6 +3339,26 @@ void PresetInteractor::set_last_selection(const Domain::Preset::SelectedPreset& 
     }
 }
 
+void PresetInteractor::enable_extruders_of_added_tools(
+    const std::string& printer_hw_config_id,
+    const std::string& printer_preset_id
+)
+{
+    const Domain::Preset::HwPrinterConfig& hw_config =
+        get_printer_config(m_selected_project_id, printer_hw_config_id).first.get();
+    Domain::Preset::SelectedPreset& selected = mutable_selected_printer_preset();
+    if (hw_config.tool_count <= std::max<size_t>(selected.tools.size(), 1)) {
+        return;
+    }
+    const PrintCoverageProjectView coverage{
+        evaluated_presets(),
+        get_or_fail_project_context(m_selected_project_id).runtime_presets,
+        hw_config,
+        printer_preset_id
+    };
+    selected.enabled_extruders = all_combinable_extruders(coverage, hw_config, {});
+}
+
 void PresetInteractor::select_printer_config_internal(
     const std::string& printer_hw_config_id,
     bool no_data_update,
@@ -3447,6 +3497,13 @@ void PresetInteractor::select_printer_config(
     bool user
 )
 {
+    if (user) {
+        enable_extruders_of_added_tools(
+            printer_hw_config_id,
+            printer_preset_id_for_hw_config(printer_hw_config_id)
+        );
+    }
+
     ListenerInvokeLaterBag bag;
     select_printer_config_internal(printer_hw_config_id, false, bag, material_types);
     bag.add([this] { invoke_slicing_input_changed(); });
@@ -3463,6 +3520,10 @@ void PresetInteractor::select_printer_preset(
     bool user
 )
 {
+    if (user) {
+        enable_extruders_of_added_tools(printer_hw_config_id, printer_preset_id);
+    }
+
     ListenerInvokeLaterBag bag;
     select_printer_preset_internal(printer_hw_config_id, printer_preset_id, false, bag);
     bag.add([this] { invoke_slicing_input_changed(); });

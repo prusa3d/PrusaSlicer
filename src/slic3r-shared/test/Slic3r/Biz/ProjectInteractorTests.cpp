@@ -1355,7 +1355,11 @@ struct EnabledExtrudersFixture :
 
     /// Selects a two-tool printer with a 0.4 HF nozzle and one of @p other_diameter: 0.6 shares
     /// some print presets with it, 0.8 none. Every print preset is printable by the 0.4 HF one.
-    void select_two_nozzle_printer(double other_diameter = 0.6, bool other_first = false)
+    void select_two_nozzle_printer(
+        double other_diameter = 0.6,
+        bool other_first      = false,
+        bool user             = false
+    )
     {
         const auto single_tool = [this](const std::string& tool_id)
         {
@@ -1380,7 +1384,7 @@ struct EnabledExtrudersFixture :
         hw_config.tools
             .insert(other_first ? hw_config.tools.begin() : hw_config.tools.end(), other);
         REQUIRE(presets().update_changed_printer_configs({hw_config}, false));
-        presets().select_printer_config(hw_config.id);
+        presets().select_printer_config(hw_config.id, {}, user);
     }
 
     size_t print_count()
@@ -1498,6 +1502,118 @@ TEST_CASE_METHOD(
     presets().select_printer_config(multi_slot_id);
     CHECK(selected_preset().is_extruder_enabled(0));
     CHECK_FALSE(selected_preset().is_extruder_enabled(1));
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Printer with more tools picked by the user has all extruders enabled",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    select_two_nozzle_printer(0.4);
+    const Slic3r::Domain::Preset::HwPrinterConfig multi_tool = current_hw_config();
+    const std::string multi_tool_id                          = multi_tool.id;
+    const std::vector<bool> all(multi_tool.tool_count, true);
+    presets().select_printer_config(single_slot_id, {}, true);
+    REQUIRE(selected_preset().enabled_extruders.empty());
+
+    SECTION("by its configuration")
+    {
+        presets().select_printer_config(multi_tool_id, {}, true);
+        CHECK(selected_preset().enabled_extruders == all);
+    }
+
+    SECTION("by its preset")
+    {
+        const std::string preset_id = presets().printer_preset_id_for_hw_config(multi_tool_id);
+        presets().select_printer_preset(multi_tool_id, preset_id, true);
+        CHECK(selected_preset().enabled_extruders == all);
+    }
+
+    SECTION("as an external printer")
+    {
+        REQUIRE(presets().select_external_printer_config(multi_tool, {}, true).has_value());
+        CHECK(selected_preset().enabled_extruders == all);
+    }
+
+    SECTION("not when the application selects it")
+    {
+        presets().select_printer_config(multi_tool_id);
+        CHECK(selected_preset().enabled_extruders.empty());
+    }
+
+    SECTION("a repeated pick keeps the extruders set by the user")
+    {
+        presets().select_printer_config(multi_tool_id, {}, true);
+        presets().set_enabled_extruders(second_only());
+
+        presets().select_printer_config(multi_tool_id, {}, true);
+
+        CHECK(selected_preset().enabled_extruders == second_only());
+    }
+
+    SECTION("also after a printer with one tool")
+    {
+        presets().select_printer_config(multi_tool_id, {}, true);
+        presets().select_printer_config(single_slot_id, {}, true);
+        CHECK(selected_preset().is_extruder_enabled(0));
+
+        presets().select_printer_config(multi_tool_id, {}, true);
+
+        CHECK(selected_preset().enabled_extruders == all);
+    }
+
+    SECTION("loaded project keeps its own ones")
+    {
+        presets().select_printer_config(multi_tool_id, {}, true);
+        presets().set_enabled_extruders(second_only());
+        const fs::path path = store_selected_project();
+        presets().set_enabled_extruders(all);
+
+        load(path);
+        CHECK(selected_preset().enabled_extruders == second_only());
+
+        presets().select_printer_config(multi_tool_id, {}, true);
+        CHECK(selected_preset().enabled_extruders == second_only());
+    }
+
+    SECTION("new project of the last selected printer")
+    {
+        presets().select_printer_config(multi_tool_id, {}, true);
+        project_interactor->new_project();
+        REQUIRE(current_hw_config().id == multi_tool_id);
+        CHECK(selected_preset().enabled_extruders == all);
+    }
+}
+
+TEST_CASE_METHOD(
+    EnabledExtrudersFixture,
+    "Picked printer with different nozzles has the extruders enabled which share a print preset",
+    "[ProjectInteractor][EnabledExtruders]"
+)
+{
+    presets().select_printer_config(single_slot_id, {}, true);
+    disabled_slots.clear();
+
+    SECTION("all of them")
+    {
+        select_two_nozzle_printer(0.6, false, true);
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, true});
+        CHECK(selected_preset().has_tool_print_preset(0));
+        CHECK(selected_preset().has_tool_print_preset(1));
+    }
+
+    SECTION("only the first one")
+    {
+        select_two_nozzle_printer(0.8, false, true);
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false});
+        CHECK(selected_preset().has_tool_print_preset(0));
+        project_interactor->new_project();
+        CHECK(selected_preset().enabled_extruders == std::vector<bool>{true, false});
+    }
+
+    // Nothing the user enabled was disabled, so there is nothing to report.
+    CHECK(disabled_slots.empty());
 }
 
 TEST_CASE_METHOD(
