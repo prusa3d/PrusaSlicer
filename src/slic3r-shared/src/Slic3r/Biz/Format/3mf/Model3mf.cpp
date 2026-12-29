@@ -1,6 +1,9 @@
 #include "Model3mf.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstdio>
+#include <sstream>
 #include "fast_float.h"
 #include <boost/assign.hpp>
 #include <boost/bimap.hpp>
@@ -80,6 +83,8 @@ constexpr const char *RECOMMENDED_EXTENSION_ATTR = "recommendedextensions";
 constexpr const char *XMLNS_VALUE =            "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
 constexpr const char *XMLNS_PRODUCTION_VALUE = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
 constexpr const char *XMLNS_MIRRORMESH_VALUE = "http://schemas.microsoft.com/3dmanufacturing/mirroring/2021/07";
+constexpr const char* XMLNS_MATERIALS_VALUE =
+    "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
 constexpr const char *XMLNS_SLIC3R_VALUE =     "http://schemas.slic3r.org/3mf/2017/06"; // slic3rpe: prefix, also written when dual-writing MM segmentation for 2.x readers
 
 // model nodes
@@ -94,6 +99,14 @@ constexpr const char *PRESERVE_ATTR = "preserve";
 
 // resources nodes
 constexpr const char *BASEMATERIALS_TAG = "basematerials";
+constexpr const char* BASE_TAG          = "base";
+constexpr const char* DISPLAYCOLOR_ATTR = "displaycolor";
+// materials extension, the tags are prefixed with the namespace of the extension
+constexpr const char* COLORGROUP_TAG      = "colorgroup";
+constexpr const char* COLOR_TAG           = "color";
+constexpr const char* MULTIPROPERTIES_TAG = "multiproperties";
+constexpr const char* MULTI_TAG           = "multi";
+constexpr const char* COLOR_ATTR          = "color";
 constexpr const char *OBJECT_TAG = "object";
 
 // Build node
@@ -115,6 +128,8 @@ constexpr const char *THUMBNAIL_ATTR = "thumbnail";
 // constexpr const char *NAME_ATTR = "name"; // also in metada
 constexpr const char *PID_ATTR = "pid";
 constexpr const char *PINDEX_ATTR = "pindex";
+constexpr const char* PIDS_ATTR     = "pids";
+constexpr const char* PINDICES_ATTR = "pindices";
 
 // ...
 constexpr const char *MESH_TAG = "mesh";
@@ -135,6 +150,9 @@ constexpr const char *Z_ATTR = "z";
 constexpr const char *TRIANGLES_TAG = "triangles";
 constexpr const char *TRIANGLE_TAG = "triangle";
 constexpr const char *V1_ATTR = "v1";
+constexpr const char* P1_ATTR       = "p1";
+constexpr const char* P2_ATTR       = "p2";
+constexpr const char* P3_ATTR       = "p3";
 constexpr const char *V2_ATTR = "v2";
 constexpr const char *V3_ATTR = "v3";
 
@@ -175,6 +193,11 @@ start,
   metadata,
   resources,
    basematerials,
+   base,
+   colorgroup,
+   color,
+   multiproperties,
+   multi,
    object,
     metadatagroup,
     mesh,
@@ -308,7 +331,121 @@ bool parse_id(const XML_Char *id_str, ST_ResourceID& id) {
     return true;
 }
 
-constexpr const char *v123 = "123";
+constexpr const char* v123 = "123";
+
+/// Value of "#RRGGBB" or "#RRGGBBAA", white when it is malformed.
+ST_ColorValue parse_color_value(const XML_Char* value)
+{
+    ST_ColorValue color{255, 255, 255, 255};
+    if (value == nullptr || value[0] != '#')
+        return color;
+    const size_t digits = ::strlen(value + 1);
+    if (digits != 6 && digits != 8)
+        return color;
+    for (size_t i = 0; i < digits / 2; ++i) {
+        unsigned component = 0;
+        const std::string hex(value + 1 + i * 2, 2);
+        if (std::sscanf(hex.c_str(), "%2x", &component) != 1)
+            return ST_ColorValue{255, 255, 255, 255};
+        color[i] = static_cast<uint8_t>(component);
+    }
+    return color;
+}
+
+/// Sets pid, p1, p2 or p3 of the triangle that is being read; p2 and p3 follow p1 until given.
+void set_triangle_property(LoadedModelFile& model, const char* name, const XML_Char* value)
+{
+    CT_Mesh& mesh               = model.model->resource.objects.back().mesh;
+    const size_t triangle_count = mesh.its.indices.size();
+    if (mesh.triangle_properties.size() < triangle_count)
+        mesh.triangle_properties.resize(triangle_count);
+    CT_TriangleProperties& props = mesh.triangle_properties.back();
+    const ST_ResourceID number   = static_cast<ST_ResourceID>(std::max(0, parse_int(value)));
+    if (::strcmp(name, PID_ATTR) == 0) {
+        props.pid = number;
+    } else if (::strcmp(name, P1_ATTR) == 0) {
+        // p2 and p3 default to p1, unless they were given before it
+        if (props.p[1] == props.p[0])
+            props.p[1] = number;
+        if (props.p[2] == props.p[0])
+            props.p[2] = number;
+        props.p[0] = number;
+    } else if (::strcmp(name, P2_ATTR) == 0) {
+        props.p[1] = number;
+    } else {
+        props.p[2] = number;
+    }
+}
+
+void process_base_atts(LoadedModelFile& model, const Attributes& attributes)
+{
+    CT_BaseMaterials& groups = model.model->resource.base_materials;
+    if (groups.empty())
+        return;
+    CT_Base base;
+    base.display_color = {255, 255, 255, 255};
+    for (const Attribute& attr : attributes) {
+        if (::strcmp(attr.name, NAME_ATTR) == 0)
+            base.name = attr.value;
+        else if (::strcmp(attr.name, DISPLAYCOLOR_ATTR) == 0)
+            base.display_color = parse_color_value(attr.value);
+    }
+    groups.back().base.push_back(std::move(base));
+}
+
+void process_color_atts(LoadedModelFile& model, const Attributes& attributes)
+{
+    CT_ColorGroups& groups = model.model->resource.color_groups;
+    if (groups.empty())
+        return;
+    for (const Attribute& attr : attributes) {
+        if (::strcmp(attr.name, COLOR_ATTR) == 0)
+            groups.back().colors.push_back(parse_color_value(attr.value));
+    }
+}
+
+/// Reads a space separated list of numbers, such as pids or pindices.
+std::vector<size_t> parse_number_list(const char* value)
+{
+    std::istringstream stream(value);
+    std::vector<size_t> numbers;
+    for (size_t number = 0; stream >> number;)
+        numbers.push_back(number);
+    return numbers;
+}
+
+void process_multiproperties_atts(LoadedModelFile& model, const Attributes& attributes)
+{
+    CT_Multiproperties& group = model.model->resource.multiproperties.emplace_back();
+    for (const Attribute& attr : attributes) {
+        if (::strcmp(attr.name, ID_ATTR) == 0)
+            parse_id(attr.value, group.id);
+        else if (::strcmp(attr.name, PIDS_ATTR) == 0)
+            group.pids = parse_number_list(attr.value);
+    }
+}
+
+void process_multi_atts(LoadedModelFile& model, const Attributes& attributes)
+{
+    CT_MultipropertiesList& groups = model.model->resource.multiproperties;
+    if (groups.empty())
+        return;
+    // one entry per element, even without pindices, to keep the indices of the following ones
+    std::vector<ST_ResourceIndex>& indices = groups.back().multis.emplace_back();
+    for (const Attribute& attr : attributes) {
+        if (::strcmp(attr.name, PINDICES_ATTR) == 0)
+            indices = parse_number_list(attr.value);
+    }
+}
+
+void process_property_group_id(const Attributes& attributes, ST_ResourceID& id)
+{
+    for (const Attribute& attr : attributes) {
+        if (::strcmp(attr.name, ID_ATTR) == 0)
+            parse_id(attr.value, id);
+    }
+}
+
 void process_triangle_atts(LoadedModelFile &model, const XML_Char **atts, int num_atts, Read3mfIssues& collected_issues){
     std::vector<Domain::Index3>& triangles = model.model->resource.objects.back().mesh.its.indices;
     triangles.emplace_back();
@@ -327,6 +464,15 @@ void process_triangle_atts(LoadedModelFile &model, const XML_Char **atts, int nu
                 triangle[1] = parse_int(value);
             } else if (::strcmp(name, V3_ATTR) == 0) {
                 triangle[2] = parse_int(value);
+            } else if (::strcmp(name, PID_ATTR) == 0) {
+                set_triangle_property(model, PID_ATTR, value);
+            } else if (
+                ::strcmp(name, P1_ATTR) == 0
+                || ::strcmp(name, P2_ATTR) == 0
+                || ::strcmp(name, P3_ATTR) == 0
+            )
+            {
+                set_triangle_property(model, name, value);
             } else if (::strcmp(name, Legacy::MM_SEGMENTATION_ATTR) == 0) {
                 // Dual-written for 2.x readers (see store_meshes()). This reader gets the
                 // same data from Metadata/Slic3r_facets_annotation.json, so just ignore it here.
@@ -412,6 +558,10 @@ void process_model_attr(LoadedModelFile &model, const Attributes &attributes, Re
                 // Define namespace prefix for production extension
                 // used in required and recomended sets + attributes defined by extension
                 model.model->prod_ns = xml_ns;
+                continue;
+            } else if (::strcmp(attr.value, XMLNS_MATERIALS_VALUE) == 0) {
+                // Prefix of the color groups, e.g. <m:colorgroup>
+                model.model->materials_ns = xml_ns;
                 continue;
             } else if (::strcmp(attr.value, XMLNS_MIRRORMESH_VALUE) == 0) {
                 // Define namespace prefix for production extension
@@ -837,8 +987,68 @@ void XMLCALL start_element_handler(void *user_data, const XML_Char *name, const 
         if (::strcmp(name,    OBJECT_TAG) == 0) {
             state = XmlState::object;
             process_object_attr(model, attributes, context.collected_issues);
-        //} else if (::strcmp(  BASEMATERIALS_TAG, name) == 0) {
-        //    state = XmlState::basematerials;
+        } else if (::strcmp(BASEMATERIALS_TAG, name) == 0) {
+            state = XmlState::basematerials;
+            model.model->resource.base_materials.emplace_back();
+            process_property_group_id(attributes, model.model->resource.base_materials.back().id);
+        } else if (
+            !model.model->materials_ns.empty()
+            && ::strcmp((model.model->materials_ns + ':' + COLORGROUP_TAG).c_str(), name) == 0
+        )
+        {
+            state = XmlState::colorgroup;
+            model.model->resource.color_groups.emplace_back();
+            process_property_group_id(attributes, model.model->resource.color_groups.back().id);
+        } else if (
+            !model.model->materials_ns.empty()
+            && ::strcmp((model.model->materials_ns + ':' + MULTIPROPERTIES_TAG).c_str(), name) == 0
+        )
+        {
+            state = XmlState::multiproperties;
+            process_multiproperties_atts(model, attributes);
+        } else {
+            start_unknown_tag(
+                context,
+                Read3mfIssueType::model_resources_unknown_tag,
+                name,
+                attributes
+            );
+        }
+        break;
+    case XmlState::basematerials:
+        if (::strcmp(name, BASE_TAG) == 0) {
+            state = XmlState::base;
+            process_base_atts(model, attributes);
+        } else {
+            start_unknown_tag(
+                context,
+                Read3mfIssueType::model_resources_unknown_tag,
+                name,
+                attributes
+            );
+        }
+        break;
+    case XmlState::colorgroup:
+        if (!model.model->materials_ns.empty()
+            && ::strcmp((model.model->materials_ns + ':' + COLOR_TAG).c_str(), name) == 0)
+        {
+            state = XmlState::color;
+            process_color_atts(model, attributes);
+        } else {
+            start_unknown_tag(
+                context,
+                Read3mfIssueType::model_resources_unknown_tag,
+                name,
+                attributes
+            );
+        }
+        break;
+    case XmlState::multiproperties:
+        if (!model.model->materials_ns.empty()
+            && ::strcmp((model.model->materials_ns + ':' + MULTI_TAG).c_str(), name) == 0)
+        {
+            state = XmlState::multi;
+            process_multi_atts(model, attributes);
         } else {
             start_unknown_tag(context, Read3mfIssueType::model_resources_unknown_tag, name, attributes);
         }
@@ -904,6 +1114,12 @@ void XMLCALL start_element_handler(void *user_data, const XML_Char *name, const 
         break;
     case XmlState::triangle: [[fallthrough]];
     case XmlState::vertex: [[fallthrough]];
+    case XmlState::base:
+        [[fallthrough]];
+    case XmlState::color:
+        [[fallthrough]];
+    case XmlState::multi:
+        [[fallthrough]];
     case XmlState::metadata:
         // This tags shoudl be self closing: without content
         start_unknown_tag(context, Read3mfIssueType::model_unknown_tag, name, attributes, false);    
@@ -995,6 +1211,22 @@ void XMLCALL end_element_handler(void *user_data, const XML_Char *name) {
     case XmlState::model:        state = XmlState::finished;  assert(::strcmp(name, MODEL_TAG) == 0);         break;
     case XmlState::resources:    state = XmlState::model;     assert(::strcmp(name, RESOURCES_TAG) == 0);     break;
     case XmlState::basematerials:state = XmlState::resources; assert(::strcmp(name, BASEMATERIALS_TAG) == 0); break;
+    case XmlState::base:
+        state = XmlState::basematerials;
+        assert(::strcmp(name, BASE_TAG) == 0);
+        break;
+    case XmlState::colorgroup:
+        state = XmlState::resources;
+        break;
+    case XmlState::color:
+        state = XmlState::colorgroup;
+        break;
+    case XmlState::multiproperties:
+        state = XmlState::resources;
+        break;
+    case XmlState::multi:
+        state = XmlState::multiproperties;
+        break;
     case XmlState::object:       state = XmlState::resources; assert(::strcmp(name, OBJECT_TAG) == 0);        break;
     case XmlState::metadatagroup:state = XmlState::object;    assert(::strcmp(name, METADATAGROUP_TAG) == 0); break;
     case XmlState::mesh:         state = XmlState::object;    assert(::strcmp(name, MESH_TAG) == 0);          break;

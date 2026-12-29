@@ -83,6 +83,47 @@ struct CT_BaseMaterial{
 };
 using CT_BaseMaterials = std::vector<CT_BaseMaterial>;
 
+/// <summary>
+/// [Materials extension] <m:colorgroup>: a list of colors that triangles refer to by index.
+/// A triangle with different indices at its corners has a different color at each corner.
+/// </summary>
+struct CT_ColorGroup
+{
+    // Resource IDs MUST be unique among all property groups
+    ST_ResourceID id = 0;
+    // The order forms the zero-based index referenced by p1, p2, p3 and pindex
+    std::vector<ST_ColorValue> colors;
+};
+
+using CT_ColorGroups = std::vector<CT_ColorGroup>;
+
+/// <summary>
+/// [Materials extension] <m:multiproperties>: layers several property groups on one triangle,
+/// for example a base material with a color group over it. A triangle refers to its <m:multi>
+/// entries by index, each giving one index into every layer.
+/// </summary>
+struct CT_Multiproperties
+{
+    // Resource IDs MUST be unique among all property groups
+    ST_ResourceID id = 0;
+    // Property group of each layer
+    std::vector<ST_ResourceID> pids;
+    // Indices into the layers of each <m:multi>; missing ones are 0
+    std::vector<std::vector<ST_ResourceIndex>> multis;
+};
+
+using CT_MultipropertiesList = std::vector<CT_Multiproperties>;
+
+/// <summary>
+/// Property reference of one triangle: <triangle pid p1 p2 p3>.
+/// A pid of 0 means the triangle has none of its own and takes the one of its object.
+/// </summary>
+struct CT_TriangleProperties
+{
+    ST_ResourceID pid = 0;
+    std::array<ST_ResourceIndex, 3> p{0, 0, 0};
+};
+
 enum class ObjectType { model, solidsupport, support, surface, other };
 using ST_ObjectType = std::variant<ObjectType, std::string>;
 using ST_UriReference = std::string;
@@ -183,6 +224,10 @@ struct CT_Mesh {
     ///   .. ignore CT_Triangle p1, p2, p3, pid and anyAttribute
     /// </summary>
     indexed_triangle_set its;
+
+    // Property references of the triangles, same order as its.indices. Empty when no triangle
+    // has a pid; otherwise it can be shorter than its.indices, the missing ones have no pid.
+    std::vector<CT_TriangleProperties> triangle_properties;
     // its MUST have: Manifold Edges, Consistent Triangle Orientation, Outward-facing normals
     // NOTE: Positive fill rule
     // NOTE: Non-degeneracy - All triangles SHOULD have a non-zero area
@@ -304,6 +349,8 @@ using CT_Objects = std::vector<CT_Object>;
 
 struct CT_Resource {
     CT_BaseMaterials base_materials;
+    CT_ColorGroups color_groups;
+    CT_MultipropertiesList multiproperties;
     CT_Objects objects;
     AnyAttributes any_attr;
     AnyTags anys;
@@ -413,6 +460,8 @@ struct Model{
     /// When empty, ns is not defined.
     /// </summary>
     std::string mirror_ns;
+    /// Namespace prefix of the materials extension, e.g. "m". Empty when not declared.
+    std::string materials_ns;
 
     /// <summary>
     /// Any future attributes of not supported yet

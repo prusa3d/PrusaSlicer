@@ -732,3 +732,185 @@ TEST_CASE("3MF store does not read the local path of an embossed SVG", "[3mf]")
         CHECK(fs::path(es->svg_file->path) == secret_path);
     }
 }
+
+namespace {
+
+// A square of two triangles, with the given property resources and the given attributes on the
+// object and on its triangles.
+void write_3mf_with_properties(
+    const fs::path& file_path,
+    const std::string& resources,
+    const std::string& object_attributes,
+    const std::string& triangle0_attributes,
+    const std::string& triangle1_attributes
+)
+{
+    const std::string content_types =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n"
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n"
+        "<Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n"
+        "</Types>\n";
+    const std::string relationships =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n"
+        "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" "
+        "Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n"
+        "</Relationships>\n";
+    const std::string model =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<model unit=\"millimeter\" xml:lang=\"en-US\" "
+        "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+        "xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\">\n"
+        "<resources>\n" + resources +
+        "<object id=\"1\" type=\"model\"" + object_attributes + ">\n<mesh>\n<vertices>\n"
+        "<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"10\" y=\"0\" z=\"0\"/>\n"
+        "<vertex x=\"10\" y=\"10\" z=\"0\"/><vertex x=\"0\" y=\"10\" z=\"0\"/>\n"
+        "</vertices>\n<triangles>\n"
+        "<triangle v1=\"0\" v2=\"1\" v3=\"2\"" + triangle0_attributes + "/>\n"
+        "<triangle v1=\"0\" v2=\"2\" v3=\"3\"" + triangle1_attributes + "/>\n"
+        "</triangles>\n</mesh>\n</object>\n</resources>\n"
+        "<build><item objectid=\"1\"/></build>\n</model>\n";
+
+    Algorithms::ZipArchive archive =
+        Algorithms::ZipArchive::open(file_path.string(), Algorithms::ZipArchive::Mode::Write);
+    REQUIRE(archive.is_open());
+    REQUIRE(archive.add_entry("[Content_Types].xml", content_types.data(), content_types.size()));
+    REQUIRE(archive.add_entry("_rels/.rels", relationships.data(), relationships.size()));
+    REQUIRE(archive.add_entry("3D/3dmodel.model", model.data(), model.size()));
+    REQUIRE(archive.close());
+}
+
+struct TempFile
+{
+    fs::path dir  = fs::temp_directory_path() / fs::unique_path("slic3r-3mf-colors-%%%%-%%%%");
+    fs::path path = dir / "colored.3mf";
+
+    TempFile()
+    {
+        fs::create_directories(dir);
+    }
+
+    ~TempFile()
+    {
+        boost::system::error_code error;
+        fs::remove_all(dir, error);
+    }
+};
+
+const char* COLOR_GROUP =
+    "<m:colorgroup id=\"7\">"
+    "<m:color color=\"#FF0000\"/><m:color color=\"#00FF00\"/>"
+    "<m:color color=\"#0000FF\"/><m:color color=\"#FFFF00FF\"/>"
+    "</m:colorgroup>\n";
+
+const char* BASE_MATERIALS =
+    "<basematerials id=\"5\">"
+    "<base name=\"Red\" displaycolor=\"#FF0000\"/><base name=\"Blue\" displaycolor=\"#0000FF\"/>"
+    "</basematerials>\n";
+
+} // namespace
+
+TEST_CASE("3MF color groups give the vertex colors of the triangles", "[3mf][colors]")
+{
+    TempFile file;
+    write_3mf_with_properties(
+        file.path,
+        COLOR_GROUP,
+        "",
+        " pid=\"7\" p1=\"0\" p2=\"1\" p3=\"2\"",
+        " pid=\"7\" p1=\"3\""
+    );
+
+    const Loaded3MF loaded = load_3mf(file.path.string());
+
+    REQUIRE(loaded.volume_colors.size() == 1);
+    const auto& colors = loaded.volume_colors.front();
+    CHECK(colors.object_index == 0);
+    CHECK(colors.volume_index == 0);
+    REQUIRE(colors.face_colors.size() == 2);
+
+    // three different colors at the corners of the first triangle
+    REQUIRE(colors.face_colors[0].vertex.has_value());
+    CHECK_FALSE(colors.face_colors[0].material.has_value());
+    CHECK((*colors.face_colors[0].vertex)[0] == Loaded3MF::Rgb8{255, 0, 0});
+    CHECK((*colors.face_colors[0].vertex)[1] == Loaded3MF::Rgb8{0, 255, 0});
+    CHECK((*colors.face_colors[0].vertex)[2] == Loaded3MF::Rgb8{0, 0, 255});
+    // p2 and p3 follow p1 when they are not given
+    REQUIRE(colors.face_colors[1].vertex.has_value());
+    for (const Loaded3MF::Rgb8& corner : *colors.face_colors[1].vertex) {
+        CHECK(corner == Loaded3MF::Rgb8{255, 255, 0});
+    }
+}
+
+TEST_CASE(
+    "3MF base materials give the material colors, per object or per triangle",
+    "[3mf][colors]"
+)
+{
+    TempFile file;
+    // The object uses the second material, the second triangle has its own.
+    write_3mf_with_properties(
+        file.path,
+        BASE_MATERIALS,
+        " pid=\"5\" pindex=\"1\"",
+        "",
+        " pid=\"5\" p1=\"0\""
+    );
+
+    const Loaded3MF loaded = load_3mf(file.path.string());
+
+    REQUIRE(loaded.volume_colors.size() == 1);
+    const auto& faces = loaded.volume_colors.front().face_colors;
+    REQUIRE(faces.size() == 2);
+    REQUIRE(faces[0].material.has_value());
+    CHECK(*faces[0].material == Loaded3MF::Rgb8{0, 0, 255});
+    CHECK_FALSE(faces[0].vertex.has_value());
+    REQUIRE(faces[1].material.has_value());
+    CHECK(*faces[1].material == Loaded3MF::Rgb8{255, 0, 0});
+}
+
+TEST_CASE("3MF multiproperties give both the material and the vertex colors", "[3mf][colors]")
+{
+    TempFile file;
+    // Base materials with the color group layered over them.
+    const std::string resources = std::string(BASE_MATERIALS) + COLOR_GROUP +
+        "<m:multiproperties id=\"9\" pids=\"5 7\">"
+        "<m:multi pindices=\"0 0\"/><m:multi pindices=\"0 1\"/><m:multi pindices=\"0 2\"/>"
+        "<m:multi pindices=\"1\"/>"
+        "</m:multiproperties>\n";
+    write_3mf_with_properties(
+        file.path,
+        resources,
+        "",
+        " pid=\"9\" p1=\"0\" p2=\"1\" p3=\"2\"",
+        " pid=\"9\" p1=\"3\""
+    );
+
+    const Loaded3MF loaded = load_3mf(file.path.string());
+
+    REQUIRE(loaded.volume_colors.size() == 1);
+    const auto& faces = loaded.volume_colors.front().face_colors;
+    REQUIRE(faces.size() == 2);
+    REQUIRE(faces[0].material.has_value());
+    CHECK(*faces[0].material == Loaded3MF::Rgb8{255, 0, 0});
+    REQUIRE(faces[0].vertex.has_value());
+    CHECK((*faces[0].vertex)[0] == Loaded3MF::Rgb8{255, 0, 0});
+    CHECK((*faces[0].vertex)[1] == Loaded3MF::Rgb8{0, 255, 0});
+    CHECK((*faces[0].vertex)[2] == Loaded3MF::Rgb8{0, 0, 255});
+    // a <m:multi> with too few indices takes the first color of the remaining layers
+    REQUIRE(faces[1].material.has_value());
+    CHECK(*faces[1].material == Loaded3MF::Rgb8{0, 0, 255});
+    REQUIRE(faces[1].vertex.has_value());
+    CHECK((*faces[1].vertex)[0] == Loaded3MF::Rgb8{255, 0, 0});
+}
+
+TEST_CASE("A 3MF without colors has no volume colors", "[3mf][colors]")
+{
+    TempFile file;
+    write_3mf_with_properties(file.path, "", "", "", "");
+
+    const Loaded3MF loaded = load_3mf(file.path.string());
+
+    CHECK(loaded.volume_colors.empty());
+}
