@@ -139,6 +139,7 @@ public:
             *this,
             dispatcher,
             m_preset_interactor,
+            m_project_settings_interactor,
             m_user_account_interactor
         ),
         m_export_destination_interactor(
