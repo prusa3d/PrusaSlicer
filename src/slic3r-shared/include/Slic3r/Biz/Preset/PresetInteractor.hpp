@@ -1265,6 +1265,15 @@ private:
         const IO::PresetSelectionState* preferred = nullptr
     );
 
+    /**
+     * @brief Enables all extruders of a printer configuration which is about to be selected, as
+     * far as they share a print preset, when it has more tools than the selected one. Otherwise
+     * the enabled extruders stay as the user set them.
+     */
+    void enable_extruders_of_added_tools(
+        const std::string& printer_hw_config_id,
+        const std::string& printer_preset_id
+    );
     void select_printer_config_internal(
         const std::string& printer_hw_config_id,
         bool no_data_update,

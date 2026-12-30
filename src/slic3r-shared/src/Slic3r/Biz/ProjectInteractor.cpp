@@ -218,6 +218,8 @@ tl::expected<SelectionId, std::string> ProjectInteractor::do_load_project(
             added_project.config_containers().emplace_back(std::make_unique<ConfigContainer>());
             ConfigContainer* config_container = added_project.config_containers().back().get();
             m_preset_interactor.initialize_config_container_with_default(*config_container);
+            // The extruders used by the loaded project are enabled below instead.
+            config_container->mutable_selected_preset().enabled_extruders.clear();
         }
 
         m_extruder_interactor.enable_used_extruders(project_id);
