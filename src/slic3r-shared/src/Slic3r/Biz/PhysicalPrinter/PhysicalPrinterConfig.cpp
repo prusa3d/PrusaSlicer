@@ -1,5 +1,6 @@
 #include "Slic3r/Biz/PhysicalPrinter/PhysicalPrinterConfig.hpp"
 
+#include "Slic3r/Biz/Algorithms/Color.hpp"
 #include "Slic3r/Biz/ConnectPrinter/ConnectPrinter.hpp"
 #include "Slic3r/Biz/Preset/IO/HwConfigConnectJson.hpp"
 #include "Slic3r/Biz/I18N.hpp"
@@ -62,6 +63,16 @@ loaded_materials_from_connect_json(std::string_view json, size_t slot_count)
         const auto it = material.find(key);
         return it != material.end() && it->is_string() ? it->get<std::string>() : std::string{};
     };
+    const auto color = [&text](const nlohmann::json& material)
+    {
+        const auto it = material.find("primary_color");
+        if (it == material.end() || !it->is_object()) {
+            return std::string{};
+        }
+        // the project settings store colors without alpha
+        const std::string rgb = text(*it, "color_rgba").substr(0, 7);
+        return Algorithms::Color::can_decode_color(rgb) ? rgb : std::string{};
+    };
 
     std::vector<LoadedMaterial> materials(slot_count);
     const nlohmann::json printer = nlohmann::json::parse(json, nullptr, false);
@@ -70,7 +81,8 @@ loaded_materials_from_connect_json(std::string_view json, size_t slot_count)
             "/tools/" + std::to_string(slot) + "/material_package_instance/package/material"
         };
         if (printer.contains(path) && printer[path].is_object()) {
-            materials[slot] = {text(printer[path], "type"), text(printer[path], "uuid")};
+            const nlohmann::json& material = printer[path];
+            materials[slot] = {text(material, "type"), text(material, "uuid"), color(material)};
         }
     }
     return materials;

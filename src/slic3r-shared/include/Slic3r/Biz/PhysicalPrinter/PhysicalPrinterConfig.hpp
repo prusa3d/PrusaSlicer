@@ -32,6 +32,7 @@ struct LoadedMaterial
 {
     std::string type;
     std::string matdb_uuid;
+    std::string color; ///< "#RRGGBB"
 
     bool operator==(const LoadedMaterial&) const = default;
 };

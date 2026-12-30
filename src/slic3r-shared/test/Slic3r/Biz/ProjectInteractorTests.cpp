@@ -1036,6 +1036,68 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     ConnectSelectPrinterFixture,
+    "Picked Connect printer gives its material colors to the project",
+    "[ProjectInteractor][PhysicalPrinter]"
+)
+{
+    const auto color = [&]
+    {
+        return selected_config_container()
+            .project_settings()
+            .items.opt("extruder_colour")
+            .get<std::vector<std::string>>()
+            .front();
+    };
+    project_interactor->project_settings_interactor().set_color_from_user(
+        project_interactor->selected_project_id(),
+        project_interactor->selected_config_container_id(),
+        0,
+        "#123456"
+    );
+
+    const std::string uuid = "c0ffee00-0000-0000-0000-000000000001";
+    add_connect_printer(uuid, current_hw_config(), {selected_filament_type(0)});
+    const auto report_color = [&](const std::string& reported)
+    {
+        connect_tool(0)["material_package_instance"]["package"]["material"]["primary_color"] = {
+            {"color_rgba", reported}
+        };
+    };
+    const auto pick = [&]
+    {
+        select_from_connect(uuid, [&] { return physical_printers().selected_uuid() == uuid; });
+        REQUIRE(physical_printers().selected_uuid() == uuid);
+    };
+
+    SECTION("reported color")
+    {
+        report_color("#F55A7CFF");
+        pick();
+        CHECK(color() == "#F55A7C");
+
+        // only a pick changes the color
+        report_color("#00FF00FF");
+        refetch_connect_printers([&] { return loaded_material(0).color == "#00FF00"; });
+        REQUIRE(loaded_material(0).color == "#00FF00");
+        CHECK(color() == "#F55A7C");
+    }
+
+    SECTION("no color")
+    {
+        pick();
+        CHECK(color() == "#123456");
+    }
+
+    SECTION("invalid color")
+    {
+        report_color("red");
+        pick();
+        CHECK(color() == "#123456");
+    }
+}
+
+TEST_CASE_METHOD(
+    ConnectSelectPrinterFixture,
     "Connect match compares the material when the printer reports its uuid",
     "[ProjectInteractor][PhysicalPrinter]"
 )

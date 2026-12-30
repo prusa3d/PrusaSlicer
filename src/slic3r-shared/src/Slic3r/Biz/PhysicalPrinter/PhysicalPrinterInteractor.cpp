@@ -3,6 +3,7 @@
 #include "Slic3r/Biz/Preset/PresetInteractor.hpp"
 #include "Slic3r/Biz/Preset/PresetSelectionCheck.hpp"
 #include "Slic3r/Biz/ProjectScoped.hpp"
+#include "Slic3r/Biz/ProjectSettingsInteractor.hpp"
 #include "Slic3r/Biz/UserAccount/UserAccountInteractor.hpp"
 #include "Slic3r/Biz/Platform/PlatformServices.hpp"
 #include "Slic3r/Biz/Platform/IAppConfigProvider.hpp"
@@ -62,12 +63,14 @@ PhysicalPrinterInteractor::PhysicalPrinterInteractor(
     ProjectInteractor& project_interactor,
     Platform::IMainThreadDispatcher& dispatcher,
     Preset::PresetInteractor& preset_interactor,
+    ProjectSettingsInteractor& project_settings_interactor,
     UserAccount::UserAccountInteractor& user_account_interactor
 ) :
     m_workbench(workbench),
     m_project_contexts(std::make_unique<ProjectContexts>(project_interactor)),
     m_dispatcher(dispatcher),
     m_preset_interactor(preset_interactor),
+    m_project_settings_interactor(project_settings_interactor),
     m_user_account_interactor(user_account_interactor),
     m_connect_printer_service(dispatcher, user_account_interactor),
     m_listener_scope_preset_interactor(m_preset_interactor, *this),
@@ -268,6 +271,13 @@ bool PhysicalPrinterInteractor::pick_printer(
         return false;
     }
     m_explicit_selection = true;
+
+    std::vector<std::string> colors(material_types.size());
+    for (size_t slot = 0; slot < colors.size(); ++slot) {
+        colors[slot] = loaded_material(selected_physical_printer_data(), slot).color;
+    }
+    m_project_settings_interactor
+        .set_colors_from_connect(m_current_project_id, m_current_container_id, std::move(colors));
 
     this->invoke_listeners<IPhysicalPrinterChangedListener>(
         [](auto* listener) { listener->on_physical_printer_picked(); }

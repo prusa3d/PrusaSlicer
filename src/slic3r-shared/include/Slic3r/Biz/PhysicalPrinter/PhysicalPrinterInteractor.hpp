@@ -34,6 +34,7 @@ struct HwPrinterConfig;
 
 namespace Slic3r::Biz {
 class ProjectInteractor;
+class ProjectSettingsInteractor;
 template <typename T>
 class ProjectScoped;
 } // namespace Slic3r::Biz
@@ -68,6 +69,7 @@ public:
         ProjectInteractor& project_interactor,
         Platform::IMainThreadDispatcher& dispatcher,
         Preset::PresetInteractor& preset_interactor,
+        ProjectSettingsInteractor& project_settings_interactor,
         UserAccount::UserAccountInteractor& user_account_interactor
     );
     ~PhysicalPrinterInteractor();
@@ -245,6 +247,7 @@ private:
     std::unique_ptr<ProjectContexts> m_project_contexts;
     Platform::IMainThreadDispatcher& m_dispatcher;
     Preset::PresetInteractor& m_preset_interactor;
+    ProjectSettingsInteractor& m_project_settings_interactor;
     UserAccount::UserAccountInteractor& m_user_account_interactor;
     PhysicalPrinterStorage m_storage;
     ConnectPrinter::ConnectPrinterService m_connect_printer_service;
