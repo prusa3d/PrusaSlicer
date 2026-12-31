@@ -165,6 +165,19 @@ bool set_param(Domain::ConfigBox& settings, const std::string& name, const sol::
         success = true;
         it.item->visit(
             Domain::overloaded{
+                [&val, &success, &it](bool& dest_val)
+                {
+                    if (val.get_type() == sol::type::boolean) {
+                        dest_val = val.as<bool>();
+                    } else {
+                        SPDLOG_ERROR(
+                            "Expected boolean value for {}, got {}",
+                            it.item->def().name,
+                            sol::type_name(val.lua_state(), val.get_type())
+                        );
+                        success = false;
+                    }
+                },
                 [&val](double& dest_val)
                 {
                     dest_val = val.as<double>();
@@ -213,7 +226,7 @@ bool set_param(Domain::ConfigBox& settings, const std::string& name, const sol::
                 }
             }
         );
-        if (it.is_override) {
+        if (success && it.is_override) {
             settings.overrides.enable(name);
         }
     }
