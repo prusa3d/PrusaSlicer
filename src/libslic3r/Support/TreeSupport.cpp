@@ -272,8 +272,12 @@ static std::vector<std::pair<TreeSupportSettings, std::vector<size_t>>> group_me
                     raw_overhangs = overhangs;
                     raw_overhangs_calculated = true;
                 }
-                if (! (enforced_layer || blockers_layers.empty() || blockers_layers[layer_id].empty()))
-                    overhangs = diff(overhangs, blockers_layers[layer_id], ApplySafetyOffset::Yes);
+                if (! (enforced_layer || blockers_layers.empty() || blockers_layers[layer_id].empty())) {
+                    // Expand the blocker a bit. Custom blockers produce strips spanning just the projection
+                    // between the two slices. Subtracting them as they are may leave unwanted narrow residues
+                    // of overhangs that would then be supported.
+                    overhangs = diff(overhangs, expand(union_(blockers_layers[layer_id]), float(1000. * SCALED_EPSILON)));
+                }
                 if (config.dont_support_bridges) {
                     for (const LayerRegion *layerm : current_layer.regions())
                         remove_bridges_from_contacts(print_config, lower_layer, *layerm, 
