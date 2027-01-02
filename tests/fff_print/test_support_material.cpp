@@ -2,6 +2,7 @@
 
 #include "libslic3r/GCodeReader.hpp"
 #include "libslic3r/Layer.hpp"
+#include "libslic3r/TriangleSelector.hpp"
 
 #include "test_data.hpp" // get access to init_print, etc
 
@@ -495,3 +496,62 @@ Old Perl tests, which were disabled by Vojtech at the time of first Support Gene
 }
 
 */
+
+// Painted support blockers must suppress tree supports no matter how many print regions the object has, see GH #14512.
+TEST_CASE("SupportMaterial: Painted support blockers are respected by organic supports of a multi region object", "[SupportMaterial]")
+{
+    enum class Paint { None, Blockers };
+
+    // Returns the number of support layers that contain some extrusions.
+    auto count_support_layers_with_extrusions = [](const Paint paint, const bool with_layer_range_modifier) {
+        const DynamicPrintConfig config = Slic3r::DynamicPrintConfig::full_print_config_with({
+            { "support_material",           1 },
+            { "support_material_auto",      1 },
+            { "support_material_style",     "organic" },
+            { "support_material_threshold", 70 },
+            { "fill_density",               "10%" }
+        });
+
+        Slic3r::Print print;
+        Slic3r::Model model;
+        // The test object has overhangs, which are supported at the threshold angle above.
+        Slic3r::Test::init_print({ TestMesh::overhang }, print, model, config);
+
+        ModelObject &object = *model.objects.front();
+        if (paint == Paint::Blockers) {
+            ModelVolume      &volume = *object.volumes.front();
+            TriangleSelector  selector(volume.mesh());
+            for (int facet_idx = 0; facet_idx < int(volume.mesh().its.indices.size()); ++ facet_idx)
+                selector.set_facet(facet_idx, TriangleStateType::BLOCKER);
+            volume.supported_facets.set(selector);
+        }
+        if (with_layer_range_modifier) {
+            // Layer range modifier with a different infill splits the object into two print regions.
+            ModelConfig &range_config = object.layer_config_ranges[{ 5., 30. }];
+            range_config.set_key_value("layer_height", new ConfigOptionFloat(config.opt_float("layer_height")));
+            range_config.set_key_value("fill_density", new ConfigOptionPercent(25));
+        }
+        print.apply(model, config);
+        print.validate();
+        print.process();
+
+        const PrintObject &print_object = *print.objects().front();
+        REQUIRE(print_object.num_printing_regions() == (with_layer_range_modifier ? 2 : 1));
+        size_t num_layers = 0;
+        for (const SupportLayer *support_layer : print_object.support_layers())
+            if (support_layer->has_extrusions())
+                ++ num_layers;
+        return num_layers;
+    };
+
+    SECTION("Unpainted overhangs are supported") {
+        REQUIRE(count_support_layers_with_extrusions(Paint::None, false) > 0);
+        REQUIRE(count_support_layers_with_extrusions(Paint::None, true) > 0);
+    }
+    SECTION("Single region object with all overhangs blocked has no supports") {
+        REQUIRE(count_support_layers_with_extrusions(Paint::Blockers, false) == 0);
+    }
+    SECTION("Two region object with all overhangs blocked has no supports") {
+        REQUIRE(count_support_layers_with_extrusions(Paint::Blockers, true) == 0);
+    }
+}
